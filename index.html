@@ -322,6 +322,7 @@ html, body {
 .grp-buy-who { font-size: 13px; color: var(--text-mid); margin: 2px 0 6px; }
 .grp-buy-line { font-size: 12px; color: var(--text-light); margin-bottom: 8px; }
 .grp-buy-plan .modal-cta + .modal-cta { margin-top: 8px; }
+.grp-buy-plan.grp-buy-chosen { border: 2px solid var(--navy); }   /* 30 Nov 2026: the plan a ?buy= link chose */
 .grp-buy-note { font-size: 13px; color: var(--text-mid); background: var(--bg-soft, #f2f6fa); border-radius: 10px; padding: 10px 12px; margin: 10px 0 0; }
 #va-more .ap-label { display: block; margin: 10px 0 4px; }
 #va-more .task-inp { width: 100%; box-sizing: border-box; }
@@ -2444,6 +2445,7 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
     <div id="auth-join-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">You&rsquo;ve been invited to a group. Sign in, or create a free account, to join it.</div>
     <div id="auth-bf-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">Black Friday: 2 years for the price of 1. Sign in, or create a free account, to get it.</div>
     <div id="auth-share-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">Someone sent you something in VoiceFirstPlanner. Sign in, or create a free account, to see it.</div>
+    <div id="auth-buy-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)"></div>
     <div id="auth-signin">
       <div class="auth-field"><label>Email</label><input type="email" id="signin-email" placeholder="you@example.com"></div>
       <div class="auth-field"><label>Password</label><input type="password" id="signin-pw" placeholder="Your password"></div>
@@ -5595,7 +5597,7 @@ async function signUp() {
   // 24 Nov 2026 (Black Friday, new visitor): with a Pro or Premium deal pressed, the deal goes with the account
   // and in the confirm link, so it is still there whichever device or browser opens the email (vfpBfSignUpOptions).
   // With no deal, the call is exactly as before.
-  const { data, error } = await sb.auth.signUp({ email, password: pw, options: vfpBfSignUpOptions({ data: { name, vfp_src: vfpFirstVisit() || { first_visit: new Date().toISOString() } } }) });
+  const { data, error } = await sb.auth.signUp({ email, password: pw, options: vfpBuySignUpOptions(vfpBfSignUpOptions({ data: { name, vfp_src: vfpFirstVisit() || { first_visit: new Date().toISOString() } } })) });
   if (error) { authMsg(error.message, true); return; }
   if (!data.session) {
     // Email confirmation is enabled in Supabase — user must confirm first.
@@ -5707,6 +5709,7 @@ async function signOut() {
 }
 
 function launchApp() {
+  try { vfpBuyDecide(); } catch (e) {}   // 30 Nov 2026: a ?buy= plan link held on this device (read before the screens change)
   if (vfpPwRecovery) setTimeout(vfpOpenNewPw, 0);   // 25 Nov 2026: signed in by a reset link: ask for the new password
   document.getElementById('auth-screen').style.display = 'none';
   document.getElementById('onboarding-screen').style.display = 'none';
@@ -7238,6 +7241,7 @@ function endVoiceTutorial(completed) {
   } catch (e) {}
   try { renderAll(); } catch (e) {}
   try { showGroup('daily-planning', 'daily'); } catch (e) {}
+  try { vfpBuyAfterTutorial(); } catch (e) {}   // 30 Nov 2026: a new account's plan link, after the quick-start
 }
 
 // Inject a small "Voice tips" help chip into each tab, deep-linking to that field's
@@ -15854,6 +15858,7 @@ async function vfpGroupsStart() {
   if (vfpPendingJoin()) openJoinSheet();
   else if (vfpPendingShare()) openShareSheet();   // Groups step 5 (an invite link first; a share link the next time)
   vfpShareLinksLoad();                            // Groups step 5: the sender's list
+  vfpBuyShopRead();                               // 30 Nov 2026: a ?buy= plan link, now the shop has been read
 }
 // Lines waiting for this member (friends' groups: taken out after going to free). Each shows once.
 async function vfpShowNotices() {
@@ -16026,7 +16031,7 @@ function vfpPlanButtons(kind, life, takeover) {
        + '<button class="modal-cta" onclick="vfpGroupCheckout(\'' + kind + '\',\'year\'' + t + ')">' + grpEsc(P.year) + '</button>';
 }
 // The sheet: with no plan id, the three plans to buy; with a paused plan's id, taking it over (or its payer starting again).
-function vfpPlanSheet(planId) {
+function vfpPlanSheet(planId, chosen) {
   const s = vfpShop || {}, life = !!s.lifetime;
   const note = t => '<div class="grp-buy-note">' + grpEsc(t) + '</div>';
   const notes = () => (life ? note('As a Lifetime member, you pay the founding rate for your own Pro and $16 a year for each other seat. Yearly only.') : '')
@@ -16036,7 +16041,7 @@ function vfpPlanSheet(planId) {
     t.textContent = 'Duo, Family and Team plans';
     sub.textContent = 'You pay for the plan, hold its Pro seat, and invite the others. Each of them gets Premium.';
     body.innerHTML = s.black_friday ? note('Your Black Friday plan is already paid for. Changing plan isn\u2019t open yet.')
-      : notes() + ['duo', 'family', 'team'].map(k => '<div class="grp-buy-plan"><div class="grp-buy-name">' + GRP_PLANS[k].name + '</div><div class="grp-buy-who">'
+      : notes() + vfpBuyOrder(chosen).map(k => '<div class="grp-buy-plan' + (k === chosen ? ' grp-buy-chosen' : '') + '"><div class="grp-buy-name">' + GRP_PLANS[k].name + '</div><div class="grp-buy-who">'
           + grpEsc(GRP_PLANS[k].who) + '</div><div class="grp-buy-line">' + grpEsc(life ? GRP_PLANS[k].life : GRP_PLANS[k].line) + '</div>' + vfpPlanButtons(k, life) + '</div>').join('');
   } else {
     const pl = vfpGroups.find(p => p.plan_id === planId);
@@ -16054,6 +16059,7 @@ function vfpPlanSheet(planId) {
       : notes() + '<div class="grp-buy-plan">' + lines + vfpPlanButtons(pl.kind, life, planId) + '</div>';
   }
   document.getElementById('gp-buy-modal').classList.add('open');
+  if (chosen) { const sh = document.querySelector('#gp-buy-modal .modal-sheet'); if (sh) sh.scrollTop = 0; }   // the chosen plan, first, in view
 }
 async function vfpGroupCheckout(kind, billing, takeover) {
   if (!sb || isDemo || !authUserId) { showToast('Create an account or sign in to upgrade'); return; }
@@ -16070,6 +16076,83 @@ async function vfpGroupCheckout(kind, billing, takeover) {
     const m = vfpGroupError(d.error);
     showToast(m !== vfpGroupError('') ? m : (d.error && / /.test(d.error) ? d.error : 'Could not start checkout'));
   } catch (e) { showToast('Could not reach checkout — please try again'); }
+}
+// ---- 30 Nov 2026 (brief 1321 "Plan buttons link to plans box" v1): one link per plan -------------------------------
+// ?buy=duo, ?buy=family, ?buy=team (?plan= is taken: the success address after buying a plan carries &plan=<id>).
+// · The link is kept on this device for 2 days, so it survives signing in or creating an account, and taken out of the
+//   address bar at once. A new account's confirm link carries it too (vfpBuySignUpOptions), unless a Black Friday deal
+//   already uses that link.
+// · Signed in: the plans box (vfpPlanSheet) opens with that plan first and marked. Not open to the account: the
+//   server's own words for that. The box, its prices and every rule are as before; the server still decides at checkout.
+// · It waits for: a password reset link, a group invite or share link (those open first; the plan link opens the
+//   next time), a new account's first quick-start (it opens when that ends). A Black Friday link, or a return from
+//   any checkout, goes on exactly as before, and the plan link is dropped.
+const VFP_BUY_KEY = 'vfp_buy_link';
+const VFP_BUY_KINDS = ['duo', 'family', 'team'];
+(function vfpCaptureBuy() {
+  try {
+    const p = new URLSearchParams(location.search);
+    if (!p.has('buy')) return;
+    const kind = (p.get('buy') || '').toLowerCase();
+    if (VFP_BUY_KINDS.includes(kind)) localStorage.setItem(VFP_BUY_KEY, JSON.stringify({ kind, at: Date.now() }));
+    p.delete('buy');
+    const q = p.toString();
+    history.replaceState(history.state, '', location.pathname + (q ? '?' + q : '') + location.hash);
+  } catch (e) {}
+})();
+function vfpPendingBuy() {
+  try {
+    const j = JSON.parse(localStorage.getItem(VFP_BUY_KEY) || 'null');
+    if (!j || !VFP_BUY_KINDS.includes(j.kind)) return null;
+    if (Date.now() - (j.at || 0) > 2 * 864e5) { localStorage.removeItem(VFP_BUY_KEY); return null; }
+    return j.kind;
+  } catch (e) { return null; }
+}
+function vfpClearBuy() { try { localStorage.removeItem(VFP_BUY_KEY); } catch (e) {} }
+function vfpBuyOrder(chosen) { return VFP_BUY_KINDS.includes(chosen) ? [chosen].concat(VFP_BUY_KINDS.filter(k => k !== chosen)) : VFP_BUY_KINDS.slice(); }
+// The sign-in screen: one line, only when no invite, share or Black Friday link is held (each of those has its own).
+function vfpShowBuyNote() {
+  const n = document.getElementById('auth-buy-note');
+  if (!n) return;
+  const k = vfpPendingBuy();
+  const other = vfpPendingJoin() || (typeof vfpPendingShare === 'function' && vfpPendingShare()) || (typeof vfpPendingBf === 'function' && vfpPendingBf());
+  if (!k || other) { n.style.display = 'none'; return; }
+  n.textContent = 'Sign in, or create a free account, to start your ' + GRP_KIND[k] + '.';
+  n.style.display = '';
+}
+function vfpBuySignUpOptions(opts) {
+  const k = vfpPendingBuy();
+  if (!k || (opts && opts.emailRedirectTo)) return opts;   // no plan link, or Black Friday's own confirm link: as before
+  return { ...opts, emailRedirectTo: location.origin + '/?buy=' + k };
+}
+let vfpBuyGo = null, vfpBuyTut = 'none', vfpBuyShopIn = false;
+// At sign-in (launchApp): whether the held link opens the box this time.
+function vfpBuyDecide() {
+  vfpBuyGo = null; vfpBuyShopIn = false; vfpBuyTut = 'none';
+  const k = vfpPendingBuy();
+  if (!k || !sb || isDemo || !authUserId) return;                                   // a guest keeps the link for later
+  if (new URLSearchParams(location.search).has('checkout') || vfpPendingBf()) { vfpClearBuy(); return; }   // as before
+  if (vfpPwRecovery || vfpPendingJoin() || (typeof vfpPendingShare === 'function' && vfpPendingShare())) return;   // next time
+  vfpBuyGo = k;
+  const ob = document.getElementById('onboarding-screen');
+  if (ob && ob.style.display === 'flex') vfpBuyTut = 'wait';                       // a new account: the quick-start comes first
+}
+function vfpBuyShopRead() { vfpBuyShopIn = true; vfpBuyOpen(); }
+function vfpBuyAfterTutorial() { if (vfpBuyTut === 'wait') { vfpBuyTut = 'done'; vfpBuyOpen(); } }
+function vfpBuyOpen() {
+  const k = vfpBuyGo;
+  if (!k || !vfpBuyShopIn || vfpBuyTut === 'wait') return;
+  if (!vfpShop) { vfpBuyGo = null; showToast(vfpGroupError('')); return; }          // the shop couldn't be read: kept for next time
+  vfpBuyGo = null;
+  vfpClearBuy();
+  if (!vfpShop.open) {
+    document.getElementById('gpb-title').textContent = 'Duo, Family and Team plans';
+    document.getElementById('gpb-sub').textContent = '';
+    document.getElementById('gpb-body').innerHTML = '<div class="grp-buy-note">' + grpEsc(vfpGroupError('groups_not_open')) + '</div>';
+    document.getElementById('gp-buy-modal').classList.add('open');
+    return;
+  }
+  vfpPlanSheet(null, k);
 }
 // The plan's billing, through the server (api/create-portal-session.js): { action: 'group_add' | 'group_joined', ... }.
 async function vfpPlanBilling(body) {
@@ -17828,6 +17911,7 @@ if (new URLSearchParams(location.search).get('signup')) switchAuthTab('signup');
 vfpShowJoinNote();   // Groups step 1: "sign in to join" when this device holds an invite link
 vfpShowShareNote();  // Groups step 5: "sign in to see it" when this device holds a share link
 vfpShowBfNote();     // Black Friday: "sign in to get it" when this device holds a Black Friday link
+vfpShowBuyNote();    // 30 Nov 2026: "sign in to start your Family plan" when this device holds a plan link
 vfpBfOpenOnCreate(); // 24 Nov 2026: a Pro or Premium deal link opens on Create account (not after an ended sign-in or a link error)
 vfpConsentNotice();  // brief 1545 v2: the cookie notice, until the person answers here or on the website
 restoreSession();
