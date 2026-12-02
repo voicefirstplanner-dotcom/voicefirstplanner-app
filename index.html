@@ -2443,7 +2443,7 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
     </div>
     <div id="auth-msg" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;"></div>
     <div id="auth-join-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">You&rsquo;ve been invited to a group. Sign in, or create a free account, to join it.</div>
-    <div id="auth-bf-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">Black Friday: 2 years for the price of 1. Sign in, or create a free account, to get it.</div>
+    <div id="auth-bf-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">The Black Friday offer has ended. Sign in, or create a free account.</div>
     <div id="auth-share-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">Someone sent you something in VoiceFirstPlanner. Sign in, or create a free account, to see it.</div>
     <div id="auth-buy-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)"></div>
     <div id="auth-signin">
@@ -8308,7 +8308,7 @@ function addAppointment() {
   renderAppointments();
   renderScheduleGrid();
   renderCalStrip();
-  showToast(`Appointment saved: "${title}" at ${timeStart}`);
+  showToast(`Appointment saved: "${title}"${timeStart ? ' at ' + fmt12(timeStart) : ''}`);   // 2 Dec 2026: "3:30pm", as the rest of the app
 }
 
 function deleteAppointment(id) {
