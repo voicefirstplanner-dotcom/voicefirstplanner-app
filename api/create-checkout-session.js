@@ -26,14 +26,9 @@ const FOUNDING_PRICES = new Set([
 // 31 Oct 2026 (Groups step 0): the buyer is the SIGNED-IN account and its own
 // email. A userId or email in the body is ignored. Before this, the founding-
 // price check and the purchase's account were whatever id the browser sent.
-// 14 Nov 2026 · Black Friday status for the website and the app: GET /api/black-friday (vercel.json sends it here,
-// so no new function counts toward the Hobby plan's 12). Public, no sign-in, nothing private in it.
-async function blackFridayStatus(req, res) {
-  const st = await bfStatus(supabase);
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Cache-Control', 'public, max-age=60');
-  return res.status(200).json({ open: st.open, ends_at: st.ends_at || null, last_checkout_at: st.last_checkout_at || null });
-}
+// 2 Dec 2026 (brief 1347 "Black Friday leftover" v1): the Black Friday status address (GET /api/black-friday, answered
+// here since 14 Nov) is taken out with its vercel.json line. The deal ended 1 Dec; the website and the app no longer ask.
+// bfStatus stays: the Black Friday checkout below still uses it to refuse (bf_ended).
 
 // 14 Nov 2026 · Black Friday checkout: POST { bf: 'pro' | 'premium' | 'lifetime', referral? }, signed in.
 // Every rule is checked here, not in the app (Pricing v10.8 §1B, brief v2 §5).
@@ -86,7 +81,6 @@ async function blackFridayCheckout(req, res, me, route, referral) {
 }
 
 export default async function handler(req, res) {
-  if (req.method === 'GET') return blackFridayStatus(req, res);   // 14 Nov 2026: the only GET this function answers
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });

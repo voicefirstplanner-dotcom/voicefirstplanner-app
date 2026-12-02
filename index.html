@@ -17699,7 +17699,8 @@ function vfpCalKeepCopy(gid, quiet) {
 //   signing in or creating an account, and taken out of the address bar.
 // · Every rule is the server's (api/create-checkout-session.js): who may buy, the cut-off, no promotion codes.
 //   The app only asks, and says plainly what the answer was.
-// · The on/off comes from GET /api/black-friday (one setting in the database).
+// · 2 Dec 2026 (brief 1347 "Black Friday leftover" v1): the deal ended 1 Dec. The app no longer asks GET /api/black-friday
+//   (taken out); it treats Black Friday as closed. The server still refuses any Black Friday checkout itself (bf_ended).
 // ============================================================
 const VFP_BF_KEY = 'vfp_bf_link';
 const VFP_BF_ROUTES = ['pro', 'premium', 'lifetime'];
@@ -17735,17 +17736,6 @@ function vfpClearBf() { try { localStorage.removeItem(VFP_BF_KEY); } catch (e) {
 function vfpShowBfNote() {
   const n = document.getElementById('auth-bf-note');
   if (n) n.style.display = vfpPendingBf() && !(typeof vfpPendingJoin === 'function' && vfpPendingJoin()) && !(typeof vfpPendingShare === 'function' && vfpPendingShare()) ? '' : 'none';
-}
-let vfpBfStatusCache = null;
-async function vfpBfStatus() {
-  if (vfpBfStatusCache && Date.now() - vfpBfStatusCache.t < 60000) return vfpBfStatusCache.v;
-  let v = { open: false };
-  try {
-    const r = await fetch('/api/black-friday', { cache: 'no-store' });
-    if (r.ok) v = await r.json();
-  } catch (e) {}
-  vfpBfStatusCache = { t: Date.now(), v };
-  return v;
 }
 function vfpBfNote(title, line, showGo) {
   document.getElementById('bf-note-title').textContent = title;
@@ -17830,7 +17820,6 @@ async function vfpBfCheckout(route) {
   } catch (e) { showToast('Could not reach checkout — please try again'); return; }
   if (data.url) { window.location.href = data.url; return; }
   const err = data.error || '';
-  vfpBfStatusCache = null;
   if (err === 'bf_ended') {
     if (route === 'lifetime') { vfpBfArrivedByLink = true; openProModal(); }
     else { closeProUpgrade(); showUpgrade(VFP_BF_WORDS.ended); }
@@ -17853,9 +17842,7 @@ async function vfpBfFoundingBlock(founding) {
   const byLink = vfpBfArrivedByLink; vfpBfArrivedByLink = false;
   const ent = state.entitlement || {};
   if (!founding || ent.plan === 'pro') return;
-  const st = await vfpBfStatus();
-  if (st.open) box.style.display = '';
-  else if (byLink) ended.style.display = '';
+  if (byLink) ended.style.display = '';   // 2 Dec 2026: Black Friday is closed (it ended 1 Dec); the offer box no longer shows
 }
 
 // Settings: only for a Black Friday subscription, the date it's paid to, and Stop renewal / Keep renewing.
