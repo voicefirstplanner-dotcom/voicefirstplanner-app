@@ -107,7 +107,7 @@ export function bakedWelcome0Html(firstName, token) {
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border-radius:10px;overflow:hidden;font-family:Helvetica,Arial,sans-serif;color:#2C2C2A;">
   <tr><td style="background:#0C447C;height:6px;line-height:6px;">&nbsp;</td></tr>
   <tr><td style="padding:32px 32px 8px 32px;">
-    <h1 style="font-size:22px;line-height:1.3;color:#0C447C;margin:0 0 12px;">You\u2019re all set, ${name} \u2014 welcome to VoiceFirstPlanner</h1>
+    <h1 style="font-size:22px;line-height:1.3;color:#0C447C;margin:0 0 12px;">You\u2019re all set, ${name} \u2014 welcome to VoiceFirstPlanner™</h1>
     <p style="font-size:16px;line-height:1.5;margin:0 0 24px;">Your email\u2019s confirmed and your free account is ready. Here\u2019s everything to get you started.</p>
 
     <div style="border-top:1px solid #E2E8F0;margin:0 0 24px;line-height:1px;font-size:1px;">&nbsp;</div>

@@ -280,8 +280,8 @@ function renderWelcomeHtml(firstName, token) {
 
     <p style="font-size:16px;font-weight:700;color:#0C447C;margin:0 0 4px;">Your three books</p>
     <ul style="font-size:16px;line-height:1.5;margin:0 0 20px;padding-left:20px;">
-      ${fileRow('The VoiceFirstPlanner Instruction Manual', dl('manual'))}
-      ${fileRow('The VoiceFirstPlanner Voice Command Guide', dl('guide'))}
+      ${fileRow('The VoiceFirstPlanner™ Instruction Manual', dl('manual'))}
+      ${fileRow('The VoiceFirstPlanner™ Voice Command Guide', dl('guide'))}
       ${fileRow('The Voice First Life Planning System \u2014 Starter Workbook', dl('workbook'))}
     </ul>
 
@@ -405,8 +405,8 @@ function renderAnnualHtml(firstName, token) {
 
     <p style="font-size:16px;font-weight:700;color:#0C447C;margin:0 0 4px;">Your three books</p>
     <ul style="font-size:16px;line-height:1.5;margin:0 0 20px;padding-left:20px;">
-      ${fileRow('The VoiceFirstPlanner Instruction Manual', dl('manual'))}
-      ${fileRow('The VoiceFirstPlanner Voice Command Guide', dl('guide'))}
+      ${fileRow('The VoiceFirstPlanner™ Instruction Manual', dl('manual'))}
+      ${fileRow('The VoiceFirstPlanner™ Voice Command Guide', dl('guide'))}
       ${fileRow('The Voice First Life Planning System \u2014 Starter Workbook', dl('workbook'))}
     </ul>
 
@@ -454,7 +454,7 @@ function renderMonthlyHtml(firstName) {
     <p style="font-size:16px;line-height:1.5;margin:0 0 4px;">Dave</p>
     <p style="font-size:13px;line-height:1.5;color:#6b6b6b;margin:0 0 24px;"><em>When you're organized, the stress goes out of your day.</em></p>
   </td></tr>
-  <tr><td style="background:#E6F1FB;padding:14px 32px;font-size:12px;color:#6b6b6b;">VoiceFirstPlanner · You're receiving this because you started a Premium subscription.</td></tr>
+  <tr><td style="background:#E6F1FB;padding:14px 32px;font-size:12px;color:#6b6b6b;">VoiceFirstPlanner™ · You're receiving this because you started a Premium subscription.</td></tr>
 </table>
 </td></tr>
 </table>
@@ -481,7 +481,7 @@ function renderProHtml(firstName) {
     <p style="font-size:16px;line-height:1.5;margin:0 0 4px;">Dave</p>
     <p style="font-size:13px;line-height:1.5;color:#6b6b6b;margin:0 0 24px;"><em>When you're organized, the stress goes out of your day.</em></p>
   </td></tr>
-  <tr><td style="background:#E6F1FB;padding:14px 32px;font-size:12px;color:#6b6b6b;">VoiceFirstPlanner · You're receiving this because you started a Pro subscription.</td></tr>
+  <tr><td style="background:#E6F1FB;padding:14px 32px;font-size:12px;color:#6b6b6b;">VoiceFirstPlanner™ · You're receiving this because you started a Pro subscription.</td></tr>
 </table>
 </td></tr>
 </table>

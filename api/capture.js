@@ -179,7 +179,7 @@ function deliveryHtml(downloadLink) {
         <p style="font-size:16px;line-height:1.5;margin:0 0 20px;">Here is the workbook.</p>
 
         <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px;"><tr><td style="border:1.5px solid #0C447C;border-radius:26px;">
-          <a href="${esc(downloadLink)}" style="display:inline-block;padding:12px 26px;color:#0C447C;font-size:15px;font-weight:700;text-decoration:none;">Download The VoiceFirstPlanner Workbook</a>
+          <a href="${esc(downloadLink)}" style="display:inline-block;padding:12px 26px;color:#0C447C;font-size:15px;font-weight:700;text-decoration:none;">Download The VoiceFirstPlanner™ Workbook</a>
         </td></tr></table>
 
         <p style="font-size:16px;line-height:1.5;margin:0 0 16px;">You do not have to use all of it. Find the one page that is today's problem and do that page. The rest is there when you want it.</p>
