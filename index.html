@@ -507,25 +507,23 @@ html, body {
   color: var(--on-navy-ice);
   letter-spacing: -0.3px;
 }
-/* 3 Dec 2026 (brief 1315): the trade mark after the name. Sized from the text it follows, so it fits every size
-   it's used at (the 42px sign-in logo, the 20-26px header, a 14px Settings row); the colour is the text's own. */
+/* 3 Dec 2026 (briefs 1315 and the TM follow-up): the trade mark after the name. Sized from the text it follows,
+   so it fits every size it's used at; the colour is always the text's own. In running text it is 0.62 of the text. */
 .vfp-tm {
   font-family: var(--font);
   font-weight: 400;
   font-style: normal;
-  font-size: 0.42em;
+  font-size: 0.62em;
   letter-spacing: 0;
   line-height: 0;
-  vertical-align: 0.6em;
+  vertical-align: 0.4em;
   margin-left: 0.06em;
 }
-/* In running text (the sign-in button, the share note, the Settings row) the mark would be too small to read at
-   0.42em, so it is a little larger there. */
-.auth-btn-primary .vfp-tm,
-#auth-share-note .vfp-tm,
-.settings-row-label .vfp-tm {
-  font-size: 0.62em;
-  vertical-align: 0.4em;
+/* After the display name (the 42px sign-in logo, the 20-26px header) 0.62 would be too big, so it is smaller there. */
+.auth-logo .vfp-tm,
+.wm-bot .vfp-tm {
+  font-size: 0.42em;
+  vertical-align: 0.6em;
 }
 .wm-bot {
   font-family: var(--font-display);
@@ -5760,7 +5758,7 @@ function launchApp() {
 const OB_STEPS = [
   {
     title: 'Choose your values',
-    sub: 'VoiceFirstPlanner starts with what matters most. Choose up to 5 values that guide your life.',
+    sub: 'VoiceFirstPlanner™ starts with what matters most. Choose up to 5 values that guide your life.',
     render: renderObValues,
     next: 'Continue to life roles'
   },
@@ -5772,13 +5770,19 @@ const OB_STEPS = [
   },
   {
     title: 'Your first voice command',
-    sub: 'VoiceFirstPlanner is built around your voice. Try saying something to add your first task.',
+    sub: 'VoiceFirstPlanner™ is built around your voice. Try saying something to add your first task.',
     render: renderObVoice,
     next: 'Start planning my day'
   }
 ];
 
 let obStep = 0;
+
+// Plain text for the screen, with any ™ shown as the app's raised mark (.vfp-tm).
+function vfpTmHtml(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/™/g, '<span class="vfp-tm">™</span>');
+}
 
 function startOnboarding() {
   const os = document.getElementById('onboarding-screen');
@@ -5789,7 +5793,7 @@ function startOnboarding() {
 function renderObStep() {
   const s = OB_STEPS[obStep];
   document.getElementById('ob-title').textContent = s.title;
-  document.getElementById('ob-sub').textContent = s.sub;
+  document.getElementById('ob-sub').innerHTML = vfpTmHtml(s.sub);
   document.getElementById('ob-next').textContent = s.next;
   const dots = document.getElementById('ob-steps').querySelectorAll('.step-dot');
   dots.forEach((d, i) => { d.className = 'step-dot' + (i === obStep ? ' active' : ''); });
@@ -11539,7 +11543,7 @@ function projFile(p, kind, words) {
   words = String(words || '').replace(/\s{2,}/g, ' ').trim();
   if (!words) { showToast('Say the words after the project\'s name'); return; }
   const now = Date.now();
-  const time = new Date(now).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const time = remClock(now);   // "3:30pm", the app's time style
   let msg;
   if (kind === 'step') {
     const day = projDayFromWords(words);
@@ -12209,7 +12213,7 @@ async function onPhotoPicked(inp) {
     return;
   }
   const now = new Date();
-  const time = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const time = remClock(now.getTime());   // "3:30pm", the app's time style
   const entry = { type: 'photo', title: 'Photo', meta: now.toLocaleDateString(VFP_DATE_LOCALE, { day: 'numeric', month: 'short' }) + ' · ' + time, body: '', icon: CAP_ICONS.photo, created: now.getTime() };
 
   if (isDemo) {
@@ -12375,7 +12379,7 @@ function saveCapture() {
   if (!v1 && !v2) { showToast('Type something first, or tap Cancel'); return; }
   const cfg = CAP_CONFIG[captureType];
   const now = new Date();
-  const time = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const time = remClock(now.getTime());   // "3:30pm", the app's time style
   const title = v1 || cfg.title;
   const meta = v2 ? v2.slice(0, 60) : (cfg.title + ' · ' + time);
   currentProject.captures.unshift({
@@ -13087,7 +13091,7 @@ function aiAction(prompt) {
   // AI coaching needs a backend (Phase 2). Be honest: show what it would do and collect interest.
   const sub = document.getElementById('ai-modal-sub');
   const preview = document.getElementById('ai-modal-preview');
-  sub.textContent = 'AI coaching is launching with VoiceFirstPlanner Pro. Want us to let you know the moment it\'s ready?';
+  sub.innerHTML = vfpTmHtml('AI coaching is launching with VoiceFirstPlanner™ Pro. Want us to let you know the moment it\'s ready?');
   if (prompt) {
     preview.innerHTML = '<strong style="color:var(--navy)">What this will do:</strong><br>' + prompt;
     preview.style.display = 'block';
@@ -13316,7 +13320,7 @@ function renderPlan() {
 // row: shown to Pro Annual and Lifetime, free when it publishes, no download
 // until it does, and NO DATE, ever.
 const LIBRARY_ITEMS = [
-  { id: 'manual',   title: 'The VoiceFirstPlanner Instruction Manual' },
+  { id: 'manual',   title: 'The VoiceFirstPlanner™ Instruction Manual' },
   { id: 'guide',    title: 'The VoiceFirstPlanner Voice Command Guide' },
   { id: 'workbook', title: 'The Voice First Life Planning System \u2014 Starter Workbook' },
   { id: 'values',   title: "Values \u2014 Busy Isn't the Same as Living Well" },
@@ -13369,9 +13373,9 @@ function renderLibrary() {
   // A flagged item is a future book: it shows as a row with its status and no
   // download until it publishes. Status text comes from the item; NO DATE, ever.
   const row = i => i.flag
-    ? '<div class="settings-row"><span class="settings-row-label">' + i.title +
+    ? '<div class="settings-row"><span class="settings-row-label">' + i.title.replace(/™/g, '<span class="vfp-tm">™</span>') +
       '<span style="display:block;font-size:11px;color:var(--text-light);font-weight:400">Free when it publishes \u2014 ' + i.flag + '</span></span></div>'
-    : '<div class="settings-row"><span class="settings-row-label">' + i.title + '</span>' +
+    : '<div class="settings-row"><span class="settings-row-label">' + i.title.replace(/™/g, '<span class="vfp-tm">™</span>') + '</span>' +
       '<span class="settings-row-action" style="color:var(--accent-on-light);font-weight:600" onclick="downloadLibraryItem(\'' + i.id + '\', this)">Download</span></div>';
   // Job 3b (11 Aug): presentation only — no entitlement, no tier list, no
   // endpoint change. A flat list hid the fact that the Starter Workbook is the
@@ -16231,7 +16235,7 @@ async function vfpCopyInvite() {
   catch (e) { const el = document.getElementById('gi-link'); el.focus(); el.select(); showToast('Select the link and copy it'); }
 }
 async function vfpShareInvite() {
-  try { await navigator.share({ title: 'VoiceFirstPlanner', text: 'Join my group on VoiceFirstPlanner', url: vfpInviteLink }); } catch (e) {}
+  try { await navigator.share({ title: 'VoiceFirstPlanner', text: 'Join my group on VoiceFirstPlanner™', url: vfpInviteLink }); } catch (e) {}
 }
 function closeGroupsSheet(id) { document.getElementById(id).classList.remove('open'); }
 // 25 Nov 2026 (brief 1315 §4.5): the app's own box. vfpAsk({ title, sub, ok, input: { value, max } }) answers true (or the
@@ -17160,7 +17164,7 @@ async function vfpCopyShareLink() {
   catch (e) { const el = document.getElementById('vs-link'); el.focus(); el.select(); showToast('Select the link and copy it'); }
 }
 async function vfpShareShareLink() {
-  try { await navigator.share({ title: 'VoiceFirstPlanner', text: 'I sent you something on VoiceFirstPlanner', url: vfpShareLink }); } catch (e) {}
+  try { await navigator.share({ title: 'VoiceFirstPlanner', text: 'I sent you something on VoiceFirstPlanner™', url: vfpShareLink }); } catch (e) {}
 }
 
 // The sender's list (Settings › Groups): the last 30 days.
@@ -17974,8 +17978,8 @@ restoreSession();
     var text = document.createElement('div');
     text.style.cssText = 'flex:1 1 auto;';
     text.innerHTML = isIOS
-      ? '<b>Add VoiceFirstPlanner to your Home Screen</b> for the full-screen app \u2014 tap the <b>Share</b> button, then <b>Add to Home Screen</b>.'
-      : '<b>Install VoiceFirstPlanner</b> for the full-screen app \u2014 tap the <b>\u22EE menu</b>, then <b>Install app</b> (or <b>Add to Home screen</b>).';
+      ? '<b>Add VoiceFirstPlanner<span class="vfp-tm">™</span> to your Home Screen</b> for the full-screen app \u2014 tap the <b>Share</b> button, then <b>Add to Home Screen</b>.'
+      : '<b>Install VoiceFirstPlanner<span class="vfp-tm">™</span></b> for the full-screen app \u2014 tap the <b>\u22EE menu</b>, then <b>Install app</b> (or <b>Add to Home screen</b>).';
 
     var close = document.createElement('button');
     close.setAttribute('aria-label', 'Dismiss');
