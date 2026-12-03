@@ -507,6 +507,26 @@ html, body {
   color: var(--on-navy-ice);
   letter-spacing: -0.3px;
 }
+/* 3 Dec 2026 (brief 1315): the trade mark after the name. Sized from the text it follows, so it fits every size
+   it's used at (the 42px sign-in logo, the 20-26px header, a 14px Settings row); the colour is the text's own. */
+.vfp-tm {
+  font-family: var(--font);
+  font-weight: 400;
+  font-style: normal;
+  font-size: 0.42em;
+  letter-spacing: 0;
+  line-height: 0;
+  vertical-align: 0.6em;
+  margin-left: 0.06em;
+}
+/* In running text (the sign-in button, the share note, the Settings row) the mark would be too small to read at
+   0.42em, so it is a little larger there. */
+.auth-btn-primary .vfp-tm,
+#auth-share-note .vfp-tm,
+.settings-row-label .vfp-tm {
+  font-size: 0.62em;
+  vertical-align: 0.4em;
+}
 .wm-bot {
   font-family: var(--font-display);
   font-size: 20px;
@@ -2432,7 +2452,7 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
      AUTH SCREEN
      ============================================================ -->
 <div id="auth-screen">
-  <div class="auth-logo">VoiceFirst<br>Planner</div>
+  <div class="auth-logo">VoiceFirst<br>Planner<span class="vfp-tm">™</span></div>
   <div class="auth-sub">voice-first · values-based · cross-platform</div>
   <div class="auth-tagline">"Just talk. We'll handle the rest."</div>
   <div class="auth-tagline auth-tagline-2">Talk it, type it, or write it.</div>
@@ -2444,13 +2464,13 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
     <div id="auth-msg" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;"></div>
     <div id="auth-join-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">You&rsquo;ve been invited to a group. Sign in, or create a free account, to join it.</div>
     <div id="auth-bf-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">The Black Friday offer has ended. Sign in, or create a free account.</div>
-    <div id="auth-share-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">Someone sent you something in VoiceFirstPlanner. Sign in, or create a free account, to see it.</div>
+    <div id="auth-share-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">Someone sent you something in VoiceFirstPlanner<span class="vfp-tm">™</span>. Sign in, or create a free account, to see it.</div>
     <div id="auth-buy-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)"></div>
     <div id="auth-signin">
       <div class="auth-field"><label>Email</label><input type="email" id="signin-email" placeholder="you@example.com"></div>
       <div class="auth-field"><label>Password</label><input type="password" id="signin-pw" placeholder="Your password"></div>
       <div class="auth-forgot"><a href="#" onclick="event.preventDefault(); showResetPw()">Forgot your password?</a></div>
-      <button class="auth-btn-primary" onclick="signIn()">Sign in to VoiceFirstPlanner</button>
+      <button class="auth-btn-primary" onclick="signIn()">Sign in to VoiceFirstPlanner<span class="vfp-tm">™</span></button>
       <div class="auth-divider">or</div>
       <button class="auth-btn-apple" onclick="signInApple()">
         <i class="ti ti-brand-apple" style="font-size:18px"></i>
@@ -2976,7 +2996,7 @@ body.pv #demo-banner { position: relative; z-index: 3; }
     <div class="topbar-row">
       <div class="wordmark">
         <span class="wm-top">VoiceFirst</span>
-        <span class="wm-bot">Planner</span>
+        <span class="wm-bot">Planner<span class="vfp-tm">™</span></span>
       </div>
       <div class="topbar-right">
         <div class="user-badge" id="user-badge">Dave</div>
@@ -3804,7 +3824,7 @@ body.pv #demo-banner { position: relative; z-index: 3; }
       </div>
       <div class="settings-section">
         <div class="settings-section-title">App</div>
-        <div class="settings-row"><span class="settings-row-label">VoiceFirstPlanner</span><span class="settings-row-value">v1.0.0</span></div>
+        <div class="settings-row"><span class="settings-row-label">VoiceFirstPlanner<span class="vfp-tm">™</span></span><span class="settings-row-value">v1.0.0</span></div>
         <div class="settings-row"><span class="settings-row-label">Send feedback</span><span class="settings-row-action" onclick="closeSettings();openFeedback()">Open</span></div>
         <div class="settings-row"><span class="settings-row-label">Website</span><a href="https://voicefirstdayplanner.com" style="font-size:13px;color:var(--mid-text)">voicefirstdayplanner.com</a></div>
       </div>
@@ -9830,30 +9850,44 @@ function renderScheduleGrid() {
       const timeBox = APPT_TIME_LH;
       // Two lines when the block can genuinely hold both; one line otherwise.
       const twoLine = (titleBox + timeBox) <= (segPx - APPT_PAD_Y * 2);
+      // 2 Dec 2026 (brief 1944): in Planner view a shared entry carries its group's name and icon, as Classic's
+      // appointment list does (vfpCalMark). Classic's grid and the phone (no Planner view) are untouched.
+      // Three lines when the block can hold them: title, time, group. Two lines: the group follows the start time
+      // (the column is too narrow for the range and a name), and runs on under the chevron, which sits on the title's
+      // line only. One line (under 24 minutes): the icon after the time; the name is on the popup and the hover text.
+      const pvGrp = !!(a.shared && a.shared.name && typeof pvDailyActive === 'function' && pvDailyActive());
+      const threeLine = pvGrp && (titleBox + timeBox * 2) <= (segPx - APPT_PAD_Y * 2);
       const apptEl = document.createElement('div');
       apptEl.style.cssText = `${NO_BOOST}position:absolute;left:0;right:0;top:${(segTop*100).toFixed(1)}%;bottom:${((1-segBot)*100).toFixed(1)}%;background:color-mix(in srgb, var(--appt) 18%, transparent);border-left:3px solid var(--appt);${isStart?'border-top-right-radius:6px;':''}${isEnd?'border-bottom-right-radius:6px;':''}padding:${APPT_PAD_Y}px 8px;box-sizing:border-box;overflow:hidden;cursor:pointer;z-index:1`;
       if (isStart) {
         const rangeTxt = `${fmt12(a.timeStart)}${a.timeEnd ? '\u2013'+fmt12(a.timeEnd) : ''}`;
         // Content adapts, type does not: on its own line the time has room for
         // the full range; sharing a line with the title it shows the start only.
-        const timeTxt = twoLine ? rangeTxt : fmt12(a.timeStart);
-        apptEl.title = `${a.title} \u00b7 ${rangeTxt}`;
+        const timeTxt = (twoLine && !(pvGrp && !threeLine)) ? rangeTxt : fmt12(a.timeStart);   // two lines with a group: start + group
+        apptEl.title = `${a.title} \u00b7 ${rangeTxt}${pvGrp ? ' \u00b7 ' + a.shared.name : ''}`;
         // Both spans are display:block with their own line-height so each line
         // box is exactly the height it declares — a line box is never shorter
         // than its containing block's strut, and an inline span would inherit
         // the app's (amend 2).
         const titleSpan = `<span class="appt-seg-title" style="${NO_BOOST}font-size:${APPT_TITLE_PX}px;font-weight:${APPT_TITLE_WEIGHT};color:var(--text);line-height:${APPT_TITLE_LH}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;display:block">${a.title}</span>`;
         const timeSpan = `<span class="appt-seg-time" style="${NO_BOOST}font-size:${APPT_TIME_PX}px;font-weight:${APPT_TIME_WEIGHT};color:var(--appt-text);line-height:${APPT_TIME_LH}px;white-space:nowrap;flex-shrink:0;display:block">${timeTxt}</span>`;
-        apptEl.innerHTML = twoLine
+        // The group (Planner view only): the time's size and line, Classic's colour and icon, cut short with an ellipsis.
+        const grpSpan = (lead, shrink) => `<span class="appt-seg-group" style="${NO_BOOST}font-size:${APPT_TIME_PX}px;font-weight:${APPT_TIME_WEIGHT};color:var(--text-mid);line-height:${APPT_TIME_LH}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:${shrink ? '24px' : '0'};${shrink ? 'flex:0 ' + shrink + ' auto;' : ''}display:block">${lead}<i class="ti ti-users" style="font-size:11px;line-height:1;vertical-align:-1px"></i> ${calEsc(a.shared.name)}</span>`;
+        apptEl.innerHTML = threeLine
+          // Three lines (Planner view, shared): title, time, group, each with the whole width.
+          ? `<div style="padding-right:16px;min-width:0;font-size:${APPT_TITLE_PX}px;line-height:${APPT_TITLE_LH}px">${titleSpan}${timeSpan}${grpSpan('', 0)}</div>`
+          : twoLine
           // Two lines: the title owns the first, so it never competes for width.
-          ? `<div style="padding-right:16px;min-width:0;font-size:${APPT_TITLE_PX}px;line-height:${APPT_TITLE_LH}px">${titleSpan}${timeSpan}</div>`
-          // One line: the time keeps its slot, the title takes the ellipsis.
-          : `<div style="display:flex;align-items:baseline;gap:6px;padding-right:14px;min-width:0;font-size:${APPT_TITLE_PX}px;line-height:${APPT_TITLE_LH}px">${titleSpan}${timeSpan}</div>`;
+          ? (pvGrp
+            ? `<div style="padding-right:16px;min-width:0;font-size:${APPT_TITLE_PX}px;line-height:${APPT_TITLE_LH}px">${titleSpan}<div style="display:flex;align-items:baseline;gap:6px;min-width:0;margin-right:-10px">${timeSpan}${grpSpan('', 1)}</div></div>`
+            : `<div style="padding-right:16px;min-width:0;font-size:${APPT_TITLE_PX}px;line-height:${APPT_TITLE_LH}px">${titleSpan}${timeSpan}</div>`)
+          // One line: the time keeps its slot, the title takes the ellipsis (Planner view, shared: the group icon after the time).
+          : `<div style="display:flex;align-items:baseline;gap:6px;padding-right:14px;min-width:0;font-size:${APPT_TITLE_PX}px;line-height:${APPT_TITLE_LH}px">${titleSpan}${timeSpan}${pvGrp ? `<span class="appt-seg-group" style="${NO_BOOST}font-size:${APPT_TIME_PX}px;color:var(--text-mid);line-height:${APPT_TIME_LH}px;flex-shrink:0;display:block" aria-label="${calEsc(a.shared.name)}"><i class="ti ti-users" style="display:block;font-size:11px;line-height:${APPT_TIME_LH}px"></i></span>` : ''}</div>`;
         apptEl.innerHTML += `<div style="position:absolute;top:${APPT_PAD_Y}px;right:6px;font-size:13px;line-height:15px;color:var(--appt-text);pointer-events:none">\u203a</div>`;
         // Measured after the whole grid is in the document (amend 4), where
         // clientHeight is a real number. It only ever changes LAYOUT now —
         // never type — because type is the thing this spec fixes.
-        pendingLabelFits.push([apptEl, twoLine]);
+        pendingLabelFits.push([apptEl, twoLine || threeLine]);
       }
       apptEl.onclick = (e) => {
         e.stopPropagation();
