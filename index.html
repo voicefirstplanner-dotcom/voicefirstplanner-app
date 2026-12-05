@@ -16791,16 +16791,37 @@ function vfpSharedVoiceAdd(g, text) {
 //   An answer made with no signal waits on this device and is sent when the signal returns; until
 //   then the item stays out of the sheet, and an accepted item is never added twice (fromSend).
 // · Hidden: a member with no group makes no new calls and sees nothing new.
+// · 6 Dec 2026 (brief 1015, Dave 10:14): THE SENDER IS TOLD THE ANSWER. Every Accept or No thanks, in a group or
+//   by link, goes to the database with the answer (vfp_sent_answer / vfp_share_answer, file VFP_SQL_ST1), which
+//   keeps one row for the sender: the other person's name, the answer, and the kind and title of what the sender
+//   sent. The sender's orange button counts each one, and the sheet shows them under "Answers to what you sent",
+//   with one "Got it" (vfp_answers / vfp_answers_got_it). The person answering sees no change.
+//   Answers made with no signal wait on this device WITH the answer (vfp_answers_out_<id>) and go when the signal
+//   returns; link answers wait there too (before, a link answer with no signal was lost). Answers queued before
+//   this change kept only the item's id: one whose copy is in this planner (fromSend) is sent as Accept; any other
+//   is cleared as before and the sender is told nothing, because which answer it was isn't known.
 // ============================================================
 let vfpUpdates = [];          // [{group_id, name, status, sent:[{id, kind, item, from_name, sent_at}], changes:[...], changes_total}]
 let vfpUpdChan = null;        // the one live channel: "something was sent to me" and "a shared list of mine changed"
 let vfpUpdChanKey = '';
 let vfpUpdT = null;
 let vfpSendDraft = null;      // {kind, item, send_id, label}
-const vfpAKey = () => 'vfp_answered_' + (authUserId || '');
+let vfpAnswersIn = [];        // 6 Dec 2026: answers to what this member sent [{id, kind, title, by_name, answer, at}]
+const vfpAKey = () => 'vfp_answered_' + (authUserId || '');      // before 6 Dec: item ids only (the answer wasn't kept)
+const vfpAnsQKey = () => 'vfp_answers_out_' + (authUserId || '');   // 6 Dec: [{id, a}] in a group, [{link, a}] by link; a = Accept
 
-function vfpAnswered() { try { return JSON.parse(localStorage.getItem(vfpAKey()) || '[]'); } catch (e) { return []; } }
-function vfpAnsweredSave(a) { try { localStorage.setItem(vfpAKey(), JSON.stringify(a)); } catch (e) {} }
+function vfpAnsweredOld() { try { const a = JSON.parse(localStorage.getItem(vfpAKey()) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function vfpAnsweredOldSave(a) { try { if (a.length) localStorage.setItem(vfpAKey(), JSON.stringify(a)); else localStorage.removeItem(vfpAKey()); } catch (e) {} }
+function vfpAnsQ() { try { const q = JSON.parse(localStorage.getItem(vfpAnsQKey()) || '[]'); return Array.isArray(q) ? q.filter(x => x && (x.id || x.link)) : []; } catch (e) { return []; } }
+function vfpAnsQSave(q) { try { if (q.length) localStorage.setItem(vfpAnsQKey(), JSON.stringify(q)); else localStorage.removeItem(vfpAnsQKey()); } catch (e) {} }
+// The group items answered on this device and not yet told to the database (kept out of the sheet meanwhile).
+function vfpAnswered() { return vfpAnsweredOld().concat(vfpAnsQ().filter(x => x.id).map(x => x.id)); }
+function vfpAnsWaiting() { return vfpAnsweredOld().length + vfpAnsQ().length; }
+// An answer queued before 6 Dec: Accept if its copy is in this planner.
+function vfpAcceptedHere(id) {
+  const has = arr => (arr || []).some(x => x && x.fromSend === id);
+  return has(state.tasks) || has(state.appointments) || has(state.notes) || shopLists().some(l => has(l.items));
+}
 
 // Another person's words, made safe for every place the planner shows text (as the database does too).
 function vfpSafe(s, max) {
@@ -16808,13 +16829,20 @@ function vfpSafe(s, max) {
 }
 
 async function loadGroupUpdates() {
-  if (!sb || !authUserId || isDemo || !(vfpGroups && vfpGroups.length)) {
-    vfpUpdates = []; vfpUpdLiveOff(); renderGroupUpdatesBtn(); return;
+  const inGroup = !!(vfpGroups && vfpGroups.length);
+  if (!sb || !authUserId || isDemo || !(inGroup || vfpCanShareLink())) {   // 6 Dec: a link sender with no group is told too
+    vfpUpdates = []; vfpAnswersIn = []; vfpUpdLiveOff(); renderGroupUpdatesBtn(); return;
   }
   vfpAnsweredFlush();
+  if (inGroup) {
+    try {
+      const { data, error } = await sb.rpc('vfp_updates');
+      if (!error && Array.isArray(data)) vfpUpdates = data;
+    } catch (e) { /* no signal: keep what's on screen */ }
+  } else vfpUpdates = [];
   try {
-    const { data, error } = await sb.rpc('vfp_updates');
-    if (!error && Array.isArray(data)) vfpUpdates = data;
+    const { data, error } = await sb.rpc('vfp_answers');                    // 6 Dec: answers to what this member sent
+    if (!error && Array.isArray(data)) vfpAnswersIn = data;
   } catch (e) { /* no signal: keep what's on screen */ }
   renderGroupUpdatesBtn();
   if (document.getElementById('group-updates-modal').classList.contains('open')) renderGroupUpdates();
@@ -16833,11 +16861,13 @@ function renderGroupUpdatesBtn() {
   const b = document.getElementById('gu-btn');
   if (!b) return;
   const withNews = vfpUpdates.filter(g => vfpNews(g).n > 0);
-  const total = withNews.reduce((n, g) => n + vfpNews(g).n, 0);
+  const answers = vfpAnswersIn.length;                                       // 6 Dec: each answer counts one
+  const total = withNews.reduce((n, g) => n + vfpNews(g).n, 0) + answers;
   if (!total) { b.hidden = true; return; }
-  document.getElementById('gu-btn-text').textContent = withNews.length === 1 ? withNews[0].name + ' update' : 'Group updates';
+  const label = withNews.length === 1 && !answers ? withNews[0].name + ' update' : 'Group updates';
+  document.getElementById('gu-btn-text').textContent = label;
   document.getElementById('gu-badge').textContent = total > 99 ? '99+' : String(total);
-  b.setAttribute('aria-label', (withNews.length === 1 ? withNews[0].name + ' update' : 'Group updates') + ', ' + total);
+  b.setAttribute('aria-label', label + ', ' + total);
   b.hidden = false;
 }
 
@@ -16878,12 +16908,29 @@ function vfpSentDetail(s) {
   return '';
 }
 
+// 6 Dec 2026: one answer to something this member sent (Management's words, brief 1015).
+function vfpAnswerMeta(a) {
+  const kind = VFP_KIND_WORD[a.kind] || 'Item', who = a.by_name || 'Member';
+  return kind + ' · ' + (a.answer === 'accepted' ? 'Accepted by ' + who : who + ' said no thanks');
+}
+function vfpAnswersHtml() {
+  if (!vfpAnswersIn.length) return '';
+  const upto = vfpAnswersIn.reduce((m, a) => (a.at > m ? a.at : m), '');
+  return '<div class="gu-group">Answers to what you sent</div>' +
+    vfpAnswersIn.map(a =>
+      '<div class="cal-imp-row gu-row"><div class="cal-imp-main">' +
+        '<div class="cal-imp-title">' + calEsc(a.title || VFP_KIND_WORD[a.kind] || '') + '</div>' +
+        '<div class="cal-imp-meta">' + calEsc(vfpAnswerMeta(a)) + '</div>' +
+      '</div></div>').join('') +
+    '<button class="gu-gotit" onclick="vfpAnswersGotIt(\'' + calEsc(upto) + '\')">Got it</button>';
+}
+
 function renderGroupUpdates() {
   const box = document.getElementById('gu-groups');
   if (!box) return;
   const groups = vfpUpdates.filter(g => vfpNews(g).n > 0);
-  if (!groups.length) { box.innerHTML = '<div class="gu-empty">Nothing new.</div>'; return; }
-  box.innerHTML = groups.map(g => {
+  if (!groups.length && !vfpAnswersIn.length) { box.innerHTML = '<div class="gu-empty">Nothing new.</div>'; return; }
+  box.innerHTML = vfpAnswersHtml() + groups.map(g => {
     const nw = vfpNews(g);
     let h = '<div class="gu-group">' + calEsc(g.name) + '</div>';
     if (nw.sent.length) {
@@ -16964,36 +17011,65 @@ function vfpAccept(groupId, id) {
     return;
   }
   try { persistNow(); } catch (e) {}
-  vfpAnswer(id);
+  vfpAnswer(id, true);
   showToast('Added to your planner');
 }
-function vfpNoThanks(id) { vfpAnswer(id); }
+function vfpNoThanks(id) { vfpAnswer(id, false); }
 
-function vfpAnswer(id) {
-  const a = vfpAnswered();
-  if (a.indexOf(id) === -1) { a.push(id); vfpAnsweredSave(a); }
+function vfpAnswer(id, accepted) {
+  const q = vfpAnsQ();
+  if (!q.some(x => x.id === id)) { q.push({ id, a: !!accepted }); vfpAnsQSave(q); }
   renderGroupUpdatesBtn(); renderGroupUpdates();
   vfpAnsweredFlush();
 }
 
-// Tell the database what's been answered. No signal: keep it here and try again later.
+// Tell the database what's been answered, with the answer, so the sender is told (6 Dec 2026).
+// No signal: keep it here and try again later. Before the 6 Dec database step is in (or after its rollback), the
+// answer function isn't there: the item is cleared as before (vfp_sent_clear) and the sender is told nothing.
 let vfpAnsFlushing = false;
+async function vfpAnsRpc(name, args) {
+  try { return await sb.rpc(name, args); } catch (e) { return { error: { message: String((e && e.message) || e) } }; }
+}
+const vfpNoSuchFn = e => !!(e && (e.code === 'PGRST202' || e.code === '42883'));
 async function vfpAnsweredFlush() {
   if (vfpAnsFlushing || !sb || !authUserId || isDemo) return;
-  if (!vfpAnswered().length) return;
+  if (!vfpAnsWaiting()) return;
   vfpAnsFlushing = true;
   let sent = 0;
+  const gone = id => { vfpUpdates.forEach(g => { g.sent = (g.sent || []).filter(s => s.id !== id); }); sent++; };
   try {
-    for (const id of vfpAnswered()) {
-      let res;
-      try { res = await sb.rpc('vfp_sent_clear', { p_id: id }); } catch (e) { res = { error: { message: String((e && e.message) || e) } }; }
-      if (res && res.error && !res.error.code) break;                        // no signal: try again later
-      vfpAnsweredSave(vfpAnswered().filter(x => x !== id));                  // answered (or not ours): done
-      vfpUpdates.forEach(g => { g.sent = (g.sent || []).filter(s => s.id !== id); });
-      sent++;
+    for (const id of vfpAnsweredOld()) {                                      // queued before 6 Dec: which answer isn't known
+      let res = vfpAcceptedHere(id) ? await vfpAnsRpc('vfp_sent_answer', { p_id: id, p_accept: true }) : null;
+      if (!res || vfpNoSuchFn(res.error)) res = await vfpAnsRpc('vfp_sent_clear', { p_id: id });
+      if (res && res.error && !res.error.code) return;                        // no signal: try again later
+      vfpAnsweredOldSave(vfpAnsweredOld().filter(x => x !== id));             // answered (or not ours): done
+      gone(id);
     }
-  } finally { vfpAnsFlushing = false; }
-  if (sent) { renderGroupUpdatesBtn(); if (document.getElementById('group-updates-modal').classList.contains('open')) renderGroupUpdates(); }
+    for (const x of vfpAnsQ()) {
+      let res;
+      if (x.id) {
+        res = await vfpAnsRpc('vfp_sent_answer', { p_id: x.id, p_accept: !!x.a });
+        if (vfpNoSuchFn(res && res.error)) res = await vfpAnsRpc('vfp_sent_clear', { p_id: x.id });
+      } else res = await vfpAnsRpc('vfp_share_answer', { p_link: x.link, p_accept: !!x.a });
+      if (res && res.error && !res.error.code) return;                        // no signal: try again later
+      vfpAnsQSave(vfpAnsQ().filter(y => !(x.id ? y.id === x.id : y.link === x.link)));   // answered (or not ours): done
+      if (x.id) gone(x.id);
+    }
+  } finally {
+    vfpAnsFlushing = false;
+    if (sent) { renderGroupUpdatesBtn(); if (document.getElementById('group-updates-modal').classList.contains('open')) renderGroupUpdates(); }
+  }
+}
+
+// "Got it" on the answers: cleared up to the newest shown; one that came in after the sheet was drawn stays.
+async function vfpAnswersGotIt(upto) {
+  try {
+    const { error } = await sb.rpc('vfp_answers_got_it', { p_upto: upto || null });
+    if (error) { showToast(error.code ? vfpGroupError(error) : 'That didn’t work — check your signal and try again.'); return; }
+  } catch (e) { showToast('That didn’t work — check your signal and try again.'); return; }
+  vfpAnswersIn = vfpAnswersIn.filter(a => upto && a.at > upto);
+  renderGroupUpdatesBtn(); renderGroupUpdates();
+  loadGroupUpdates();
 }
 
 async function vfpGotIt(groupId, upto) {
@@ -17030,7 +17106,7 @@ document.addEventListener('visibilitychange', () => {
   if (authUserId && !isDemo) { loadGroupUpdates(); vfpShareLinksLoad(); }
 });
 window.addEventListener('online', () => { vfpAnsweredFlush(); });
-setInterval(() => { if (!document.hidden && vfpAnswered().length) vfpAnsweredFlush(); }, 30000);
+setInterval(() => { if (!document.hidden && vfpAnsWaiting()) vfpAnsweredFlush(); }, 30000);
 
 // ---- Send ----
 // Who this member can send to: every other person in each group they're in, while its plan is active.
@@ -17095,7 +17171,8 @@ function closeVfpSend() { document.getElementById('vfp-send-modal').classList.re
 // ============================================================
 // GROUPS STEP 5 (7 Nov 2026): SHARE BY LINK (Dave's choice A; file VFP_SQL_5a).
 // · Any task, appointment, note or shopping item, to anyone, by a link that works once, for 7 days.
-//   The first signed-in account to open it gets it; the sender then sees "Opened by <name>", never Accept or No thanks.
+//   The first signed-in account to open it gets it; the sender then sees "Opened by <name>" here, and (6 Dec 2026)
+//   the answer, Accept or No thanks, in their orange button (Group updates).
 // · The link's code is shown once, here, and kept only scrambled in the database.
 // · Accept writes the copy into the receiver's own planner with the free plan's own checks (vfpAcceptInto),
 //   exactly as sending in a group does. Nothing is ever written into anyone's planner from outside.
@@ -17259,7 +17336,11 @@ function vfpGotDone(accepted) {
   vfpGot = null;
   vfpClearShare();
   closeGroupsSheet('vfp-got-modal');
-  if (s) vfpRpc('vfp_share_answer', { p_link: s.link_id, p_accept: accepted }).catch(() => {});   // the sender never sees it; best effort
+  if (s) {                                     // 6 Dec 2026: the sender is told, so the answer waits here until it's sent
+    const q = vfpAnsQ();
+    if (!q.some(x => x.link === s.link_id)) { q.push({ link: s.link_id, a: !!accepted }); vfpAnsQSave(q); }
+    vfpAnsweredFlush();
+  }
 }
 
 async function vfpSendTo(groupId, userId) {
