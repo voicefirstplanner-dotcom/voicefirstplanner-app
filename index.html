@@ -7032,16 +7032,20 @@ const VT_STEPS = [
     say:'My focus today is finishing the website',
     expect:'Your daily focus is set.' },
   { key:'appt', sec:'daily', title:'Schedule an appointment',
-    what:'For anything with a time, use a cue word like \u201cmeeting\u201d or \u201ccall\u201d, then the time. Always say am or pm.',
+    what:'Say \u201cappointment\u201d or \u201cmeeting\u201d, or just say a time, and it goes in as an appointment. Say am or pm with the time \u2014 10am, 10 a.m. and ten a.m. all work.',
     say:'Meeting with Sarah tomorrow at 10am',
     expect:'An appointment appears tomorrow, 10\u201311am.' },
+  { key:'allday', sec:'daily', title:'An appointment with no time',
+    what:'Say \u201cappointment\u201d or \u201cmeeting\u201d and a day, with no time, and it goes in as all day on that day. Tap the message that appears to set a time.',
+    say:'Appointment with the vet on Tuesday',
+    expect:'An all-day appointment appears on Tuesday.' },
   { key:'recurring', sec:'daily', title:'Make something repeat',
     what:'Add \u201cevery day\u201d, \u201cweekly\u201d, or a weekday name and it repeats automatically.',
-    say:'Pilates every Thursday at 6:30pm',
+    say:'Spin class every Thursday at 6:30pm',
     expect:'A repeating weekly appointment is created.' },
   { key:'task', sec:'daily', title:'Add a task',
-    what:'Tasks start with \u201cadd\u201d. Add \u201cas an A/B/C priority\u201d to rank it.',
-    say:'Add review the proposal as an A priority',
+    what:'Start with \u201cadd\u201d, \u201cnew task\u201d or \u201cadd a task\u201d. Say \u201ctask\u201d and it stays a task, even with a time in it. Add \u201cas an A/B/C priority\u201d to rank it.',
+    say:'Add a task to call the plumber at 4pm as an A priority',
     expect:'An A-priority task is added to today.' },
   // ---- Projects ----
   { key:'project', sec:'projects', title:'Start a project',
@@ -7084,7 +7088,7 @@ const VT_STEPS = [
     expect:'Your reflection habit is logged.' },
   // ---- Free practice ----
   { key:'own', sec:'daily', title:'Now try your own',
-    what:'Your turn \u2014 say anything, however feels natural. Remember: \u201cadd\u201d for tasks, a time + cue word for appointments, am/pm on times, A/B/C for priorities, and \u201c\u2026to my [shopping/bucket] list\u201d for those.',
+    what:'Your turn \u2014 say anything, however feels natural. Remember: \u201cadd\u201d or \u201ctask\u201d for tasks, \u201cappointment\u201d, \u201cmeeting\u201d or a time for appointments, am/pm on times, A/B/C for priorities, and \u201c\u2026to my [shopping/bucket] list\u201d for those.',
     say:'Add call the dentist on Friday as an A priority',
     expect:'Whatever you say, you\u2019ll see it land in your planner.' },
 ];
@@ -7203,7 +7207,7 @@ function vtDiff(b) {
   if (a.appts > b.appts) {
     const n = a.appts - b.appts;
     const first = state.appointments.slice(-n)[0];
-    const when = vtNiceDate(first.date) + ', ' + fmt12(first.timeStart);
+    const when = vtNiceDate(first.date) + ', ' + (first.allDay ? 'all day' : fmt12(first.timeStart));   // 10 Dec: all day by voice
     return n > 1
       ? 'Added a repeating appointment: \u201c' + first.title + '\u201d (' + n + ' dates) starting ' + when + '.'
       : 'Added appointment: \u201c' + first.title + '\u201d \u2014 ' + when + '.';
@@ -7476,7 +7480,10 @@ function processVoice(text) {
   const vaTaskAt = t.search(/\btasks?\b|\bto-do\b|\btodos?\b|\bto\s+do\s+list\b|^\s*to\s+do\b/i);
   const vaApptAt = t.search(/\b(?:appointments?|appts?|meetings?)\b/i);
   const vaTaskWins = vaTaskAt >= 0 && (vaApptAt < 0 || vaTaskAt < vaApptAt);
-  const vaApptWins = vaApptAt >= 0 && !vaTaskWins && !vaListRoute
+  // 10 Dec 10:15 (Management): a sentence that starts with spent / paid / bought ("I spent …" too) is money,
+  // even if it says meeting or appointment, so the appointment word does not take it.
+  const vaSpendLead = /^\s*(?:(?:i|we)\s+)?(?:spent|paid|bought)\b/i.test(t);
+  const vaApptWins = vaApptAt >= 0 && !vaTaskWins && !vaListRoute && !vaSpendLead
     && !/(?:to|on|onto|in)\s+(?:my|the|our)\s+[a-z0-9'][a-z0-9' ]*?\s+list\b/i.test(t)
     && !/\bfeedback\b/i.test(t) && !/\breport\s+(?:a\s+)?(?:problem|bug|issue)\b/i.test(t)
     && !/\b(?:to|as|in|into)\s+(?:my\s+)?(?:life\s+)?(?:an?\s+)?(?:values?|roles?)\b/i.test(t)
@@ -7773,7 +7780,7 @@ function processVoice(text) {
   } else if (vaTaskWins && !vaListRoute) {
     // 10 Dec: "task" said first → a task, before the budget sheet, lists or projects can take it.
     voiceCreateTask(text, t);
-  } else if (typeof budgetCaptureIntent === 'function' && !/\b(?:appointments?|appts?|meetings?|tasks?)\b/.test(t) && budgetCaptureIntent(t)) {
+  } else if (typeof budgetCaptureIntent === 'function' && (vaSpendLead || !/\b(?:appointments?|appts?|meetings?|tasks?)\b/.test(t)) && budgetCaptureIntent(t)) {
     // 10 Dec: never a sentence that says appointment, meeting or task.
     // Budget spend (delivery three, 7 Sep 2026): an amount plus a budget line
     // or a spending word. Sits before shopping so "Groceries, 145.50" is money,
@@ -15664,7 +15671,7 @@ function renderWeek() {
     else if (i === 1) tag = '<span class="week-tag">Tomorrow</span>';
     let body = '';
     appts.forEach(a => {
-      body += `<div class="week-item" style="cursor:pointer" onclick="openApptPopup(${a.id})"><span class="week-time">${fmt12(a.timeStart)}</span><span class="week-appt">${a.title}</span><span style="margin-left:auto;color:var(--appt-text)">›</span></div>`;
+      body += `<div class="week-item" style="cursor:pointer" onclick="openApptPopup(${a.id})"><span class="week-time">${a.allDay ? 'All day' : fmt12(a.timeStart)}</span><span class="week-appt">${a.title}</span><span style="margin-left:auto;color:var(--appt-text)">›</span></div>`;
     });
     tasks.forEach(t => {
       body += `<div class="week-item"><span class="priority-badge p${t.p}" style="width:18px;height:18px;font-size:10px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center">${t.p}</span><span class="week-task">${projTaskChip(t)}${t.text}</span></div>`;
