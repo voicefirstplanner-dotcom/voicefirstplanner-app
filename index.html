@@ -7374,6 +7374,34 @@ function vtNoteCapped(words) {
   return true;
 }
 
+// VOICE APPOINTMENTS AND TASKS (10 Dec 2026, brief 0945). Dictation writes times as "11 a.m.", "11 a. m.",
+// "11 A.M.", "eleven a.m." or "eleven o'clock"; the router and the appointment reader read "11am" and "11 o'clock".
+// vaVoiceTimes rewrites only those time shapes, for the router and the appointment branch. The Heard line, notes,
+// tasks and every other branch keep the words as heard.
+const VA_HOURS = { one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, eleven:11, twelve:12 };
+const VA_MINS = { 'oh five':5, five:5, ten:10, fifteen:15, twenty:20, 'twenty five':25, thirty:30, 'thirty five':35, forty:40, 'forty five':45, fifty:50, 'fifty five':55 };
+function vaVoiceTimes(s) {
+  if (!s) return s;
+  return String(s)
+    .replace(/\bo\u2019\s*clock\b/gi, "o'clock")
+    .replace(/\b(\d{1,2}(?:\s*[:.]\s*\d{2})?)\s*([ap])\s*\.?\s*m\b\.?/gi, (m, n, ap) => n.replace(/\s+/g, '') + ap.toLowerCase() + 'm')
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(oh\s+five|five|ten|fifteen|twenty|twenty[\s-]five|thirty|thirty[\s-]five|forty|forty[\s-]five|fifty|fifty[\s-]five)\s*([ap])\s*\.?\s*m\b\.?/gi,
+      (m, w, mi, ap) => VA_HOURS[w.toLowerCase()] + ':' + String(VA_MINS[mi.toLowerCase().replace(/[\s-]+/g, ' ')]).padStart(2, '0') + ap.toLowerCase() + 'm')   // "eleven thirty a.m." = 11:30am
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*([ap])\s*\.?\s*m\b\.?/gi, (m, w, ap) => VA_HOURS[w.toLowerCase()] + ap.toLowerCase() + 'm')
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+o'?\s*clock\b/gi, (m, w) => VA_HOURS[w.toLowerCase()] + " o'clock");
+}
+// The clock-time test (FIX 1's list, unchanged), except that a number shaped like money is not a time:
+// "$54.20", "$4.50", "72.80" (no hour 72), "4.50 dollars". Before this, "Spent $54.20 on groceries" and
+// "Petrol 72.80" were saved as appointments at 09:20 and 09:00 and never reached the budget sheet.
+function vaHasClock(t) {
+  const dot = /(\$\s*)?\b(\d{1,2})\s*[:.;]\s*(\d{2})\b/g;
+  let m, dotTime = false;
+  while ((m = dot.exec(t))) {
+    if (!m[1] && +m[2] <= 23 && +m[3] <= 59 && !/^\s*(?:dollars?|bucks|cents?)\b/i.test(t.slice(m.index + m[0].length))) { dotTime = true; break; }
+  }
+  return dotTime || /\b\d{1,2}\s*(?:am|pm)\b/i.test(t) || /\b(?:at|from)\s+\d{1,2}\b/i.test(t) || /\b\d{1,2}\s*o'?\s*clock\b/i.test(t) || /\b(?:at|from)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i.test(t) || /\b(noon|midday|midnight)\b/i.test(t);
+}
+
 function processVoice(text) {
   // Whisper often mishears the command word "Add" as "And", "Ad" or "Ed" at the
   // start of a sentence. FIX 2 (3 Aug, Dave's ruling): a LEADING "Ed" is always
@@ -7438,9 +7466,24 @@ function processVoice(text) {
   // FIX 1 (3 Aug): a time attached means an appointment, unless the words
   // explicitly route elsewhere. "When in doubt, land the capture where it's
   // most likely wanted" — a time is the strongest possible signal.
+  // 10 Dec 2026 (brief 0945, Dave: "people want to talk naturally"): the words decide first.
+  // "task" / "to-do" said → a task, every time ("new task …", "add a task …", "task with an A priority …").
+  // "appointment" / "meeting" said → an appointment, every time; with no time heard it is all day on the day said.
+  // Said together, the one said first wins ("add a task to book an appointment" is a task).
+  // A named list, feedback, values, roles or a goal still take their own sentences ("add appointment cards to my
+  // shopping list"). Notes, reminders, projects ("note for …"), search and the project page went before this.
+  const vaListRoute = /\b(?:shopping|grocery|groceries)\s+list\b/i.test(t) || /\bbucket\s*list\b/i.test(t);
+  const vaTaskAt = t.search(/\btasks?\b|\bto-do\b|\btodos?\b|\bto\s+do\s+list\b|^\s*to\s+do\b/i);
+  const vaApptAt = t.search(/\b(?:appointments?|appts?|meetings?)\b/i);
+  const vaTaskWins = vaTaskAt >= 0 && (vaApptAt < 0 || vaTaskAt < vaApptAt);
+  const vaApptWins = vaApptAt >= 0 && !vaTaskWins && !vaListRoute
+    && !/(?:to|on|onto|in)\s+(?:my|the|our)\s+[a-z0-9'][a-z0-9' ]*?\s+list\b/i.test(t)
+    && !/\bfeedback\b/i.test(t) && !/\breport\s+(?:a\s+)?(?:problem|bug|issue)\b/i.test(t)
+    && !/\b(?:to|as|in|into)\s+(?:my\s+)?(?:life\s+)?(?:an?\s+)?(?:values?|roles?)\b/i.test(t)
+    && !/^\s*(?:(?:add|set|create|make|new)\s+)?(?:(?:a|an|my|new)\s+)?(?:goal|values?|(?:life\s+)?roles?)\b/i.test(t);
   const explicitRoute = /^\s*(?:task|todo|to-do)\b/i.test(t) || /\btask\s*:/i.test(t) || /\bas a task\b/i.test(t)
-    || /\b(?:shopping|grocery|groceries)\s+list\b/i.test(t) || /\bbucket\s*list\b/i.test(t);
-  const hasClockTime = /\b\d{1,2}\s*[:.;]\s*\d{2}\s*(?:am|pm)?\b/i.test(t) || /\b\d{1,2}\s*(?:am|pm)\b/i.test(t) || /\b(?:at|from)\s+\d{1,2}\b/i.test(t) || /\b\d{1,2}\s*o'?\s*clock\b/i.test(t) || /\b(?:at|from)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i.test(t) || /\b(noon|midday|midnight)\b/i.test(t);
+    || vaListRoute || vaTaskWins;
+  const hasClockTime = vaHasClock(vaVoiceTimes(t));
   // The old appointment-keyword list is superseded by FIX 1: the time IS the
   // intent. Short utterances — even one word plus a time ("work at 3pm",
   // "gym at six") — are valid appointments now.
@@ -7451,9 +7494,10 @@ function processVoice(text) {
   if (hasClockTime && !explicitRoute && typeof vfpCalVoiceTarget === 'function') { const r = vfpCalVoiceTarget(text); if (r) { vfpCalTo = r.g; text = r.text; } }
   // Groups 4b fix 6: no time said, but a shared calendar named → an all-day shared event (weekly for "every <day>").
   if (!hasClockTime && !explicitRoute && typeof vfpCalVoiceTarget === 'function' && vfpGroupsOn()) { const r = vfpCalVoiceTarget(text); if (r) { vfpCalTo = r.g; text = r.text; vfpAllDay = true; } }
-  const apText = vtOrdinalDates(vfpPluralDays(text)), apT = vtOrdinalDates(vfpPluralDays(vfpCalTo ? text.toLowerCase() : t));   // 4b: "on Thursdays" = every Thursday
-  if ((hasClockTime || vfpAllDay) && !explicitRoute) {
+  const apText = vtOrdinalDates(vfpPluralDays(vaVoiceTimes(text))), apT = vtOrdinalDates(vfpPluralDays(vaVoiceTimes(vfpCalTo ? text.toLowerCase() : t)));   // 4b: "on Thursdays" = every Thursday; 10 Dec: "11 a.m." = 11am
+  if ((hasClockTime || vfpAllDay || vaApptWins) && !explicitRoute) {
     let text = apText, t = apT;   // this branch only; every other branch keeps the words as heard
+    const vaAllDay = !hasClockTime;   // 10 Dec: an appointment or meeting with no time heard is all day
     const toMin = (h, m) => h * 60 + m;
     const fromMin = tot => { tot = ((tot % 1440) + 1440) % 1440; return `${String(Math.floor(tot/60)).padStart(2,'0')}:${String(tot%60).padStart(2,'0')}`; };
     // Meridiem heuristic for bare / "o'clock" hours: 1-6 -> afternoon, 7-12 & 0 stay (12 = noon).
@@ -7488,6 +7532,7 @@ function processVoice(text) {
          (t.match(/\b(?:at|from)\s+(\d{1,2}\s*[:.;]\s*\d{2}\s*(?:am|pm)?)/i)||[])[1]
       || (t.match(/\b(?:at|from)\s+(\d{1,2}\s*(?:am|pm))/i)||[])[1]
       || (t.match(/\b(?:at|from)\s+(\d{1,2}\s*o'?\s*clock)/i)||[])[1]
+      || (t.match(/\b(?:from\s+)?(\d{1,2}(?:\s*[:.;]\s*\d{2})?\s*(?:am|pm)?)\s*(?:to|until|till|through|\u2013|-)\s*\d{1,2}(?:\s*[:.;]\s*\d{2})?\s*(?:am|pm)\b/i)||[])[1]   // 10 Dec: "from 3 to 4pm" starts at 3
       || (t.match(/(\d{1,2}\s*o'?\s*clock)/i)||[])[1]
       || (t.match(/(\d{1,2}\s*[:.;]\s*\d{2}\s*(?:am|pm)?)/i)||[])[1]
       || (t.match(/(\d{1,2}\s*(?:am|pm))/i)||[])[1]
@@ -7575,7 +7620,8 @@ function processVoice(text) {
       apptDate = dateKey(d);
     }
     else if (t.includes('today') || t.includes('tonight')) { apptDate = dateKey(today); }
-    let clean = text
+    const vaMoney = [];   // 10 Dec: money is set aside while the time words come out, then put back
+    let clean = text.replace(/\$\s*\d+(?:[.,]\d{1,2})?/g, m => { vaMoney.push(m); return '\u00a7' + String.fromCharCode(97 + vaMoney.length - 1) + '\u00a7'; })
       .replace(/\bfor\s+(?:\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+and\s+a\s+half\s+(?:hours?|hrs?)\b/gi,'')
       .replace(/\b(?:\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+and\s+a\s+half\s+(?:hours?|hrs?)\b/gi,'')
       .replace(/\bfor\s+(?:an?\s+)?hour\s+and\s+a\s+half\b/gi,'')
@@ -7613,11 +7659,14 @@ function processVoice(text) {
       .replace(/\b(at|to|from|until|till|for|with)\s*$/gi,'')
       .replace(/^\s*(at|to|from|for|with)\s+/gi,'')
       .replace(/^for\s+/i,'')
+      .replace(/\s*,(?:\s*,)+/g,',')          // 10 Dec: ", ," left where a day and date came out
+      .replace(/,\s*(with)\b/gi,' $1')         // 10 Dec: "Warrant of Fitness with Mr. Motorcycles"
       .replace(/\s+([.,;:!?])/g,'$1')
       .replace(/[\s,;:.]+$/g,'')
       .replace(/^[\s,;:.]+/g,'')
       .replace(/\s{2,}/g,' ')
-      .trim();
+      .trim()
+      .replace(/\u00a7([a-z])\u00a7/g, (m, k) => vaMoney[k.charCodeAt(0) - 97] || '');
     // ---------- Recurring commands ----------
     // Detect a recurrence pattern and build a descriptor:
     //   { type: 'daily' | 'weekdays' | 'weekly', weekday: 0-6 | null }
@@ -7675,10 +7724,10 @@ function processVoice(text) {
 
       const seriesId = Date.now();
       const dates = collectRecurDates(recurrence.type, firstDate, 12);
-      if (vfpCalTo) { vfpCalVoiceAdd(vfpCalTo, { title: apptTitle, date: dates[0], timeStart, timeEnd, allDay: vfpAllDay, repeat: recurrence.type }, `Recurring appointment added to the ${vfpCalTo.name} calendar: "${apptTitle}" ${recurLabel}` + (vfpAllDay ? ', all day' : ` at ${fmt12(timeStart)}`)); return; }   // Groups step 4 (4b: all day)
+      if (vfpCalTo) { vfpCalVoiceAdd(vfpCalTo, { title: apptTitle, date: dates[0], timeStart, timeEnd, allDay: vfpAllDay || vaAllDay, repeat: recurrence.type }, `Recurring appointment added to the ${vfpCalTo.name} calendar: "${apptTitle}" ${recurLabel}` + (vfpAllDay ? ', all day' : ` at ${fmt12(timeStart)}`)); return; }   // Groups step 4 (4b: all day)
 
       dates.forEach((dk, i) => {
-        state.appointments.push({ id: seriesId + i, title: apptTitle, timeStart, timeEnd, date: dk, location: '', with: '', notes: '', allDay: false, done: false, recurring: true, seriesId, recurType: recurrence.type });
+        state.appointments.push({ id: seriesId + i, title: apptTitle, timeStart: vaAllDay ? '' : timeStart, timeEnd: vaAllDay ? '' : timeEnd, date: dk, location: '', with: '', notes: '', allDay: vaAllDay, done: false, recurring: true, seriesId, recurType: recurrence.type });
       });
 
       // Series rule record (Stage 1) — the rule behind the rows, for later export.
@@ -7688,9 +7737,9 @@ function processVoice(text) {
         seriesId,
         type: recurrence.type,
         startDate: dates[0],
-        timeStart, timeEnd,
+        timeStart: vaAllDay ? '' : timeStart, timeEnd: vaAllDay ? '' : timeEnd,
         title: apptTitle,
-        location: '', with: '', notes: '', allDay: false,
+        location: '', with: '', notes: '', allDay: vaAllDay,
         until: null,
         exdates: [],
       };
@@ -7703,12 +7752,14 @@ function processVoice(text) {
       renderScheduleGrid();
       renderCalStrip();
       showTab('daily', null);
-      showToast(`Recurring appointment added: "${apptTitle}" ${recurLabel} at ${fmt12(timeStart)} (${dates.length} added)`);
+      if (vaAllDay) showToast(`Recurring appointment added: "${apptTitle}" ${recurLabel}, all day (${dates.length} added). No time was heard: tap here to set one.`, () => openApptPopup(seriesId));
+      else showToast(`Recurring appointment added: "${apptTitle}" ${recurLabel} at ${fmt12(timeStart)} (${dates.length} added)`);
       return;
     }
 
-    if (vfpCalTo) { vfpCalVoiceAdd(vfpCalTo, { title: clean || text, date: apptDate, timeStart, timeEnd, allDay: vfpAllDay }, `Appointment added to the ${vfpCalTo.name} calendar: "${clean || text}"` + (vfpAllDay ? ' on ' + fmtDateLabel(apptDate) + ', all day' : ` at ${fmt12(timeStart)}`)); return; }   // Groups step 4 (4b: all day)
-    state.appointments.push({ id: Date.now(), title: clean || text, timeStart, timeEnd, date: apptDate, location: '', with: '', notes: '', allDay: false, done: false });
+    if (vfpCalTo) { vfpCalVoiceAdd(vfpCalTo, { title: clean || text, date: apptDate, timeStart, timeEnd, allDay: vfpAllDay || vaAllDay }, `Appointment added to the ${vfpCalTo.name} calendar: "${clean || text}"` + ((vfpAllDay || vaAllDay) ? ' on ' + fmtDateLabel(apptDate) + ', all day' : ` at ${fmt12(timeStart)}`)); return; }   // Groups step 4 (4b: all day)
+    const vaId = Date.now();
+    state.appointments.push({ id: vaId, title: clean || text, timeStart: vaAllDay ? '' : timeStart, timeEnd: vaAllDay ? '' : timeEnd, date: apptDate, location: '', with: '', notes: '', allDay: vaAllDay, done: false });
     viewingDate = apptDate;
     calViewMonth = new Date(apptDate + 'T12:00:00'); calViewMonth.setDate(1);
     updateViewingDateLabel();
@@ -7716,9 +7767,14 @@ function processVoice(text) {
     renderScheduleGrid();
     renderCalStrip();
     showTab('daily', null);
-    showToast(`Appointment added: "${clean}" at ${fmt12(timeStart)}`);
+    if (vaAllDay) showToast(`Appointment added: "${clean || text}" on ${fmtDateLabel(apptDate)}, all day. No time was heard: tap here to set one.`, () => openApptPopup(vaId));
+    else showToast(`Appointment added: "${clean}" at ${fmt12(timeStart)}`);
     return;
-  } else if (typeof budgetCaptureIntent === 'function' && budgetCaptureIntent(t)) {
+  } else if (vaTaskWins && !vaListRoute) {
+    // 10 Dec: "task" said first → a task, before the budget sheet, lists or projects can take it.
+    voiceCreateTask(text, t);
+  } else if (typeof budgetCaptureIntent === 'function' && !/\b(?:appointments?|appts?|meetings?|tasks?)\b/.test(t) && budgetCaptureIntent(t)) {
+    // 10 Dec: never a sentence that says appointment, meeting or task.
     // Budget spend (delivery three, 7 Sep 2026): an amount plus a budget line
     // or a spending word. Sits before shopping so "Groceries, 145.50" is money,
     // while "Groceries, milk and bread" (no amount) still reaches the list.
@@ -7935,7 +7991,13 @@ function voiceCreateTask(text, t) {
     // this is" survives whole — only a trailing "is a/an", which is never a
     // finished thought, is swept. \bis\b cannot match inside "this". Matcher
     // untouched: band behaviour is identical before and after, every phrasing.
+    // 10 Dec: the words that only said "this is a task" come off the title, wherever the sentence put them:
+    // "New task …", "Add a task to …", "Task with an A priority …", "Task: …", "… on my to-do list", "… to my tasks".
+    const vaListed = /\b(?:to|on|onto|in)\s+(?:my|the)\s+(?:task\s+list|tasks|to-?\s?do\s+list|todo\s+list|to-?\s?dos?)\b/i;
+    if (vaListed.test(text)) text = text.replace(vaListed, ' ').replace(/^\s*put\s+/i, '').replace(/\s{2,}/g, ' ').trim();
+    text = text.replace(/^\s*(?:(?:add|create|make|put|new|set\s+up)\s+)?(?:(?:a|an|another|new)\s+)*(?:task|to-?\s?do)\b\s*(?:with\s+(?:an?\s+)?[abc]\s+priority\b)?\s*[:,.;-]?\s*(?:to\s+|for\s+|called\s+)?/i, '');
     let clean = text.replace(/^add\s*/i,'')
+      .replace(/\bwith\s+an?\s+[abc]\s+priority\b/i,'')
       .replace(/\bas an?\s+priority\b/i,'')
       .replace(/\bas an?\s+[abc]\s+priority\b/i,'')
       .replace(/\bas an?\s+[abc]\b/i,'')
@@ -7947,6 +8009,7 @@ function voiceCreateTask(text, t) {
       .replace(/\s{2,}/g,' ')
       .replace(/\s+[.,;:!?]+$/,'')
       .replace(/\s+\bas\b\s*$/i,'')
+      .replace(/\s*,+\s*$/,'')           // 10 Dec: a comma left at the end ("review the meeting notes,")
       .trim();
 
     // Parse date from voice
@@ -8027,7 +8090,7 @@ function voiceCreateTask(text, t) {
     }
     // 30 Sep ruling §4.3: when date words came out, a full stop left standing on its own at
     // the end ("call mum .") goes with them. Nothing else about the words changes.
-    if (clean !== cleanBeforeDate) clean = clean.replace(/\s+\.+$/, '');
+    if (clean !== cleanBeforeDate) clean = clean.replace(/\s+\.+$/, '').replace(/\s+by\s*$/i, '');   // 10 Dec: "… by" Friday
 
     // Free plan: 5 tasks a day, the same check addTask() makes (Pricing v10.2.1 §5), on the
     // day the spoken task would land. Nothing captured is lost: the toast carries the words
@@ -15521,15 +15584,21 @@ function parseReminderVoice(text) {
   return { text: clean, when };
 }
 
-function showToast(msg) {
+function showToast(msg, onTap) {
   let t = document.getElementById('toast');
   const tf = document.getElementById('toast-float');
   if (tf && toastCovered(t)) t = tf;
   // A new message gets its full time: the last one's timer no longer cuts it short.
   if (t._vfpTimer) clearTimeout(t._vfpTimer);
   t.textContent = msg;
+  // 10 Dec: a toast with a tap action takes taps and stays 6 seconds; tapped, it goes and the action runs.
+  // Without one (every other toast) it is exactly as before: taps pass through it.
+  const off = () => { t.classList.remove('show'); t.style.pointerEvents = ''; t.style.cursor = ''; t.onclick = null; };
+  t.onclick = onTap ? () => { clearTimeout(t._vfpTimer); off(); onTap(); } : null;
+  t.style.pointerEvents = onTap ? 'auto' : '';
+  t.style.cursor = onTap ? 'pointer' : '';
   t.classList.add('show');
-  t._vfpTimer = setTimeout(() => t.classList.remove('show'), 2800);
+  t._vfpTimer = setTimeout(off, onTap ? 6000 : 2800);
 }
 
 // ============================================================
