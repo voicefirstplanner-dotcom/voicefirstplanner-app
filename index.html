@@ -2461,7 +2461,7 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
     </div>
     <div id="auth-msg" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;"></div>
     <div id="auth-join-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">You&rsquo;ve been invited to a group. Sign in, or create a free account, to join it.</div>
-    <div id="auth-bf-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">The Black Friday offer has ended. Sign in, or create a free account.</div>
+    <div id="auth-bf-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)"></div>
     <div id="auth-share-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">Someone sent you something in VoiceFirstPlanner<span class="vfp-tm">™</span>. Sign in, or create a free account, to see it.</div>
     <div id="auth-buy-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)"></div>
     <div id="auth-signin">
@@ -2473,6 +2473,10 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
       <button class="auth-btn-apple" onclick="signInApple()">
         <i class="ti ti-brand-apple" style="font-size:18px"></i>
         Continue with Apple
+      </button>
+      <button class="auth-btn-apple auth-btn-google" onclick="signInGoogle()" style="display:none;margin-top:8px">
+        <i class="ti ti-brand-google" style="font-size:18px"></i>
+        Continue with Google
       </button>
       <button class="auth-btn-apple" onclick="demoMode()" style="margin-top:8px;border-color:var(--orange);color:var(--text-demo-link)">
         <i class="ti ti-player-play" style="font-size:16px;color:var(--icon-demo-link)"></i>
@@ -2497,8 +2501,12 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
         <i class="ti ti-brand-apple" style="font-size:18px"></i>
         Continue with Apple
       </button>
+      <button class="auth-btn-apple auth-btn-google" onclick="signInGoogle()" style="display:none;margin-top:8px">
+        <i class="ti ti-brand-google" style="font-size:18px"></i>
+        Continue with Google
+      </button>
     </div>
-    <p class="auth-note">Free to start. No credit card required. By continuing you agree to our <a href="#">Terms</a> and <a href="#">Privacy Policy</a>.</p>
+    <p class="auth-note">Free to start. No credit card required. By continuing you agree to our <a href="https://voicefirstdayplanner.com/terms-of-use" target="_blank" rel="noopener">Terms</a> and <a href="https://voicefirstdayplanner.com/privacy-policy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
   </div>
 </div>
 
@@ -3828,8 +3836,8 @@ body.pv #demo-banner { position: relative; z-index: 3; }
       </div>
       <div class="settings-section">
         <div class="settings-section-title">Legal</div>
-        <div class="settings-row" onclick=""><span class="settings-row-label">Privacy policy</span><i class="ti ti-external-link" style="font-size:14px;color:var(--text-light)"></i></div>
-        <div class="settings-row" onclick=""><span class="settings-row-label">Terms of service</span><i class="ti ti-external-link" style="font-size:14px;color:var(--text-light)"></i></div>
+        <a class="settings-row" href="https://voicefirstdayplanner.com/privacy-policy" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="settings-row-label">Privacy policy</span><i class="ti ti-external-link" style="font-size:14px;color:var(--text-light)"></i></a>
+        <a class="settings-row" href="https://voicefirstdayplanner.com/terms-of-use" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="settings-row-label">Terms of service</span><i class="ti ti-external-link" style="font-size:14px;color:var(--text-light)"></i></a>
         <div class="settings-row" id="set-cookie-row" role="button" tabindex="0" style="cursor:pointer" onclick="vfpCookieSettings()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();vfpCookieSettings()}"><span class="settings-row-label">Cookie settings</span><i class="ti ti-chevron-right" aria-hidden="true" style="font-size:14px;color:var(--text-light)"></i></div>
       </div>
       <div class="settings-section">
@@ -4309,12 +4317,7 @@ body.pv #demo-banner { position: relative; z-index: 3; }
     <div class="modal-title">Go Pro</div>
     <div class="modal-sub">Pro unlocks the AI brain-dump: say everything on your mind — tasks, people, times — and it comes back sorted for your approval. Nothing enters your planner until you say so. Every planning feature included.</div>
     <div id="pro-modal-priceline" style="font-size:12px;color:var(--text-light);margin-bottom:4px">$7.42 a month billed annually at $89, or $12.99 month to month — save 43%</div>
-    <div id="bf-founding" style="display:none;margin:4px 0 12px;padding:12px 14px;border-radius:10px;background:var(--surface-2,#F0F5FB);border-left:3px solid var(--accent,#F2771A)">
-      <div style="font-weight:700;color:var(--navy);font-size:15px">Black Friday: 2 years for the price of 1.</div>
-      <div id="bf-founding-line" style="font-size:13px;line-height:1.5;margin:6px 0 10px">Pro for $0.93 a month for two years, billed once at $22.25 (usually $22.25 a year at the founding rate, $44.50 for two years). From the third year, $22.25 a year.</div>
-      <button class="modal-cta" id="bf-founding-btn" onclick="vfpBfCheckout('lifetime')">Get 2 years of Pro</button>
-    </div>
-    <div id="bf-founding-ended" style="display:none;font-size:13px;margin:4px 0 10px;color:var(--text-mid)">The Black Friday offer has ended.</div>
+    <div id="bf-founding-ended" style="display:none;font-size:13px;margin:4px 0 10px;color:var(--text-mid)"></div>
     <button class="modal-cta" id="pro-modal-btn-monthly" onclick="startCheckout(STRIPE_PRICES.pro_monthly)">Pro — $12.99/mo</button>
     <button class="modal-cta" id="pro-modal-btn-annual" style="margin-top:8px" onclick="startCheckout(STRIPE_PRICES.pro_annual)">Pro Annual — $7.42/mo, billed $89 · save 43%</button>
     <button class="modal-close-btn" onclick="closeProUpgrade()">Not now</button>
@@ -4856,7 +4859,7 @@ async function restoreSession() {
   const hasPlan = await loadState();
   // Sign in with Apple (1 Oct): a first-time Apple user (no saved planner yet) runs onboarding,
   // exactly as a new email account does after signUp(). Email accounts are unchanged.
-  if (hasPlan === false && signedInWithApple(session.user)) {
+  if (hasPlan === false && (signedInWithApple(session.user) || signedInWithProvider(session.user, 'google'))) {
     document.getElementById('auth-screen').style.display = 'none';
     startOnboarding();
     return;
@@ -4864,6 +4867,11 @@ async function restoreSession() {
   launchApp();
 }
 
+function signedInWithProvider(user, p) {   // 10 Dec 2026: the Apple check below, for any provider (Google)
+  const am = (user && user.app_metadata) || {};
+  return am.provider === p || (am.providers || []).includes(p)
+    || ((user && user.identities) || []).some(i => i.provider === p);
+}
 function signedInWithApple(user) {
   const am = (user && user.app_metadata) || {};
   return am.provider === 'apple' || (am.providers || []).includes('apple')
@@ -5638,6 +5646,23 @@ async function signInApple() {
   authMsg('Signing in…');
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'apple',
+    options: { redirectTo: location.origin + location.pathname },
+  });
+  if (error) authMsg(error.message, true);
+}
+
+// CONTINUE WITH GOOGLE (10 Dec 2026). Supabase's Google provider, exactly as Sign in with Apple: the browser goes to
+// Google and comes back to this page; restoreSession() picks the session up from the address. Off until Google
+// Cloud and Supabase are set up (the steps are in the App Room's 10 Dec delivery note); then set this to true.
+const VFP_GOOGLE_SIGNIN = false;
+(function vfpGoogleButtons() {
+  try { if (VFP_GOOGLE_SIGNIN) document.querySelectorAll('.auth-btn-google').forEach(b => { b.style.display = ''; }); } catch (e) {}
+})();
+async function signInGoogle() {
+  if (!sb || !VFP_GOOGLE_SIGNIN) return;
+  authMsg('Signing in…');
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: 'google',
     options: { redirectTo: location.origin + location.pathname },
   });
   if (error) authMsg(error.message, true);
@@ -7397,6 +7422,14 @@ function vaVoiceTimes(s) {
 // The clock-time test (FIX 1's list, unchanged), except that a number shaped like money is not a time:
 // "$54.20", "$4.50", "72.80" (no hour 72), "4.50 dollars". Before this, "Spent $54.20 on groceries" and
 // "Petrol 72.80" were saved as appointments at 09:20 and 09:00 and never reached the budget sheet.
+// 10 Dec 2026: the sentence with its dates taken out, for the budget check only ("pay the insurance on June 30" is not $30).
+function vaNoDates(t) {
+  return String(t)
+    .replace(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\b/gi, ' ')
+    .replace(/\b(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/gi, ' ')
+    .replace(/\b(?:on\s+)?the\s+\d{1,2}(?:st|nd|rd|th)\b/gi, ' ')
+    .replace(/\s{2,}/g, ' ');
+}
 function vaHasClock(t) {
   const dot = /(\$\s*)?\b(\d{1,2})\s*[:.;]\s*(\d{2})\b/g;
   let m, dotTime = false;
@@ -7780,7 +7813,7 @@ function processVoice(text) {
   } else if (vaTaskWins && !vaListRoute) {
     // 10 Dec: "task" said first → a task, before the budget sheet, lists or projects can take it.
     voiceCreateTask(text, t);
-  } else if (typeof budgetCaptureIntent === 'function' && (vaSpendLead || !/\b(?:appointments?|appts?|meetings?|tasks?)\b/.test(t)) && budgetCaptureIntent(t)) {
+  } else if (typeof budgetCaptureIntent === 'function' && (vaSpendLead || !/\b(?:appointments?|appts?|meetings?|tasks?)\b/.test(t)) && budgetCaptureIntent(vaNoDates(t))) {
     // 10 Dec: never a sentence that says appointment, meeting or task.
     // Budget spend (delivery three, 7 Sep 2026): an amount plus a budget line
     // or a spending word. Sits before shopping so "Groceries, 145.50" is money,
@@ -17930,7 +17963,11 @@ function vfpPendingBf() {
 function vfpClearBf() { try { localStorage.removeItem(VFP_BF_KEY); } catch (e) {} }
 function vfpShowBfNote() {
   const n = document.getElementById('auth-bf-note');
-  if (n) n.style.display = vfpPendingBf() && !(typeof vfpPendingJoin === 'function' && vfpPendingJoin()) && !(typeof vfpPendingShare === 'function' && vfpPendingShare()) ? '' : 'none';
+  if (!n) return;
+  const show = vfpPendingBf() && !(typeof vfpPendingJoin === 'function' && vfpPendingJoin()) && !(typeof vfpPendingShare === 'function' && vfpPendingShare());
+  // 10 Dec 2026: the words are put in only when the note shows, so they are not in the page for everyone else.
+  n.textContent = show ? VFP_BF_WORDS.ended + ' Sign in, or create a free account.' : '';
+  n.style.display = show ? '' : 'none';
 }
 function vfpBfNote(title, line, showGo) {
   document.getElementById('bf-note-title').textContent = title;
@@ -18031,13 +18068,13 @@ async function vfpBfCheckout(route) {
 
 // The founding sheet: the Black Friday choice while it's open, for a Lifetime member not on Pro.
 async function vfpBfFoundingBlock(founding) {
-  const box = document.getElementById('bf-founding'), ended = document.getElementById('bf-founding-ended');
-  if (!box || !ended) return;
-  box.style.display = 'none'; ended.style.display = 'none';
+  const ended = document.getElementById('bf-founding-ended');   // 10 Dec 2026: the offer box is gone (closed since 2 Dec)
+  if (!ended) return;
+  ended.style.display = 'none'; ended.textContent = '';
   const byLink = vfpBfArrivedByLink; vfpBfArrivedByLink = false;
   const ent = state.entitlement || {};
   if (!founding || ent.plan === 'pro') return;
-  if (byLink) ended.style.display = '';   // 2 Dec 2026: Black Friday is closed (it ended 1 Dec); the offer box no longer shows
+  if (byLink) { ended.textContent = VFP_BF_WORDS.ended; ended.style.display = ''; }   // 2 Dec 2026: Black Friday is closed (it ended 1 Dec); the offer box no longer shows
 }
 
 // Settings: only for a Black Friday subscription, the date it's paid to, and Stop renewal / Keep renewing.
