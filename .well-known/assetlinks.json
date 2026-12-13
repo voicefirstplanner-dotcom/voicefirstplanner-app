@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.voicefirstdayplanner.app",
+      "sha256_cert_fingerprints": [
+        "63:4F:78:3A:78:79:15:7D:90:17:8D:5E:C5:55:C6:6F:12:4F:62:62:C1:78:19:91:B7:3C:1D:88:04:44:6D:39",
+        "70:F2:24:0B:97:58:41:12:78:03:F5:66:CF:03:E9:02:52:22:CE:C7:2D:12:AE:19:FD:0C:04:7C:24:F8:D9:A5"
+      ]
+    }
+  }
+]
