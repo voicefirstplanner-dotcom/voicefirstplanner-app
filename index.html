@@ -9,6 +9,24 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="VoiceFirstPlanner">
 <link rel="manifest" href="manifest.json">
+<script>
+// 14 Dec 2026 (App Room, Google Play stage 1): THE GOOGLE PLAY APP. Chrome opens the Play app with the referrer
+// android-app://com.voicefirstdayplanner.app, on its first page only, so the answer is kept for this window
+// (sessionStorage: the Play app's window, never shared with a browser tab). ?play=1 turns it on in any browser
+// for checking, ?play=0 turns it off. In the Play app nothing is sold and nothing leads to buying (Google Play's
+// payments policy); the website and the browser app are exactly as before.
+(function () {
+  var on = false;
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.get('play') === '0') sessionStorage.removeItem('vfp-play');
+    if ((document.referrer || '').indexOf('android-app://com.voicefirstdayplanner.app') === 0 || q.get('play') === '1') sessionStorage.setItem('vfp-play', '1');
+    on = sessionStorage.getItem('vfp-play') === '1';
+  } catch (e) {}
+  window.VFP_PLAY = on;
+  if (on) document.documentElement.classList.add('vfp-play');
+})();
+</script>
 <title>VoiceFirstPlanner — Just talk. We'll handle the rest.</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -26,6 +44,7 @@
 // the region rule further down calls vfpRewardfulStart(true) then. A "no" always wins.
 window.vfpRewardfulStart = function (allow) {
   try {
+    if (window.VFP_PLAY) return;   // 14 Dec 2026: not in the Google Play app
     if (window.__vfpRw || /(?:^|;\s*)vfp_consent=no(?:;|$)/.test(document.cookie)) return;
     if (allow !== true && !/(?:^|;\s*)vfp_consent=yes(?:;|$)/.test(document.cookie)) return;
     window.__vfpRw = true;
@@ -42,6 +61,13 @@ window.vfpRewardfulStart();
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Hanken+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
+/* 14 Dec 2026 (App Room, Google Play stage 1): in the Google Play app (html.vfp-play) nothing that sells or leads to selling. */
+html.vfp-play #set-plan-action, html.vfp-play #set-bf-row, html.vfp-play #gj-upgrade, html.vfp-play #web-btn,
+html.vfp-play #web-pill, html.vfp-play #upgrade-plans, html.vfp-play #upgrade-course-btn, html.vfp-play #auth-buy-note,
+html.vfp-play #auth-bf-note, html.vfp-play #set-cookie-row, html.vfp-play #vfp-consent, html.vfp-play #pro-upgrade-modal,
+html.vfp-play #lifetime-pro-ask-modal, html.vfp-play #set-web-row, html.vfp-play #gp-buy-modal, html.vfp-play #bf-note-modal { display: none !important; }
+.vfp-play-only { display: none; }
+html.vfp-play .vfp-play-only { display: block; }
 /* ============================================================
    VOICEFIRSTPLANNER — WEB APP v1.0
    Navy #0C447C | Orange #F2771A
@@ -2464,6 +2490,8 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
     <div id="auth-bf-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)"></div>
     <div id="auth-share-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">Someone sent you something in VoiceFirstPlanner<span class="vfp-tm">™</span>. Sign in, or create a free account, to see it.</div>
     <div id="auth-buy-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)"></div>
+    <div id="auth-delete-note" style="display:none;font-size:13px;margin:0 0 12px;text-align:center;line-height:1.4;color:var(--text-mid)">Sign in to request deletion of your VoiceFirstPlanner account and its data.</div>
+    <script>try { if (/[?&]delete-account=1(&|$)/.test(location.search)) document.getElementById('auth-delete-note').style.display = ''; } catch (e) {}</script>
     <div id="auth-signin">
       <div class="auth-field"><label>Email</label><input type="email" id="signin-email" placeholder="you@example.com"></div>
       <div class="auth-field"><label>Password</label><input type="password" id="signin-pw" placeholder="Your password"></div>
@@ -3785,6 +3813,7 @@ body.pv #demo-banner { position: relative; z-index: 3; }
         <div class="settings-row"><span class="settings-row-label">Email</span><span class="settings-row-value" id="set-email">dave@example.com</span></div>
         <div class="settings-row"><span class="settings-row-label">Plan</span><span class="settings-row-value" id="set-plan">Free</span><span class="settings-row-action" id="set-plan-action" onclick="showUpgrade()">Upgrade</span></div>
         <div class="settings-row" id="set-bf-row" style="display:none"><span class="settings-row-label">Black Friday</span><span class="settings-row-value" id="set-bf-text"></span><span class="settings-row-action" id="set-bf-action"></span></div>
+        <div class="settings-row" id="set-delete-row"><span class="settings-row-label">Delete account</span><span class="settings-row-action" style="color:var(--danger-text)" role="button" tabindex="0" onclick="vfpDeleteOpen()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();vfpDeleteOpen()}">Delete</span></div>
       </div>
       <!-- GROUPS (31 Oct 2026 · step 1): shown only to an account on a Duo, Family or Team plan -->
       <div class="settings-section" id="groups-section" style="display:none">
@@ -3832,7 +3861,7 @@ body.pv #demo-banner { position: relative; z-index: 3; }
         <div class="settings-section-title">App</div>
         <div class="settings-row"><span class="settings-row-label">VoiceFirstPlanner<span class="vfp-tm">™</span></span><span class="settings-row-value">v1.0.0</span></div>
         <div class="settings-row"><span class="settings-row-label">Send feedback</span><span class="settings-row-action" onclick="closeSettings();openFeedback()">Open</span></div>
-        <div class="settings-row"><span class="settings-row-label">Website</span><a href="https://voicefirstdayplanner.com" style="font-size:13px;color:var(--mid-text)">voicefirstdayplanner.com</a></div>
+        <div class="settings-row" id="set-web-row"><span class="settings-row-label">Website</span><a href="https://voicefirstdayplanner.com" style="font-size:13px;color:var(--mid-text)">voicefirstdayplanner.com</a></div>
       </div>
       <div class="settings-section">
         <div class="settings-section-title">Legal</div>
@@ -3998,11 +4027,23 @@ body.pv #demo-banner { position: relative; z-index: 3; }
     <button class="modal-close-btn" onclick="closeGroupsSheet('gp-buy-modal')">Not now</button>
   </div>
 </div>
+<!-- 14 Dec 2026 (App Room, Google Play stage 1): Settings › Account › Delete account. Sends a request (saved in feedback,
+     kind account_delete, and emailed to Dave); the account and its data are then deleted by hand. Also opened by ?delete-account=1. -->
+<div class="modal-overlay" id="delete-acct-modal" role="dialog" aria-labelledby="da-title" aria-describedby="da-sub" onclick="if(event.target===this)vfpDeleteClose()">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="da-title"></div>
+    <div class="modal-sub" id="da-sub"></div>
+    <button class="modal-cta" id="da-go" style="background:var(--danger-text);color:#fff" onclick="vfpDeleteSend()"></button>
+    <button class="modal-close-btn" id="da-close" onclick="vfpDeleteClose()"></button>
+  </div>
+</div>
 <div class="modal-overlay" id="upgrade-modal" onclick="if(event.target===this)closeUpgrade()">
   <div class="modal-sheet">
     <div class="modal-handle"></div>
     <div class="modal-title" id="upgrade-title">Choose your plan</div>
     <div class="upgrade-reason" id="upgrade-reason" style="display:none"></div>
+    <div class="modal-sub vfp-play-only" id="upgrade-play-line"></div>
     <a class="modal-cta course-join" id="upgrade-course-btn" style="display:none" href="https://www.skool.com/the-voice-first-life-8055/plans" target="_blank" rel="noopener" onclick="closeUpgrade()">See the course</a>
     <div id="upgrade-plans">
     <div class="modal-sub">Voice-first planning, built around your values. Upgrade when you're ready.</div>
@@ -4466,6 +4507,7 @@ window.vfpAskFirst = vfpRegion.ask;   // as the website sets it, for tests
 const vfpRegionReady = Promise.resolve(vfpRegion);   // known at once (kept as a promise: the code that waits on it is unchanged)
 // May the Pixel run? A yes or a no wins; with no answer, only outside the EU and UK, once the region is known.
 function vfpTrackingOn() {
+  if (window.VFP_PLAY) return false;   // 14 Dec 2026: no Meta Pixel in the Google Play app
   const c = vfpConsent();
   if (c === 'yes') return true;
   if (c === 'no') return false;
@@ -4549,6 +4591,7 @@ async function vfpSignupCheck() {
 // 24 Nov 2026: shown once the region is known. EU and UK (or not known): this notice, exactly as before.
 // Everyone else: the thin bar (brief 1311 §6B), with the Pixel already running.
 function vfpConsentNotice() {
+  if (window.VFP_PLAY) return;   // 14 Dec 2026: Google Play app
   if (vfpConsent() || document.getElementById('vfp-consent')) return;
   vfpRegionReady.then(function () { try { vfpConsentNoticeShow(); } catch (e) {} });
 }
@@ -5752,6 +5795,7 @@ async function signOut() {
 }
 
 function launchApp() {
+  try { vfpDeleteDecide(); } catch (e) {}   // 14 Dec 2026: ?delete-account=1
   try { vfpBuyDecide(); } catch (e) {}   // 30 Nov 2026: a ?buy= plan link held on this device (read before the screens change)
   if (vfpPwRecovery) setTimeout(vfpOpenNewPw, 0);   // 25 Nov 2026: signed in by a reset link: ask for the new password
   document.getElementById('auth-screen').style.display = 'none';
@@ -9295,6 +9339,7 @@ function closeProUpgrade() { document.getElementById('pro-upgrade-modal').classL
 // just polled in is a Lifetime without Pro; the button hands off to the served
 // Settings route. No new price, endpoint or gate.
 function maybeShowLifetimeProAsk() {
+  if (window.VFP_PLAY) return;   // 14 Dec 2026: Google Play app
   const ent = state.entitlement || {};
   if (ent.source !== 'lifetime' || ent.plan === 'pro') return false;
   const m = document.getElementById('lifetime-pro-ask-modal');
@@ -9310,6 +9355,7 @@ function lifetimeProAskGo() { closeLifetimeProAsk(); openProModal(); }
 // buttons from the entitlement. Presentation is Pricing v8 through the 10 Aug
 // ruling — annual per-month figure leads; figures quoted, never computed.
 function openProModal() {
+  if (window.VFP_PLAY) { showUpgrade(); vfpPlaySheet('pro'); return; }   // 14 Dec 2026: Google Play app, no prices
   const founding = state.entitlement?.source === 'lifetime';
   const line = document.getElementById('pro-modal-priceline');
   const bm = document.getElementById('pro-modal-btn-monthly');
@@ -12267,7 +12313,7 @@ function updatePhotoQuota() {
   const full = used >= FREE_PHOTO_LIMIT;
   el.className = 'pquota' + (full ? ' full' : '');
   el.innerHTML = `Photos &amp; files: <b>${used} of ${FREE_PHOTO_LIMIT}</b> used`
-    + (full ? ` · <button type="button" class="pquota-up" onclick="showUpgrade()">Upgrade</button>` : '');
+    + (full && !window.VFP_PLAY ? ` · <button type="button" class="pquota-up" onclick="showUpgrade()">Upgrade</button>` : '');
   el.style.display = '';
 }
 
@@ -13268,6 +13314,7 @@ const PRO_LIVE = true;
 function proPathOpen() { return PRO_LIVE || (location.hash || '').includes('pro-test'); }
 
 async function startCheckout(priceId) {
+  if (window.VFP_PLAY) return;   // 14 Dec 2026: no Stripe checkout in the Google Play app
   if (priceId === STRIPE_PRICES.lifetime && !LIFETIME_LIVE) {
     showToast('Lifetime is coming soon');
     return;
@@ -13315,6 +13362,7 @@ async function vfpAccessToken() {
 }
 
 async function openBillingPortal() {
+  if (window.VFP_PLAY) return;   // 14 Dec 2026: Google Play app
   if (!sb || isDemo || !authUserId) return;
   // 31 Oct 2026 (Groups step 0): the billing page opens for the SIGNED-IN account only.
   const bpTok = await vfpAccessToken();
@@ -13520,6 +13568,7 @@ async function downloadLibraryItem(item, el) {
 
 // Runs when the browser returns from Stripe Checkout (?checkout=success|cancel).
 function handleCheckoutReturn() {
+  if (window.VFP_PLAY) return;   // 14 Dec 2026: Google Play app
   const params = new URLSearchParams(location.search);
   const c = params.get('checkout');
   if (!c) return;
@@ -13597,17 +13646,87 @@ function handleCheckoutReturn() {
 }
 // -------------------------------------------------------------------------
 
+// ============================================================================
+// 14 Dec 2026 (App Room, Google Play stage 1). App Room's words, for Management to check.
+// ============================================================================
+const VFP_PLAY_WORDS = {
+  premium: 'A Premium feature',
+  pro: 'A Pro feature',
+  course: 'Part of the full course',
+  plans: 'Plans will be available to buy in this app soon.',
+  courseLine: 'The full course isn’t available in this app.',
+  gotIt: 'Got it',
+  proMoves: 'Every Pro move on this plan is in use.',
+};
+// In the Play app the sheet keeps its reason line and says what the feature is part of; no prices, no link out.
+function vfpPlaySheet(kind) {
+  if (!window.VFP_PLAY) return;
+  const t = document.getElementById('upgrade-title'), line = document.getElementById('upgrade-play-line');
+  const close = document.querySelector('#upgrade-modal .modal-close-btn');
+  if (t) t.textContent = VFP_PLAY_WORDS[kind] || VFP_PLAY_WORDS.premium;
+  if (line) line.textContent = kind === 'course' ? VFP_PLAY_WORDS.courseLine : VFP_PLAY_WORDS.plans;
+  if (close) close.textContent = VFP_PLAY_WORDS.gotIt;
+}
+// "… — upgrade for unlimited" loses its last part in the Play app; elsewhere words are unchanged.
+function vfpPlayWords(msg) {
+  if (!window.VFP_PLAY || typeof msg !== 'string') return msg;
+  return msg.replace(/\s*[—–-]+\s*upgrade for unlimited/gi, '');
+}
+// ---- Delete account (Settings › Account; ?delete-account=1) ----
+const VFP_DELETE_WORDS = {
+  title: 'Delete your account?',
+  sub: 'This deletes your account and everything in your planner: tasks, appointments, notes, projects, photos and files. '
+     + 'It can’t be undone. Any plan you pay for stops renewing. We’ll delete it within 30 days and email you when it’s done.',
+  go: 'Request deletion',
+  close: 'Not now',
+  sent: 'Request sent. We’ll email you when your account is deleted.',
+  signIn: 'Sign in to delete your account',
+  failed: 'Could not send — please try again',
+};
+const VFP_DELETE_ASKED = (function () { try { return new URLSearchParams(location.search).get('delete-account') === '1'; } catch (e) { return false; } })();
+function vfpDeleteOpen() {
+  if (!sb || isDemo || !authUserId) { showToast(VFP_DELETE_WORDS.signIn); return; }
+  document.getElementById('da-title').textContent = VFP_DELETE_WORDS.title;
+  document.getElementById('da-sub').textContent = VFP_DELETE_WORDS.sub;
+  const go = document.getElementById('da-go');
+  go.textContent = VFP_DELETE_WORDS.go; go.disabled = false;
+  document.getElementById('da-close').textContent = VFP_DELETE_WORDS.close;
+  document.getElementById('delete-acct-modal').classList.add('open');
+}
+function vfpDeleteClose() { document.getElementById('delete-acct-modal').classList.remove('open'); }
+function vfpDeleteDecide() { if (VFP_DELETE_ASKED) setTimeout(vfpDeleteOpen, 600); }
+async function vfpDeleteSend() {
+  if (!sb || isDemo || !authUserId) { vfpDeleteClose(); showToast(VFP_DELETE_WORDS.signIn); return; }
+  const go = document.getElementById('da-go');
+  if (go.disabled) return;
+  go.disabled = true;
+  const message = 'Account deletion request';
+  try {
+    const { error } = await sb.from('feedback').insert({
+      user_id: authUserId, kind: 'account_delete', message,
+      context: { ver: 'v1.0.0', play: !!window.VFP_PLAY, ua: navigator.userAgent }
+    });
+    if (error) { go.disabled = false; showToast(VFP_DELETE_WORDS.failed); return; }
+    feedbackEmail('account_delete', message);   // the copy to Dave, after the save
+    vfpDeleteClose();
+    showToast(VFP_DELETE_WORDS.sent);
+  } catch (e) {
+    go.disabled = false; showToast(VFP_DELETE_WORDS.failed);
+  }
+}
+
 function showUpgrade(reason) {
   applyLifetimeVisibility();
   { const pl = document.getElementById('upgrade-plans'), cb = document.getElementById('upgrade-course-btn'), tt = document.getElementById('upgrade-title'); if (pl) pl.style.display = ''; if (cb) cb.style.display = 'none'; if (tt) tt.textContent = 'Choose your plan'; }
   // 11 Oct 2026: a line saying why the sheet opened, when the caller gives one. Every
   // other caller passes nothing, and the sheet is as it was.
   const why = document.getElementById('upgrade-reason');
-  const r = (typeof reason === 'string') ? reason : '';
+  const r = vfpPlayWords((typeof reason === 'string') ? reason : '');   // 14 Dec 2026: Google Play app words
   if (why) { why.textContent = r; why.style.display = r ? '' : 'none'; }
   document.getElementById('upgrade-modal').classList.add('open');
   const upSheet = document.querySelector('#upgrade-modal .modal-sheet');
   if (upSheet) upSheet.scrollTop = 0;   // it opens at "Choose your plan", whatever was scrolled last time
+  if (window.VFP_PLAY) vfpPlaySheet('premium');   // 14 Dec 2026: Google Play app, no prices
   // The reason shows in two places: on the sheet and at the top of the screen (Management 14:37).
   if (r) showToast(r);
 }
@@ -14709,7 +14828,7 @@ function courseOpenPreview(c) {
   // under it: which steps moved (free plan, a full day), and the notes message when the note is left out
   const lines = [courseMovedLine(fit.tasks), fit.notesOut ? 'Free plan: up to 10 notes — upgrade for unlimited' : ''].filter(Boolean);
   const lim = document.getElementById('course-import-limits');
-  lim.innerHTML = lines.map(l => '<div>' + courseEsc(l) + '</div>').join('');
+  lim.innerHTML = lines.map(l => '<div>' + courseEsc(vfpPlayWords(l)) + '</div>').join('');
   lim.style.display = lines.length ? '' : 'none';
   document.getElementById('course-import-modal').classList.add('open');
 }
@@ -14826,6 +14945,7 @@ function importBuiltInCourse(which) {
 }
 // The app's usual upgrade sheet, with the course's join page in place of the planner's own plans.
 function showCourseUpgrade() {
+  if (window.VFP_PLAY) { showUpgrade(); vfpPlaySheet('course'); return; }   // 14 Dec 2026: Google Play app, no Skool join link
   showUpgrade();   // no reason passed, so no banner at the top: the sentence is said once, on the sheet (16 Oct 12:46)
   const why = document.getElementById('upgrade-reason'), title = document.getElementById('upgrade-title');
   if (why) { why.textContent = COURSE_FULL_REASON; why.style.display = ''; }
@@ -15636,6 +15756,7 @@ function parseReminderVoice(text) {
 }
 
 function showToast(msg, onTap) {
+  msg = vfpPlayWords(msg);   // 14 Dec 2026: Google Play app
   let t = document.getElementById('toast');
   const tf = document.getElementById('toast-float');
   if (tf && toastCovered(t)) t = tf;
@@ -16062,7 +16183,7 @@ function renderGroups() {
   const newFriends = ownPro && (vfpFriendsOpen() || vfpGroups.some(p => p.i_own))
     ? '<div class="settings-row"><span class="grp-act" onclick="vfpNewFriendsGroup()"><i class="ti ti-users-plus"></i> New friends\u2019 group</span></div>' : '';
   // Groups step 6: Duo, Family and Team, for an account the database says may buy them (the tester list, or everyone at 'all').
-  const shopRow = vfpShop && vfpShop.open
+  const shopRow = vfpShop && vfpShop.open && !window.VFP_PLAY
     ? '<div class="settings-row"><span class="grp-act" onclick="vfpPlanSheet()"><i class="ti ti-users-group"></i> Start a Duo, Family or Team plan</span></div>' : '';
   if (!vfpGroups.length) {
     const show = vfpFriendsOpen() || !!shopRow;
@@ -16091,7 +16212,7 @@ function renderGroupPlan(pl) {
     // Duo, Family and Team: taking over means buying the plan, which comes with step 6.
     const ownPro = vfpPaysPro();
     // Groups step 6: a Duo, Family or Team is taken over by buying it as it stands (§2B.9); its payer can start paying again.
-    const planTake = !friends && vfpShop && vfpShop.open
+    const planTake = !friends && vfpShop && vfpShop.open && !window.VFP_PLAY
       ? '<span class="grp-act" onclick="vfpPlanSheet(\'' + pl.plan_id + '\')"><i class="ti ti-crown"></i> ' + (own ? 'Start paying again' : 'Take over') + '</span>' : '';
     h += '<div class="grp-row">' + (friends && !own && ownPro ? '<span class="grp-act" onclick="vfpTakeOver(\'' + pl.plan_id + '\')"><i class="ti ti-crown"></i> Take over</span>' : '') + planTake
        + ((pl.groups || [])[0] ? '<span class="grp-act" onclick="vfpKeepGroupCopy(\'' + pl.groups[0].group_id + '\')"><i class="ti ti-copy"></i> Keep a copy in my planner</span>' : '') + '</div>';
@@ -16100,7 +16221,7 @@ function renderGroupPlan(pl) {
      : '<div class="grp-meta">Paid seats ' + pl.seats_used + ' of ' + pl.seats_paid + ' \u00b7 People ' + pl.people_now + ' of ' + pl.people_max
      + (team ? ' \u00b7 Pro moves ' + pl.pro_moves_used + ' of ' + pl.pro_moves : '') + '</div>';
   // Groups step 6: the owner of a plan bought through Stripe adds people here (§2B.4). Moving someone up to Pro is on their row.
-  if (own && !friends && pl.source === 'stripe' && pl.status === 'active' && (pl.kind === 'family' || team))
+  if (own && !friends && pl.source === 'stripe' && pl.status === 'active' && (pl.kind === 'family' || team) && !window.VFP_PLAY)
     h += '<div class="grp-row"><span class="grp-act" onclick="vfpPlanAdd(\'' + pl.plan_id + '\',\'' + (team ? 'five' : 'person') + '\')"><i class="ti ti-user-plus"></i> '
        + (team ? 'Add five people' : 'Add a person') + '</span></div>';
   if (Array.isArray(pl.people)) {
@@ -16190,6 +16311,7 @@ function vfpPlanButtons(kind, life, takeover) {
 }
 // The sheet: with no plan id, the three plans to buy; with a paused plan's id, taking it over (or its payer starting again).
 function vfpPlanSheet(planId, chosen) {
+  if (window.VFP_PLAY) return;   // 14 Dec 2026: Google Play app
   const s = vfpShop || {}, life = !!s.lifetime;
   const note = t => '<div class="grp-buy-note">' + grpEsc(t) + '</div>';
   const notes = () => (life ? note('As a Lifetime member, you pay the founding rate for your own Pro and $16 a year for each other seat. Yearly only.') : '')
@@ -16220,6 +16342,7 @@ function vfpPlanSheet(planId, chosen) {
   if (chosen) { const sh = document.querySelector('#gp-buy-modal .modal-sheet'); if (sh) sh.scrollTop = 0; }   // the chosen plan, first, in view
 }
 async function vfpGroupCheckout(kind, billing, takeover) {
+  if (window.VFP_PLAY) return;   // 14 Dec 2026: Google Play app
   if (!sb || isDemo || !authUserId) { showToast('Create an account or sign in to upgrade'); return; }
   const tok = await vfpAccessToken();
   if (!tok) { showToast('Create an account or sign in to upgrade'); return; }
@@ -16298,6 +16421,7 @@ function vfpBuyDecide() {
 function vfpBuyShopRead() { vfpBuyShopIn = true; vfpBuyOpen(); }
 function vfpBuyAfterTutorial() { if (vfpBuyTut === 'wait') { vfpBuyTut = 'done'; vfpBuyOpen(); } }
 function vfpBuyOpen() {
+  if (window.VFP_PLAY) return;   // 14 Dec 2026: Google Play app
   const k = vfpBuyGo;
   if (!k || !vfpBuyShopIn || vfpBuyTut === 'wait') return;
   if (!vfpShop) { vfpBuyGo = null; showToast(vfpGroupError('')); return; }          // the shop couldn't be read: kept for next time
@@ -16323,6 +16447,7 @@ async function vfpPlanBilling(body) {
   } catch (e) { return { ok: false, error: '' }; }
 }
 async function vfpPlanAdd(planId, what) {
+  if (window.VFP_PLAY) return;   // 14 Dec 2026: Google Play app
   const yes = await vfpAsk({ title: what === 'five' ? 'Add five more people?' : 'Add one more person?',
     sub: GRP_ADDON[what] + '. You\u2019re charged now for the time left until the plan renews.', ok: 'Add' });
   if (!yes) return;
@@ -16425,6 +16550,7 @@ async function vfpSetSeat(planId, userId, seat) {
   // 26 Nov 2026 (Groups step 6): on a Team bought through Stripe with every Pro move in use, moving someone up buys one more.
   const pl = vfpGroups.find(p => p.plan_id === planId);
   if (seat === 'pro' && pl && pl.source === 'stripe' && (pl.pro_moves_used || 0) >= (pl.pro_moves || 0)) {
+    if (window.VFP_PLAY) { showToast(VFP_PLAY_WORDS.proMoves); return; }   // 14 Dec 2026: Google Play app, nothing charged
     const who = ((pl.people || []).find(p => p.user_id === userId) || {}).name || 'them';
     const yes = await vfpAsk({ title: 'Move ' + who + ' up to Pro?',
       sub: 'Every Pro move on this plan is in use, so this adds one: ' + GRP_ADDON.pro_move + '. You\u2019re charged now for the time left until the plan renews.', ok: 'Move up to Pro' });
@@ -16564,7 +16690,7 @@ function vfpWarnNext() {
   const why = x.kind !== 'friends' ? 'Its payment has stopped.'
     : x.i_own ? 'Your account is no longer on Pro.' : 'The person who started it is no longer on Pro.';
   // Groups step 6: anyone on a paused Duo, Family or Team can take it over by buying it (§2B.9).
-  const planTake = x.kind !== 'friends' && !x.i_own && !!(vfpShop && vfpShop.open);
+  const planTake = x.kind !== 'friends' && !x.i_own && !!(vfpShop && vfpShop.open) && !window.VFP_PLAY;
   const canTake = (x.kind === 'friends' && !x.i_own && x.own_pro) || planTake;
   document.getElementById('gw-sub').textContent = why + ' It will be deleted on ' + when + ' unless someone takes it over.'
     + (planTake ? ' You can take it over by buying the plan.' : canTake ? ' As you\u2019re on Pro, you can take it over now.' : '') + ' Keep a copy puts its shared list and calendar in your own planner.';
@@ -18026,6 +18152,7 @@ async function vfpBfAccountDeal() {
 
 // The link, acted on after sign-in. Nothing happens for a guest or before the plan is known.
 async function vfpBfStart() {
+  if (window.VFP_PLAY) return;   // 14 Dec 2026: Google Play app
   if (!sb || isDemo || !authUserId) return;
   // 25 Nov 2026 (brief 1325 §4.1): signed in by a reset link: set the new password first, then the deal (vfpNewPwDone).
   const np = document.getElementById('vfp-newpw-modal');
@@ -18048,6 +18175,7 @@ let vfpBfArrivedByLink = false;
 
 // One Black Friday checkout. The server answers; every "no" is said plainly.
 async function vfpBfCheckout(route) {
+  if (window.VFP_PLAY) return;   // 14 Dec 2026: Google Play app
   if (!sb || isDemo || !authUserId) { showToast('Create an account or sign in to upgrade'); return; }
   const tok = await vfpAccessToken();
   if (!tok) { showToast('Create an account or sign in to upgrade'); return; }
@@ -18155,7 +18283,8 @@ restoreSession();
     // Already launched full-screen from the Home Screen? Do nothing.
     var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
                   || window.navigator.standalone === true
-                  || (document.referrer || '').indexOf('android-app://') === 0;
+                  || (document.referrer || '').indexOf('android-app://') === 0
+                  || window.VFP_PLAY === true;   // 14 Dec 2026: the Google Play app
     if (standalone) return;
 
     // Respect a previous dismissal.

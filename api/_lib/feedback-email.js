@@ -38,7 +38,9 @@ const LOOKUP_WHOLE = 1500;   // up to this length the saved row is looked up by 
 const LOOKUP_PREFIX = 300;   // longer: by its opening words, then compared in full
 
 // The kinds as the feedback sheet names them (its three buttons).
-export const KINDS = { good: 'Good', bug: 'Problem', idea: 'Idea' };
+// 14 Dec 2026 (App Room, Google Play stage 1): Settings › Account › Delete account saves a feedback row of kind
+// account_delete (SQL 01 lets the table take it) and asks for this same email, so Dave sees the request.
+export const KINDS = { good: 'Good', bug: 'Problem', idea: 'Idea', account_delete: 'Account deletion request' };
 
 // The app's sections, by the names on its own tab buttons.
 const TABS = {
