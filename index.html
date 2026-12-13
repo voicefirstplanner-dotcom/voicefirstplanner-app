@@ -15478,7 +15478,18 @@ function fireReminder(r) {
   playReminderBell();   // our own bell — plays whether or not the OS sounds the notification
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification('VoiceFirstPlanner', { body: remRowInfo(r).line1.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"'), tag: 'vfp-rem-' + r.id });
+      const body = remRowInfo(r).line1.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"');
+      const opts = { body: body, tag: 'vfp-rem-' + r.id };
+      // 10 Dec 2026 (App Room): Chrome on Android (and the Google Play app) doesn't allow new Notification() and throws;
+      // there the reminder is shown through the service worker (sw.js) instead. Elsewhere nothing changes.
+      try { new Notification('VoiceFirstPlanner', opts); }
+      catch (e1) {
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+          navigator.serviceWorker.getRegistration('/').then(function (reg) {
+            if (reg && reg.showNotification) return reg.showNotification('VoiceFirstPlanner', Object.assign({ icon: '/icon-192.png' }, opts));
+          }).catch(function () {});
+        }
+      }
     }
   } catch (e) {}
   renderReminderAlert();
@@ -18191,6 +18202,19 @@ restoreSession();
 
     // Small delay so it appears after the app has settled, not during load.
     setTimeout(function () { if (document.body) document.body.appendChild(bar); }, 1200);
+  } catch (e) { /* never let this break the app */ }
+})();
+</script>
+<script>
+// 10 Dec 2026 (App Room, Google Play ready v1): the offline page. sw.js only answers page openings, and only
+// steps in when there is no signal (it shows /offline.html instead of the browser's error). It never caches the
+// app or members' data, and every other request goes to the network exactly as before.
+(function () {
+  try {
+    if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function (e) { console.warn('sw', e); });
+    });
   } catch (e) { /* never let this break the app */ }
 })();
 </script>

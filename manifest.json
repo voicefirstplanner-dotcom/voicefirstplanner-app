@@ -1,19 +1,42 @@
 {
+  "id": "/",
   "name": "VoiceFirstPlanner",
   "short_name": "VFP Planner",
   "description": "The voice-first day planner. Plan your day by voice \u2014 tasks, appointments, habits, projects, all built around your values.",
+  "lang": "en-US",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#F0F5FB",
   "theme_color": "#0C447C",
+  "categories": [
+    "productivity"
+  ],
   "icons": [
     {
-      "src": "icon.svg",
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
