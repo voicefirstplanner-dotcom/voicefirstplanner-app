@@ -3,6 +3,18 @@
     {
       "source": "/api/workbook-download",
       "destination": "/api/capture"
+    },
+    {
+      "source": "/mcp",
+      "destination": "https://vudqzjdyverpdfpcpakl.supabase.co/functions/v1/vfp-mcp/mcp"
+    },
+    {
+      "source": "/mcp/:path*",
+      "destination": "https://vudqzjdyverpdfpcpakl.supabase.co/functions/v1/vfp-mcp/mcp/:path*"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/mcp",
+      "destination": "https://vudqzjdyverpdfpcpakl.supabase.co/functions/v1/vfp-mcp/mcp/.well-known/oauth-protected-resource"
     }
   ],
   "headers": [
@@ -42,6 +54,33 @@
         {
           "key": "Cache-Control",
           "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/mcp",
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "source": "/mcp/:path*",
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/mcp",
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
         }
       ]
     }
