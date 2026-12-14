@@ -4801,9 +4801,77 @@ function authMsg(text, isError) {
   el.style.display = text ? 'block' : 'none';
 }
 
+// ---- 14 Dec 2026 (App Room, Claude connector step 3): changes Claude makes to the planner ----
+// When a member asks Claude to change their planner, the server writes the change into the saved planner and also into
+// vfp_mcp_changes (only the items that changed). While the app is open it looks there every few seconds and puts each
+// new change into the planner on screen, so its next save keeps it: a change made in Claude while the app is open is
+// never saved over. Changes made while the app was closed are already in the planner it loads.
+let vfpMcpSeen = null;      // newest change already in the planner on screen; null = nothing to look at (no table yet)
+let vfpMcpBusy = false, vfpMcpTimer = null;
+const VFP_MCP_COLLS = ['tasks', 'appointments', 'notes', 'goals', 'projects', 'shoppingLists', 'habits', 'bucket'];
+const VFP_MCP_MAPS = ['focusByDate', 'habitLog', 'recurRules', 'recurEnds'];
+async function vfpMcpMark() {
+  vfpMcpSeen = null;
+  if (!sb || !authUserId || isDemo) return;
+  try {
+    const { data, error } = await sb.from('vfp_mcp_changes').select('id').eq('user_id', authUserId).order('id', { ascending: false }).limit(1);
+    if (error) return;                                    // the table isn't there yet: nothing to look for
+    vfpMcpSeen = (data && data[0] && Number(data[0].id)) || 0;
+  } catch (e) { /* offline: looked for again at the next sign-in */ }
+}
+async function vfpMcpPoll() {
+  if (vfpMcpSeen == null || vfpMcpBusy || !sb || !authUserId || isDemo || document.visibilityState === 'hidden') return;
+  vfpMcpBusy = true;
+  try {
+    const { data, error } = await sb.from('vfp_mcp_changes').select('id,op').eq('user_id', authUserId)
+      .gt('id', vfpMcpSeen).order('id', { ascending: true }).limit(100);
+    if (error || !Array.isArray(data) || !data.length) return;
+    let n = 0;
+    data.forEach(row => {
+      try { n += vfpMcpApply(row.op); } catch (e) { console.warn('connector change skipped:', e.message); }
+      vfpMcpSeen = Math.max(vfpMcpSeen, Number(row.id) || 0);
+    });
+    if (n) {
+      if (!Array.isArray(state.shoppingLists) || !state.shoppingLists.length) state.shoppingLists = [{ id: 'list_' + Date.now(), name: 'Shopping', items: [] }];
+      if (!state.shoppingLists.some(l => l.id === state.activeShopId)) state.activeShopId = state.shoppingLists[0].id;
+      try { if (currentProject) currentProject = (state.projects || []).find(p => String(p.id) === String(currentProject.id)) || null; } catch (e) {}
+      try { vfpCalInject(); } catch (e) {}
+      try { renderAll(); } catch (e) { console.warn('redraw after a connector change:', e.message); }
+    }
+  } catch (e) { /* no signal: tried again in a few seconds */ } finally { vfpMcpBusy = false; }
+}
+// One change from the server: put an item (replacing the one with the same id), take one out, or set a key.
+function vfpMcpApply(op) {
+  let n = 0;
+  (op && Array.isArray(op.changes) ? op.changes : []).forEach(c => {
+    if (!c || typeof c !== 'object') return;
+    if (c.coll && VFP_MCP_COLLS.indexOf(c.coll) >= 0) {
+      if (!Array.isArray(state[c.coll])) state[c.coll] = [];
+      const list = state[c.coll];
+      const i = list.findIndex(x => x && !x.shared && String(x.id) === String(c.id));
+      if (c.remove) { if (i >= 0) { list.splice(i, 1); n++; } return; }
+      if (!c.item || typeof c.item !== 'object' || String(c.item.id) !== String(c.id)) return;
+      if (c.coll === 'projects') projSync(c.item);
+      if (i >= 0) list[i] = c.item; else if (c.coll === 'notes') list.unshift(c.item); else list.push(c.item);
+      n++;
+    } else if (c.map && VFP_MCP_MAPS.indexOf(c.map) >= 0 && typeof c.key === 'string') {
+      if (!state[c.map] || typeof state[c.map] !== 'object') state[c.map] = {};
+      if (c.value == null) delete state[c.map][c.key]; else state[c.map][c.key] = c.value;
+      n++;
+    }
+  });
+  return n;
+}
+function vfpMcpStart() {
+  if (vfpMcpTimer) return;
+  vfpMcpTimer = setInterval(vfpMcpPoll, 8000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') vfpMcpPoll(); });
+}
+
 // ---- Load the signed-in user's saved planner from Supabase ----
 async function loadState() {
   if (!sb || !authUserId) return;
+  await vfpMcpMark();   // Claude connector step 3: before the planner is read, so no later change is missed
   const { data, error } = await sb.from('planner_state')
     .select('data').eq('user_id', authUserId).maybeSingle();
   if (error) { console.warn('Supabase load error:', error.message); return null; }
@@ -4875,6 +4943,7 @@ async function persistCritical() {
 // each individual action. Plus a best-effort save when the tab closes.
 function startAutosave() {
   setInterval(persistNow, 4000);
+  vfpMcpStart();   // Claude connector step 3: changes Claude makes, taken in while the app is open
   window.addEventListener('beforeunload', () => { try { persistNow(); } catch (e) {} });
   document.addEventListener('visibilitychange', () => { if (document.hidden) persistNow(); });
 }
