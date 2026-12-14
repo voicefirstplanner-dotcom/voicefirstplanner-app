@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Connect an app · VoiceFirstPlanner</title>
+<!-- VoiceFirstPlanner Claude connector, step 2 (App Room, 10 Dec 2026, brief 1039). The consent page Supabase Auth's
+     OAuth server sends a member to (Authorization Path /oauth-consent.html). It never runs inside the app and changes
+     nothing in it. It uses the app's own sign-in on this site (the same saved session), so a member already signed in
+     to the app goes straight to Allow / Don't allow. All words here are App Room's, for Management to check. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { --navy:#0C447C; --navy-deep:#042C53; --orange:#F2771A; --orange-hover:#C25E12; --bg:#F0F5FB; --white:#FFFFFF;
+          --text:#2C2C2A; --text-mid:#5F5E5A; --border:#B5D4F4; --danger:#A32D2D; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:var(--navy); font-family:'DM Sans',sans-serif; color:var(--text);
+         display:flex; flex-direction:column; align-items:center; padding:32px 16px; }
+  .logo { font-family:'DM Serif Display',serif; color:var(--orange); font-size:30px; line-height:1.05; text-align:center; margin-bottom:6px; }
+  .tag { color:#E6F1FB; font-size:14px; font-style:italic; margin-bottom:22px; text-align:center; }
+  .card { background:var(--white); border-radius:14px; width:100%; max-width:420px; padding:24px 22px; box-shadow:0 6px 24px rgba(0,0,0,.18); }
+  h1 { font-family:'DM Serif Display',serif; font-weight:400; color:var(--navy); font-size:24px; margin:0 0 12px; line-height:1.2; }
+  p { font-size:15px; line-height:1.5; margin:0 0 12px; color:var(--text); }
+  .small { font-size:13px; color:var(--text-mid); }
+  .who { background:var(--bg); border-radius:10px; padding:10px 12px; font-size:14px; margin:0 0 14px; }
+  .who b { font-weight:600; }
+  ul { margin:0 0 14px 18px; padding:0; font-size:15px; line-height:1.5; }
+  label { display:block; font-size:12px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--navy); margin:10px 0 6px; }
+  input { width:100%; padding:12px; border:1.5px solid var(--border); border-radius:10px; font:inherit; font-size:16px; background:var(--bg); }
+  button { width:100%; padding:13px; border-radius:10px; font:inherit; font-size:16px; font-weight:600; cursor:pointer; margin-top:12px; }
+  .primary { background:var(--orange); border:0; color:var(--navy-deep); }
+  .primary:hover { background:var(--orange-hover); color:var(--white); }
+  .secondary { background:var(--white); border:1.5px solid var(--border); color:var(--text); }
+  .link { background:none; border:0; color:var(--navy); text-decoration:underline; font-weight:500; font-size:14px; padding:4px; width:auto; margin:0; }
+  .msg { font-size:14px; margin:10px 0 0; color:var(--danger); min-height:1em; }
+  .hidden { display:none; }
+  a { color:var(--navy); }
+</style>
+</head>
+<body>
+  <div class="logo">VoiceFirst<br>Planner<span style="font-size:14px;vertical-align:top">™</span></div>
+  <div class="tag">Talk it, type it, or write it.</div>
+  <div class="card">
+    <div id="v-loading"><p class="small">One moment…</p></div>
+
+    <div id="v-none" class="hidden">
+      <h1>Nothing to do here</h1>
+      <p>This page is for connecting an app to your planner, and it opens on its own when you connect one.</p>
+      <p><a href="/">Open VoiceFirstPlanner</a></p>
+    </div>
+
+    <div id="v-signin" class="hidden">
+      <h1>Sign in to continue</h1>
+      <p>An app is asking to connect to your VoiceFirstPlanner. Sign in first, and then you'll choose whether to allow it.</p>
+      <label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+      <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" placeholder="Your password">
+      <button class="primary" id="b-signin">Sign in</button>
+      <button class="secondary" id="b-apple">Continue with Apple</button>
+      <p class="msg" id="m-signin"></p>
+      <p class="small">Forgot your password? <a href="/" target="_blank" rel="noopener">Reset it in VoiceFirstPlanner</a>, then come back to this page.</p>
+    </div>
+
+    <div id="v-ask" class="hidden">
+      <h1 id="ask-title">Allow this app to read your planner?</h1>
+      <p><b id="ask-app">The app</b> is asking to read your VoiceFirstPlanner:</p>
+      <ul><li>your tasks</li><li>your appointments</li><li>your focus for each day</li></ul>
+      <p>It can't add, change or delete anything.</p>
+      <div class="who">Signed in as <b id="ask-email"></b> · <button class="link" id="b-signout">Not you? Sign out</button></div>
+      <p class="small">Only allow this if you started connecting VoiceFirstPlanner from <span id="ask-app2">this app</span> yourself. After you choose, you'll go back to <b id="ask-host"></b>.</p>
+      <button class="primary" id="b-allow">Allow</button>
+      <button class="secondary" id="b-deny">Don't allow</button>
+      <p class="msg" id="m-ask"></p>
+    </div>
+
+    <div id="v-error" class="hidden">
+      <h1>This request can't be used</h1>
+      <p id="e-text">It may have expired or already been answered. Start connecting again from the app you were using.</p>
+      <p><a href="/">Open VoiceFirstPlanner</a></p>
+    </div>
+
+    <div id="v-going" class="hidden"><p>Taking you back…</p></div>
+  </div>
+
+<script>
+(function () {
+  // The project and the app's public (publishable) key: the same values index.html uses.
+  var SUPABASE_URL = 'https://vudqzjdyverpdfpcpakl.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_kwBiNThMV7Xf9EmSeF-jlA_UnyoGvmO';
+  var views = ['loading', 'none', 'signin', 'ask', 'error', 'going'];
+  function show(v) { views.forEach(function (x) { document.getElementById('v-' + x).classList.toggle('hidden', x !== v); }); }
+  function text(id, s) { document.getElementById(id).textContent = s; }
+  function fail(s) { if (s) text('e-text', s); show('error'); }
+
+  var authId = new URLSearchParams(location.search).get('authorization_id');
+  if (!authId) { show('none'); return; }
+  if (!window.supabase) { fail('VoiceFirstPlanner could not load. Check your connection and reload this page.'); return; }
+  var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  function go(url) { show('going'); location.assign(url); }
+
+  async function ask() {
+    show('loading');
+    var r = await sb.auth.oauth.getAuthorizationDetails(authId);
+    if (r.error) { if (/session/i.test(r.error.message || '')) { show('signin'); return; } fail(); return; }
+    var d = r.data || {};
+    if (!d.authorization_id && d.redirect_url) { go(d.redirect_url); return; }   // already allowed before
+    var name = (d.client && d.client.name) || 'An app';
+    var host = '';
+    try { host = new URL(d.redirect_uri).hostname; } catch (e) { host = String(d.redirect_uri || ''); }
+    text('ask-title', 'Allow ' + name + ' to read your planner?');
+    text('ask-app', name); text('ask-app2', name);
+    text('ask-email', (d.user && d.user.email) || '');
+    text('ask-host', host || 'the app');
+    show('ask');
+  }
+  async function decide(allow) {
+    document.getElementById('b-allow').disabled = true; document.getElementById('b-deny').disabled = true;
+    var r = allow ? await sb.auth.oauth.approveAuthorization(authId, { skipBrowserRedirect: true })
+                  : await sb.auth.oauth.denyAuthorization(authId, { skipBrowserRedirect: true });
+    if (r.error || !r.data || !r.data.redirect_url) {
+      document.getElementById('b-allow').disabled = false; document.getElementById('b-deny').disabled = false;
+      text('m-ask', (r.error && r.error.message) || 'That didn’t go through. Try again.'); return;
+    }
+    go(r.data.redirect_url);
+  }
+
+  document.getElementById('b-allow').onclick = function () { decide(true); };
+  document.getElementById('b-deny').onclick = function () { decide(false); };
+  document.getElementById('b-signout').onclick = async function () { await sb.auth.signOut({ scope: 'local' }); show('signin'); };
+  document.getElementById('b-signin').onclick = async function () {
+    var email = document.getElementById('email').value.trim(), pw = document.getElementById('pw').value;
+    if (!email || !pw) { text('m-signin', 'Enter your email and password.'); return; }
+    text('m-signin', '');
+    var r = await sb.auth.signInWithPassword({ email: email, password: pw });
+    if (r.error) { text('m-signin', r.error.message); return; }
+    ask();
+  };
+  document.getElementById('b-apple').onclick = async function () {
+    // Back to this same page, with the same authorization_id, after Apple.
+    var r = await sb.auth.signInWithOAuth({ provider: 'apple', options: { redirectTo: location.href } });
+    if (r.error) text('m-signin', r.error.message);
+  };
+
+  sb.auth.getSession().then(function (res) {
+    if (res.data && res.data.session) ask(); else show('signin');
+  });
+})();
+</script>
+</body>
+</html>
