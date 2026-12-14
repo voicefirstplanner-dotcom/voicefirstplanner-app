@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Connect an app · VoiceFirstPlanner</title>
-<!-- VoiceFirstPlanner Claude connector, step 2 (App Room, 10 Dec 2026, brief 1039). The consent page Supabase Auth's
+<!-- VoiceFirstPlanner Claude connector, step 2 (App Room, 10 Dec 2026, brief 1039); step 3 (14 Dec 2026, brief 1513 v2:
+     Claude runs the planner; paid members only, so a free account is told so here and can only go back). The consent page Supabase Auth's
      OAuth server sends a member to (Authorization Path /oauth-consent.html). It never runs inside the app and changes
      nothing in it. It uses the app's own sign-in on this site (the same saved session), so a member already signed in
      to the app goes straight to Allow / Don't allow. All words here are App Room's, for Management to check. -->
@@ -63,15 +64,24 @@
     </div>
 
     <div id="v-ask" class="hidden">
-      <h1 id="ask-title">Allow this app to read your planner?</h1>
-      <p><b id="ask-app">The app</b> is asking to read your VoiceFirstPlanner:</p>
-      <ul><li>your tasks</li><li>your appointments</li><li>your focus for each day</li></ul>
-      <p>It can't add, change or delete anything.</p>
+      <h1 id="ask-title">Allow this app to use your planner?</h1>
+      <p><b id="ask-app">The app</b> is asking to use your VoiceFirstPlanner. When you ask it to, it can:</p>
+      <ul><li>read and change your tasks, appointments and daily focus</li><li>read and change your notes, goals, projects, shopping lists, habits and bucket list</li><li>read and change your groups' shared lists and calendars, as you can in the app</li><li>remove things, after asking you first</li></ul>
+      <p>It can't see or change your plan, billing, password or account settings.</p>
       <div class="who">Signed in as <b id="ask-email"></b> · <button class="link" id="b-signout">Not you? Sign out</button></div>
       <p class="small">Only allow this if you started connecting VoiceFirstPlanner from <span id="ask-app2">this app</span> yourself. After you choose, you'll go back to <b id="ask-host"></b>.</p>
       <button class="primary" id="b-allow">Allow</button>
       <button class="secondary" id="b-deny">Don't allow</button>
       <p class="msg" id="m-ask"></p>
+    </div>
+
+    <div id="v-paid" class="hidden">
+      <h1>Claude needs a paid plan</h1>
+      <p>Claude can use VoiceFirstPlanner on a paid plan. You're on the free plan, so Claude can't connect to this account.</p>
+      <p><a href="/" target="_blank" rel="noopener">See the plans in VoiceFirstPlanner</a></p>
+      <div class="who">Signed in as <b id="paid-email"></b> · <button class="link" id="b-signout2">Not you? Sign out</button></div>
+      <button class="secondary" id="b-back">Go back</button>
+      <p class="msg" id="m-paid"></p>
     </div>
 
     <div id="v-error" class="hidden">
@@ -88,7 +98,7 @@
   // The project and the app's public (publishable) key: the same values index.html uses.
   var SUPABASE_URL = 'https://vudqzjdyverpdfpcpakl.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_kwBiNThMV7Xf9EmSeF-jlA_UnyoGvmO';
-  var views = ['loading', 'none', 'signin', 'ask', 'error', 'going'];
+  var views = ['loading', 'none', 'signin', 'ask', 'paid', 'error', 'going'];
   function show(v) { views.forEach(function (x) { document.getElementById('v-' + x).classList.toggle('hidden', x !== v); }); }
   function text(id, s) { document.getElementById(id).textContent = s; }
   function fail(s) { if (s) text('e-text', s); show('error'); }
@@ -106,28 +116,38 @@
     if (r.error) { if (/session/i.test(r.error.message || '')) { show('signin'); return; } fail(); return; }
     var d = r.data || {};
     if (!d.authorization_id && d.redirect_url) { go(d.redirect_url); return; }   // already allowed before
+    // Step 3: paid members only (Dave, 14 Dec). The server checks again on every call; this is so a free account
+    // is told here, before it allows anything. vfp_my_plan: the member's plan, own or through a paid group plan.
+    var pl = await sb.rpc('vfp_my_plan');
+    if (pl.error) { fail('VoiceFirstPlanner couldn\u2019t check your plan just now. Reload this page to try again.'); return; }
+    if (pl.data !== 'premium' && pl.data !== 'pro') {
+      text('paid-email', (d.user && d.user.email) || '');
+      show('paid'); return;
+    }
     var name = (d.client && d.client.name) || 'An app';
     var host = '';
     try { host = new URL(d.redirect_uri).hostname; } catch (e) { host = String(d.redirect_uri || ''); }
-    text('ask-title', 'Allow ' + name + ' to read your planner?');
+    text('ask-title', 'Allow ' + name + ' to use your planner?');
     text('ask-app', name); text('ask-app2', name);
     text('ask-email', (d.user && d.user.email) || '');
     text('ask-host', host || 'the app');
     show('ask');
   }
   async function decide(allow) {
-    document.getElementById('b-allow').disabled = true; document.getElementById('b-deny').disabled = true;
+    document.getElementById('b-allow').disabled = true; document.getElementById('b-deny').disabled = true; document.getElementById('b-back').disabled = true;
     var r = allow ? await sb.auth.oauth.approveAuthorization(authId, { skipBrowserRedirect: true })
                   : await sb.auth.oauth.denyAuthorization(authId, { skipBrowserRedirect: true });
     if (r.error || !r.data || !r.data.redirect_url) {
-      document.getElementById('b-allow').disabled = false; document.getElementById('b-deny').disabled = false;
-      text('m-ask', (r.error && r.error.message) || 'That didn’t go through. Try again.'); return;
+      document.getElementById('b-allow').disabled = false; document.getElementById('b-deny').disabled = false; document.getElementById('b-back').disabled = false;
+      text(allow ? 'm-ask' : (document.getElementById('v-paid').classList.contains('hidden') ? 'm-ask' : 'm-paid'), (r.error && r.error.message) || 'That didn’t go through. Try again.'); return;
     }
     go(r.data.redirect_url);
   }
 
   document.getElementById('b-allow').onclick = function () { decide(true); };
   document.getElementById('b-deny').onclick = function () { decide(false); };
+  document.getElementById('b-back').onclick = function () { decide(false); };   // a free account: back to Claude, nothing allowed
+  document.getElementById('b-signout2').onclick = async function () { await sb.auth.signOut({ scope: 'local' }); show('signin'); };
   document.getElementById('b-signout').onclick = async function () { await sb.auth.signOut({ scope: 'local' }); show('signin'); };
   document.getElementById('b-signin').onclick = async function () {
     var email = document.getElementById('email').value.trim(), pw = document.getElementById('pw').value;
