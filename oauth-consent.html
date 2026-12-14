@@ -109,12 +109,24 @@
   var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   function go(url) { show('going'); location.assign(url); }
+  function isClaude(url) {                       // https://claude.ai or https://claude.com, path /api/mcp/auth_callback
+    try { var u = new URL(url); return u.protocol === 'https:' && (u.hostname === 'claude.ai' || u.hostname === 'claude.com') && u.pathname === '/api/mcp/auth_callback'; }
+    catch (e) { return false; }
+  }
 
   async function ask() {
     show('loading');
     var r = await sb.auth.oauth.getAuthorizationDetails(authId);
     if (r.error) { if (/session/i.test(r.error.message || '')) { show('signin'); return; } fail(); return; }
     var d = r.data || {};
+    // Own-domain address (15 Dec 2026): with Claude registering itself (no Client ID to paste), any app could register.
+    // So this page only ever hands a member's planner to Claude: the way back must be Claude's own sign-in return address.
+    // Anything else is refused here and the member is never sent there.
+    if (!isClaude(d.redirect_uri || d.redirect_url)) {
+      try { await sb.auth.oauth.denyAuthorization(authId, { skipBrowserRedirect: true }); } catch (e) {}
+      fail('VoiceFirstPlanner connects only to Claude. This request came from somewhere else, so it was stopped and nothing was shared.');
+      return;
+    }
     if (!d.authorization_id && d.redirect_url) { go(d.redirect_url); return; }   // already allowed before
     // Step 3: paid members only (Dave, 14 Dec). The server checks again on every call; this is so a free account
     // is told here, before it allows anything. vfp_my_plan: the member's plan, own or through a paid group plan.
