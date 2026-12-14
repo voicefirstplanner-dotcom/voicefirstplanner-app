@@ -62,10 +62,10 @@ window.vfpRewardfulStart();
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Hanken+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 /* 14 Dec 2026 (App Room, Google Play stage 1): in the Google Play app (html.vfp-play) nothing that sells or leads to selling. */
-html.vfp-play #set-plan-action, html.vfp-play #set-bf-row, html.vfp-play #gj-upgrade, html.vfp-play #web-btn,
-html.vfp-play #web-pill, html.vfp-play #upgrade-plans, html.vfp-play #upgrade-course-btn, html.vfp-play #auth-buy-note,
-html.vfp-play #auth-bf-note, html.vfp-play #set-cookie-row, html.vfp-play #vfp-consent, html.vfp-play #pro-upgrade-modal,
-html.vfp-play #lifetime-pro-ask-modal, html.vfp-play #set-web-row, html.vfp-play #gp-buy-modal, html.vfp-play #bf-note-modal { display: none !important; }
+html.vfp-play:not(.vfp-play-billing) #set-plan-action, html.vfp-play #set-bf-row, html.vfp-play #gj-upgrade, html.vfp-play #web-btn,
+html.vfp-play #web-pill, html.vfp-play:not(.vfp-play-billing) #upgrade-plans, html.vfp-play #upgrade-course-btn, html.vfp-play #auth-buy-note,
+html.vfp-play #auth-bf-note, html.vfp-play #set-cookie-row, html.vfp-play #vfp-consent, html.vfp-play:not(.vfp-play-billing) #pro-upgrade-modal,
+html.vfp-play:not(.vfp-play-billing) #lifetime-pro-ask-modal, html.vfp-play #set-web-row, html.vfp-play #gp-buy-modal, html.vfp-play #bf-note-modal { display: none !important; }
 .vfp-play-only { display: none; }
 html.vfp-play .vfp-play-only { display: block; }
 /* ============================================================
@@ -9339,7 +9339,7 @@ function closeProUpgrade() { document.getElementById('pro-upgrade-modal').classL
 // just polled in is a Lifetime without Pro; the button hands off to the served
 // Settings route. No new price, endpoint or gate.
 function maybeShowLifetimeProAsk() {
-  if (window.VFP_PLAY) return;   // 14 Dec 2026: Google Play app
+  if (window.VFP_PLAY && !window.VFP_PLAY_BILLING) return;   // 14 Dec 2026: Google Play app (stage 2: shown once Google Play billing is there)
   const ent = state.entitlement || {};
   if (ent.source !== 'lifetime' || ent.plan === 'pro') return false;
   const m = document.getElementById('lifetime-pro-ask-modal');
@@ -9355,7 +9355,8 @@ function lifetimeProAskGo() { closeLifetimeProAsk(); openProModal(); }
 // buttons from the entitlement. Presentation is Pricing v8 through the 10 Aug
 // ruling — annual per-month figure leads; figures quoted, never computed.
 function openProModal() {
-  if (window.VFP_PLAY) { showUpgrade(); vfpPlaySheet('pro'); return; }   // 14 Dec 2026: Google Play app, no prices
+  if (window.VFP_PLAY && !window.VFP_PLAY_BILLING) { showUpgrade(); vfpPlaySheet('pro'); return; }   // 14 Dec 2026: Google Play app, no prices
+  if (vfpPlayCantBuy('pro')) return;   // 14 Dec 2026 (Google Play stage 2): a plan this member can't add to here
   const founding = state.entitlement?.source === 'lifetime';
   const line = document.getElementById('pro-modal-priceline');
   const bm = document.getElementById('pro-modal-btn-monthly');
@@ -13314,7 +13315,8 @@ const PRO_LIVE = true;
 function proPathOpen() { return PRO_LIVE || (location.hash || '').includes('pro-test'); }
 
 async function startCheckout(priceId) {
-  if (window.VFP_PLAY) return;   // 14 Dec 2026: no Stripe checkout in the Google Play app
+  if (window.VFP_PLAY) { if (window.VFP_PLAY_BILLING) vfpPlayBuy(priceId); return; }   // 14 Dec 2026: no Stripe checkout in the Google Play app; stage 2: Google Play billing
+  if (vfpPlayCantBuy('any')) return;   // 14 Dec 2026 (Google Play stage 2): a plan billed by Google Play is changed in Google Play
   if (priceId === STRIPE_PRICES.lifetime && !LIFETIME_LIVE) {
     showToast('Lifetime is coming soon');
     return;
@@ -13396,6 +13398,17 @@ async function loadEntitlement() {
         .select('plan,status,source').eq('user_id', authUserId).maybeSingle();
       if (data) state.entitlement = data;
     } catch (e) { /* default to free */ }
+    // 14 Dec 2026 (Google Play stage 2): where the member's own plan is billed (store 'play' = Google Play). Read on its
+    // own, so the plan still loads if these columns aren't in the database yet.
+    try {
+      const { data: bill, error: billErr } = await sb.from('entitlements')
+        .select('store,play_product_id,comp').eq('user_id', authUserId).maybeSingle();
+      if (!billErr && bill) {
+        state.entitlement.store = bill.store || null;
+        state.entitlement.play_product_id = bill.play_product_id || null;
+        state.entitlement.comp = !!bill.comp;
+      }
+    } catch (e) { /* billed by Stripe or not at all */ }
     state.entitlement._rowPlan = state.entitlement.plan || 'free';
     // 31 Oct 2026 (Groups step 0): the plan itself comes from the one plan
     // function in the database (vfp_my_plan), today exactly the row's plan.
@@ -13416,6 +13429,7 @@ async function loadEntitlement() {
   renderPlan();
   renderLibrary();
   try { renderGroups(); } catch (e) {}   // Groups: drawn again with the plan known (start-up order)
+  if (window.VFP_PLAY_BILLING) vfpPlayRestore();   // 14 Dec 2026: Google Play purchases this account hasn't been given yet
   // Deep-link from the Lifetime welcome email: /#library opens the library once signed in.
   if (location.hash === '#library') { openSettings(); history.replaceState({}, '', location.pathname); }
 }
@@ -13430,6 +13444,7 @@ function renderPlan() {
     ? (ent.plan === 'pro' ? 'Pro (Lifetime)' : 'Premium (Lifetime)')
     : (labels[ent.plan] || 'Free');
   if (!actEl) return;
+  if (vfpPlayPlanAction(ent, valEl, actEl, labels)) return;   // 14 Dec 2026 (Google Play stage 2)
   // Groups step 1: the plan comes from a group seat. With no paid plan of their own there is
   // nothing to manage in billing, so no button; a member who also pays keeps their own button.
   if (ent.viaGroup) {
@@ -13657,21 +13672,202 @@ const VFP_PLAY_WORDS = {
   courseLine: 'The full course isn’t available in this app.',
   gotIt: 'Got it',
   proMoves: 'Every Pro move on this plan is in use.',
+  // Stage 2 (Google Play billing). App Room's words, for Management to check.
+  hasPlan: 'You’re already on a plan',
+  managePlayLine: 'To change your plan, manage your subscription in Google Play.',
+  notHereLine: 'Your plan can’t be changed in this app.',
+  billedByPlay: 'Your plan is billed through Google Play. To change it, manage your subscription in Google Play.',
+  manageBtn: 'Manage in Google Play',
+  maybeLater: 'Maybe later',
+  pending: 'Payment pending. Your plan starts when Google Play confirms it.',
+  refused: 'This purchase couldn’t be added to your account, so it won’t be charged. Google Play refunds it within 3 days.',
+  notYet: 'We couldn’t confirm your purchase yet. It’s added the next time you open the app.',
+  startFailed: 'Google Play couldn’t start the purchase. Please try again.',
 };
 // In the Play app the sheet keeps its reason line and says what the feature is part of; no prices, no link out.
 function vfpPlaySheet(kind) {
   if (!window.VFP_PLAY) return;
   const t = document.getElementById('upgrade-title'), line = document.getElementById('upgrade-play-line');
   const close = document.querySelector('#upgrade-modal .modal-close-btn');
+  const plans = document.getElementById('upgrade-plans');
+  if (window.VFP_PLAY_BILLING) {
+    // Stage 2: with Google Play billing, a member who can buy sees the plans as on the website; anyone else is told why not.
+    const canBuy = kind === 'course' ? false
+      : kind === 'pro' ? (vfpPlayAllowed('pro_monthly') || vfpPlayAllowed('pro_founding_monthly')) : vfpPlayAllowed('monthly');
+    if (canBuy) {
+      if (line) { line.textContent = ''; line.style.display = 'none'; }
+      if (close) close.textContent = VFP_PLAY_WORDS.maybeLater;
+      return;
+    }
+    if (plans) plans.style.display = 'none';
+    if (line) line.style.display = '';
+  }
   if (t) t.textContent = VFP_PLAY_WORDS[kind] || VFP_PLAY_WORDS.premium;
   if (line) line.textContent = kind === 'course' ? VFP_PLAY_WORDS.courseLine : VFP_PLAY_WORDS.plans;
+  if (window.VFP_PLAY_BILLING && kind !== 'course') {
+    if (t && kind !== 'pro') t.textContent = VFP_PLAY_WORDS.hasPlan;
+    if (line) line.textContent = (state.entitlement || {}).store === 'play' ? VFP_PLAY_WORDS.managePlayLine : VFP_PLAY_WORDS.notHereLine;
+  }
   if (close) close.textContent = VFP_PLAY_WORDS.gotIt;
 }
 // "… — upgrade for unlimited" loses its last part in the Play app; elsewhere words are unchanged.
 function vfpPlayWords(msg) {
-  if (!window.VFP_PLAY || typeof msg !== 'string') return msg;
+  if (!window.VFP_PLAY || window.VFP_PLAY_BILLING || typeof msg !== 'string') return msg;
   return msg.replace(/\s*[—–-]+\s*upgrade for unlimited/gi, '');
 }
+// ---- 14 Dec 2026 (App Room, Google Play stage 2): Google Play billing in the Google Play app ----
+// The Play app (a Trusted Web Activity) sells through Google Play: the Digital Goods API lists purchases, the Payment
+// Request API buys, and the server (Supabase function vfp-play-billing) reads the purchase from Google, gives the plan
+// with the same rules as Stripe, and acknowledges it. The website and the browser app keep Stripe; one plan works everywhere.
+const VFP_PLAY_SKU = {   // the website's price keys → Google Play product IDs
+  monthly: 'premium_monthly', annual: 'premium_annual', lifetime: 'lifetime',
+  pro_monthly: 'pro_monthly', pro_annual: 'pro_annual',
+  pro_founding_monthly: 'pro_founding_monthly', pro_founding_annual: 'pro_founding_annual',
+};
+const VFP_PLAY_PACKAGE = 'com.voicefirstdayplanner.app';
+window.VFP_PLAY_BILLING = null;
+async function vfpPlayBillingInit() {
+  if (!window.VFP_PLAY || typeof window.getDigitalGoodsService !== 'function' || typeof window.PaymentRequest !== 'function') return;
+  try {
+    const svc = await window.getDigitalGoodsService('https://play.google.com/billing');
+    if (!svc) return;
+    window.VFP_PLAY_BILLING = svc;
+    document.documentElement.classList.add('vfp-play-billing');
+    try { renderPlan(); } catch (e) {}
+    vfpPlayRestore();
+  } catch (e) { /* no Google Play billing here: stage 1 behaviour stands */ }
+}
+function vfpOwnPlanPaid() {
+  const p = rowPlanOf(state.entitlement || {}) || 'free';
+  return p === 'premium' || p === 'pro';
+}
+// What this account can buy on Google Play (the server applies the same rules): a free account anything except founding
+// Pro; a Lifetime account without Pro only founding Pro; comp accounts and paid plans nothing.
+function vfpPlayAllowed(key) {
+  const ent = state.entitlement || {};
+  const founding = key === 'pro_founding_monthly' || key === 'pro_founding_annual';
+  if (ent.comp) return false;
+  if (!vfpOwnPlanPaid()) return !founding;
+  return founding && ent.source === 'lifetime' && rowPlanOf(ent) === 'premium';
+}
+// true (after telling the member) when this purchase isn't open to them on this surface.
+function vfpPlayCantBuy(key) {
+  const ent = state.entitlement || {};
+  if (window.VFP_PLAY) {
+    if (!window.VFP_PLAY_BILLING || !authUserId) return false;   // signed out: checkout says sign in
+    const ok = key === 'pro' ? (vfpPlayAllowed('pro_monthly') || vfpPlayAllowed('pro_founding_monthly'))
+      : key === 'any' ? true : vfpPlayAllowed(key);
+    if (ok) return false;
+    showUpgrade(); vfpPlaySheet(key === 'pro' || /^pro/.test(key) ? 'pro' : 'premium');
+    return true;
+  }
+  // The website and the browser app: a subscription billed by Google Play is changed in Google Play, so nobody pays twice.
+  if (ent.store === 'play' && ent.source !== 'lifetime' && vfpOwnPlanPaid()) {
+    try { closeUpgrade(); closeProUpgrade(); } catch (e) {}
+    showToast(VFP_PLAY_WORDS.billedByPlay);
+    return true;
+  }
+  return false;
+}
+async function vfpPlayVerify(itemId, purchaseToken) {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const tok = await vfpAccessToken();
+      if (!tok) return null;
+      const r = await fetch(SUPABASE_URL + '/functions/v1/vfp-play-billing/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, apikey: SUPABASE_ANON_KEY },
+        body: JSON.stringify({ itemId, purchaseToken }),
+      });
+      if (r.ok) return await r.json();
+      if (r.status < 500) return null;
+    } catch (e) { /* network: try once more */ }
+    await new Promise(res => setTimeout(res, 2000));
+  }
+  return null;
+}
+let vfpPlayBusy = false;
+async function vfpPlayBuy(priceId) {
+  const key = Object.keys(STRIPE_PRICES).find(k => STRIPE_PRICES[k] === priceId);
+  const sku = key && VFP_PLAY_SKU[key];
+  if (!sku || !window.VFP_PLAY_BILLING || vfpPlayBusy) return;
+  if (key === 'lifetime' && !LIFETIME_LIVE) { showToast('Lifetime is coming soon'); return; }
+  if (/^pro/.test(key) && !proPathOpen()) { showToast('Pro is coming soon'); return; }
+  if (!sb || isDemo || !authUserId) { closeUpgrade(); closeProUpgrade(); showToast('Create an account or sign in to upgrade'); return; }
+  if (vfpPlayCantBuy(key)) { closeProUpgrade(); return; }
+  vfpPlayBusy = true;
+  let res;
+  try {
+    // Google Play shows its own sheet with the price it charges; the total here is required but not used.
+    const req = new PaymentRequest([{ supportedMethods: 'https://play.google.com/billing', data: { sku } }],
+      { total: { label: 'Total', amount: { currency: 'USD', value: '0' } } });
+    res = await req.show();
+  } catch (e) {
+    vfpPlayBusy = false;
+    if (!e || e.name !== 'AbortError') showToast(VFP_PLAY_WORDS.startFailed);   // AbortError: the member closed Google's sheet
+    return;
+  }
+  const token = res && res.details && res.details.purchaseToken;
+  const r = token ? await vfpPlayVerify(sku, token) : null;
+  try { await res.complete(r && r.ok ? 'success' : (r && !r.pending ? 'fail' : 'unknown')); } catch (e) {}
+  vfpPlayBusy = false;
+  closeUpgrade(); closeProUpgrade();
+  if (r && r.ok) {
+    await loadEntitlement();
+    const name = key === 'lifetime' ? 'Lifetime' : /^pro/.test(key) ? 'Pro' : 'Premium';
+    showToast("You're on " + name + ' — thank you!');
+    if (key === 'lifetime') maybeShowLifetimeProAsk();
+    return;
+  }
+  if (r && r.pending) { showToast(VFP_PLAY_WORDS.pending); return; }
+  showToast(r ? VFP_PLAY_WORDS.refused : VFP_PLAY_WORDS.notYet);
+}
+// Purchases Google Play holds for this phone that this account hasn't been given yet (a purchase whose confirmation
+// didn't reach us, or one made before signing in). Once per account per app start; the server is safe to ask twice.
+let vfpPlayRestoredFor = null;
+async function vfpPlayRestore() {
+  const svc = window.VFP_PLAY_BILLING;
+  if (!svc || !sb || isDemo || !authUserId || vfpPlayRestoredFor === authUserId) return;
+  vfpPlayRestoredFor = authUserId;
+  let list = [];
+  try { list = await svc.listPurchases(); } catch (e) { return; }
+  const ours = Object.values(VFP_PLAY_SKU);
+  let changed = false;
+  for (const p of (list || [])) {
+    if (!p || !ours.includes(p.itemId) || !p.purchaseToken) continue;
+    const r = await vfpPlayVerify(p.itemId, p.purchaseToken);
+    if (r && r.ok && r.plan !== rowPlanOf(state.entitlement || {})) changed = true;
+  }
+  if (changed) await loadEntitlement();
+}
+function vfpPlayManage() {
+  const ent = state.entitlement || {};
+  const u = 'https://play.google.com/store/account/subscriptions?sku=' + encodeURIComponent(ent.play_product_id || '')
+    + '&package=' + VFP_PLAY_PACKAGE;
+  window.open(u, '_blank', 'noopener');
+}
+// Settings › Plan. Returns true when it set the button: a plan billed by Google Play (every surface), or anything in the
+// Google Play app, where only Upgrade (free) and the founding route (Lifetime without Pro) are offered.
+function vfpPlayPlanAction(ent, valEl, actEl, labels) {
+  const own = rowPlanOf(ent) || 'free';
+  const groupLabel = () => { if (ent.viaGroup && valEl) valEl.textContent = (labels[ent.plan] || 'Free') + ' \u00b7 group plan'; };
+  if (ent.store === 'play' && (own === 'premium' || own === 'pro') && ent.play_product_id && ent.play_product_id !== 'lifetime') {
+    groupLabel();
+    actEl.style.display = ''; actEl.textContent = VFP_PLAY_WORDS.manageBtn; actEl.onclick = vfpPlayManage;
+    return true;
+  }
+  if (!window.VFP_PLAY) return false;   // the website and the browser app: as before
+  groupLabel();
+  if (!ent.comp && own === 'free' && !ent.viaGroup) {
+    actEl.style.display = ''; actEl.textContent = 'Upgrade'; actEl.onclick = showUpgrade;
+  } else if (!ent.comp && own === 'premium' && ent.source === 'lifetime') {
+    actEl.style.display = ''; actEl.textContent = 'Add Pro — founding rate'; actEl.onclick = openProModal;
+  } else {
+    actEl.style.display = 'none';
+  }
+  return true;
+}
+vfpPlayBillingInit();
 // ---- Delete account (Settings › Account; ?delete-account=1) ----
 const VFP_DELETE_WORDS = {
   title: 'Delete your account?',
