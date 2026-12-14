@@ -4746,6 +4746,24 @@ if (sb) {
 }
 
 // Which parts of `state` get saved. Transient UI bits are left out.
+// Safe text (14 Dec 2026, App Room): words a member, a group member or Claude wrote are put on screen as plain words.
+// Every place that builds markup from them passes them through this first.
+function vfpText(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// Task reminders (14 Dec 2026, App Room): when a member moves a task to another day, each of its reminders still to come
+// moves the same number of days and keeps its clock time, as Claude's connector does (update_task). Returns how many moved.
+function vfpMoveTaskReminders(t, fromKey, toKey) {
+  if (!t || !fromKey || !toKey || fromKey === toKey || !Array.isArray(state.reminders)) return 0;
+  const days = Math.round((new Date(toKey + 'T12:00:00') - new Date(fromKey + 'T12:00:00')) / 86400000);
+  if (!days) return 0;
+  let n = 0;
+  state.reminders.forEach(r => {
+    if (!r || r.fired || !r.link || r.link.type !== 'task' || String(r.link.id) !== String(t.id) || typeof r.whenMs !== 'number') return;
+    const d = new Date(r.whenMs); d.setDate(d.getDate() + days);   // local date moves; hours and minutes stay
+    r.whenMs = d.getTime(); n++;
+  });
+  if (n) { try { renderReminders(); } catch (e) {} }
+  return n;
+}
 const STATE_KEYS = ['tasks','appointments','habits','habitLog','goals','bucket','projects',
                     'notes','shoppingLists','activeShopId','happenedLog','reflections','aiInterest','values',
                     'roles','focus','onboardStep','selectedValues','voiceTutDone','reminders','habitMaxStreak',
@@ -6851,7 +6869,7 @@ function runSearch(raw) {
     html += `<div class="search-group-head">${label} <span class="sg-count">(${g.length})</span></div>`;
     g.slice(0, 12).forEach(h => {
       const dl = searchDateLabel(h.date);
-      html += `<div class="search-hit-row" onclick="searchGo('${h.kind}',${JSON.stringify(h.id)},${JSON.stringify(h.extra === undefined ? null : h.extra)})">` +
+      html += `<div class="search-hit-row" onclick="searchGo('${vfpText(h.kind)}',${vfpText(JSON.stringify(h.id))},${vfpText(JSON.stringify(h.extra === undefined ? null : h.extra))})">` +
         `<div class="search-hit-text">${searchSnippet(h.text, q)}</div>` +
         (dl ? `<div class="search-hit-date">${dl}</div>` : '') + `</div>`;
     });
@@ -9870,11 +9888,11 @@ function renderAppointments() {
     const when = a.allDay ? 'All day' : `${fmt12(a.timeStart)}${a.timeEnd ? ' – ' + fmt12(a.timeEnd) : ''}`;
     d.innerHTML = `
       <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:600;color:var(--text)">${a.title}</div>
+        <div style="font-size:13px;font-weight:600;color:var(--text)">${vfpText(a.title)}</div>
         <div style="font-size:11px;color:var(--appt-text);margin-top:2px">
           ${when}
-          ${a.with ? ' · <span style="color:var(--text-mid)">with ' + a.with + '</span>' : ''}
-          ${a.location ? ' · <span style="color:var(--text-mid)">' + a.location + '</span>' : ''}${a.shared ? vfpCalMark(a) : ''}
+          ${a.with ? ' · <span style="color:var(--text-mid)">with ' + vfpText(a.with) + '</span>' : ''}
+          ${a.location ? ' · <span style="color:var(--text-mid)">' + vfpText(a.location) + '</span>' : ''}${a.shared ? vfpCalMark(a) : ''}
         </div>
       </div>
       ${a.shared ? '' : `<button class="row-edit" title="Set reminder" onclick="event.stopPropagation();remindForItem('appt',${a.id})" style="flex-shrink:0"><i class="ti ti-bell"></i></button>`}
@@ -10103,7 +10121,7 @@ function renderScheduleGrid() {
         // box is exactly the height it declares — a line box is never shorter
         // than its containing block's strut, and an inline span would inherit
         // the app's (amend 2).
-        const titleSpan = `<span class="appt-seg-title" style="${NO_BOOST}font-size:${APPT_TITLE_PX}px;font-weight:${APPT_TITLE_WEIGHT};color:var(--text);line-height:${APPT_TITLE_LH}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;display:block">${a.title}</span>`;
+        const titleSpan = `<span class="appt-seg-title" style="${NO_BOOST}font-size:${APPT_TITLE_PX}px;font-weight:${APPT_TITLE_WEIGHT};color:var(--text);line-height:${APPT_TITLE_LH}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;display:block">${vfpText(a.title)}</span>`;
         const timeSpan = `<span class="appt-seg-time" style="${NO_BOOST}font-size:${APPT_TIME_PX}px;font-weight:${APPT_TIME_WEIGHT};color:var(--appt-text);line-height:${APPT_TIME_LH}px;white-space:nowrap;flex-shrink:0;display:block">${timeTxt}</span>`;
         // The group (Planner view only): the time's size and line, Classic's colour and icon, cut short with an ellipsis.
         const grpSpan = (lead, shrink) => `<span class="appt-seg-group" style="${NO_BOOST}font-size:${APPT_TIME_PX}px;font-weight:${APPT_TIME_WEIGHT};color:var(--text-mid);line-height:${APPT_TIME_LH}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:${shrink ? '24px' : '0'};${shrink ? 'flex:0 ' + shrink + ' auto;' : ''}display:block">${lead}<i class="ti ti-users" style="font-size:11px;line-height:1;vertical-align:-1px"></i> ${calEsc(a.shared.name)}</span>`;
@@ -10507,7 +10525,7 @@ function saveEdit() {
       }
       t.text = v1; t.p = v2 || t.p; projTaskEdited(t);
       // The move. The day counts from here, as when a step is put on a day (origDate).
-      if (to !== was) { t.date = to; t.origDate = to; movedTo = to; if (t.courseImport) t.memberMoved = true; }
+      if (to !== was) { vfpMoveTaskReminders(t, was, to); t.date = to; t.origDate = to; movedTo = to; if (t.courseImport) t.memberMoved = true; }
     }
     renderTasks(); renderCalStrip();
     if (movedTo) {
@@ -10627,7 +10645,7 @@ function renderTasks() {
     }
     d.innerHTML = `
       <div class="priority-badge p${t.p}">${t.p}</div>
-      <div class="task-text">${projTaskChip(t)}${t.text}${carryTag}${courseLinkIcon(courseTaskLink(t))}</div>
+      <div class="task-text">${projTaskChip(t)}${vfpText(t.text)}${carryTag}${courseLinkIcon(courseTaskLink(t))}</div>
       <button class="row-edit" title="Set reminder" onclick="event.stopPropagation();remindForItem('task',${t.id})"><i class="ti ti-bell"></i></button>
       <button class="row-edit" title="Edit" onclick="event.stopPropagation();editTask(${t.id})"><i class="ti ti-pencil"></i></button>
       <div class="task-check${t.done ? ' done' : ''}"></div>`;
@@ -11109,7 +11127,7 @@ function populateGoalRoleSel() {
   if (!sel) return;
   const cur = sel.value;
   sel.innerHTML = '<option value="">Link to a life role (optional)</option>' +
-    (state.roles || []).map(r => '<option value="' + String(r.name).replace(/"/g, '&quot;') + '">' + r.name + '</option>').join('');
+    (state.roles || []).map(r => '<option value="' + vfpText(r.name) + '">' + vfpText(r.name) + '</option>').join('');
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
 }
 function renderGoals() {
@@ -11122,8 +11140,8 @@ function renderGoals() {
     d.className = 'goal-item';
     d.innerHTML = `
       <div class="goal-header">
-        <div class="goal-name">${g.name}</div>
-        ${g.role ? '<div class="goal-role">' + g.role + '</div>' : ''}
+        <div class="goal-name">${vfpText(g.name)}</div>
+        ${g.role ? '<div class="goal-role">' + vfpText(g.role) + '</div>' : ''}
       </div>
       <div class="goal-bar-bg"><div class="goal-bar" style="width:${pct}%"></div></div>
       <div class="goal-meta">
@@ -11519,7 +11537,7 @@ function projPutStepOnDay(p, s, dk) {
     showUpgrade();
     return false;
   }
-  if (t) { t.date = dk; t.origDate = dk; }
+  if (t) { vfpMoveTaskReminders(t, t.date, dk); t.date = dk; t.origDate = dk; }
   else {
     let id = Date.now();
     while (state.tasks.some(x => x.id === id)) id++;
@@ -12639,7 +12657,7 @@ function renderDetailCaptures() {
       ${isPhoto
         ? `<img class="cap-thumb" data-idx="${idx}" alt="Project photo" onclick="event.stopPropagation();openPhotoViewer(${idx})" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--border);cursor:pointer;background:var(--ice)">`
         : `<div class="cap-icon"><i class="ti ${c.icon}"></i></div>`}
-      <div class="cap-info"><div class="cap-title">${c.title}</div><div class="cap-meta"><span class="cap-kind">${capKindLabel(c)}</span> · ${c.meta}${c.created ? ' · ' + capDayLabel(c.created) : ''}</div></div>
+      <div class="cap-info"><div class="cap-title">${vfpText(c.title)}</div><div class="cap-meta"><span class="cap-kind">${capKindLabel(c)}</span> · ${vfpText(c.meta)}${c.created ? ' · ' + capDayLabel(c.created) : ''}</div></div>
       <i class="ti ti-chevron-down cap-chev" style="font-size:14px;color:var(--text-light);transition:transform 0.15s"></i>
       <div class="cap-detail" style="display:none;width:100%;margin-top:8px;padding-top:8px;border-top:0.5px solid var(--border);font-size:13px;color:var(--text);line-height:1.5"></div>`;
     if (isPhoto) {
@@ -12666,10 +12684,10 @@ function renderDetailCaptures() {
     let detailHtml = '';
     if (isLink && (c.title.startsWith('http') || c.body.startsWith('http'))) {
       const url = c.title.startsWith('http') ? c.title : c.body;
-      detailHtml += `<a href="${url}" target="_blank" rel="noopener" style="color:var(--appt-text);word-break:break-all">${url} ↗</a>`;
-      if (body && c.body !== url) detailHtml += `<div style="margin-top:6px">${body}</div>`;
+      detailHtml += `<a href="${vfpText(url)}" target="_blank" rel="noopener" style="color:var(--appt-text);word-break:break-all">${vfpText(url)} ↗</a>`;
+      if (body && c.body !== url) detailHtml += `<div style="margin-top:6px">${vfpText(body)}</div>`;
     } else if (body) {
-      detailHtml += body;
+      detailHtml += vfpText(body);
     } else {
       detailHtml += '<span style="color:var(--text-light)">No further detail — tap a capture button to add more.</span>';
     }
@@ -12854,9 +12872,9 @@ function renderNotes() {
     pvShown++;
     const card = document.createElement('div');
     card.className = 'note-card';
-    let inner = `<div style="display:flex;align-items:flex-start;gap:6px"><div class="note-title" style="flex:1">${n.title}</div><button class="row-edit" title="Set reminder" onclick="remindForItem('note',${n.id})"><i class="ti ti-bell"></i></button><button class="row-edit" title="Edit" onclick="editNote(${n.id})"><i class="ti ti-pencil"></i></button></div>`;
+    let inner = `<div style="display:flex;align-items:flex-start;gap:6px"><div class="note-title" style="flex:1">${vfpText(n.title)}</div><button class="row-edit" title="Set reminder" onclick="remindForItem('note',${n.id})"><i class="ti ti-bell"></i></button><button class="row-edit" title="Edit" onclick="editNote(${n.id})"><i class="ti ti-pencil"></i></button></div>`;
     if (n.created && !pvDay) inner += `<div style="font-size:11px;color:var(--text-light);margin-top:1px">${capDayLabel(n.created)}</div>`;
-    if (n.body) inner += `<div class="note-body">${n.body}</div>`;
+    if (n.body) inner += `<div class="note-body">${vfpText(n.body)}</div>`;
     if (n.checklist && n.checklist.length) {
       inner += `<div class="cl-list">` + n.checklist.map((c, i) => `
         <div class="checklist-item">
@@ -12874,7 +12892,7 @@ function renderNotes() {
         <button class="cl-add-btn" title="Add item" onclick="addChecklistItemToNote(${n.id})"><i class="ti ti-plus"></i></button>
       </div>`;
     if (n.tags.length) {
-      inner += `<div class="note-tags" style="margin-top:8px">${n.tags.map(t => `<span class="ntag">#${t}</span>`).join('')}</div>`;
+      inner += `<div class="note-tags" style="margin-top:8px">${n.tags.map(t => `<span class="ntag">#${vfpText(t)}</span>`).join('')}</div>`;
     }
     card.innerHTML = inner;
     if (pvDay) {   // 7 Nov 2026: on the notes page a note shows its first couple of lines; a tap opens it in full
@@ -13141,7 +13159,7 @@ function renderReflectionList() {
   el.innerHTML = sorted.map(r => {
     const d = new Date(r.date + 'T12:00:00');
     const label = d.toLocaleDateString(VFP_DATE_LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
-    const row = (lbl, val) => val ? `<div style="margin-top:6px"><span style="font-size:11px;font-weight:700;color:var(--accent-on-light)">${lbl}</span><div style="font-size:13px;color:var(--text);line-height:1.45">${val}</div></div>` : '';
+    const row = (lbl, val) => val ? `<div style="margin-top:6px"><span style="font-size:11px;font-weight:700;color:var(--accent-on-light)">${lbl}</span><div style="font-size:13px;color:var(--text);line-height:1.45">${vfpText(val)}</div></div>` : '';
     return `<div style="padding:12px 0;border-bottom:0.5px solid var(--border)">
       <div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:13px;font-weight:700;color:var(--navy)">${label}</div><button onclick="deleteReflection('${r.date}')" title="Delete" style="background:none;border:none;color:var(--text-light);font-size:16px;line-height:1;cursor:pointer">×</button></div>
       ${row('Went well', r.well)}${row('To improve', r.improve)}${row('Grateful for', r.grateful)}${row('Tomorrow\'s intention', r.intention)}
@@ -13195,7 +13213,7 @@ function renderHappened() {
     const isToday = e.date === dateKey(today);
     html += `<div style="display:flex;gap:10px;padding:8px 0;border-bottom:0.5px solid var(--border)">
       <div style="font-size:11px;font-weight:700;color:${isToday ? 'var(--accent-on-light)' : 'var(--text-mid)'};min-width:46px;flex-shrink:0;padding-top:1px">${dayLabel}</div>
-      <div style="font-size:13px;color:var(--text);line-height:1.45;flex:1">${e.text}</div>
+      <div style="font-size:13px;color:var(--text);line-height:1.45;flex:1">${vfpText(e.text)}</div>
       <button onclick="deleteHappened('${e.date}')" title="Delete" style="background:none;border:none;color:var(--text-light);font-size:15px;line-height:1;cursor:pointer;flex-shrink:0">×</button>
     </div>`;
   });
@@ -13305,8 +13323,8 @@ function renderValues() {
     d.innerHTML = `
       <div class="role-icon"><i class="ti ${r.icon}"></i></div>
       <div style="flex:1">
-        <div class="role-name">${r.name}</div>
-        <div class="role-def">${r.def ? r.def : '<span style="color:var(--text-light)">Tap to define what success looks like</span>'}</div>
+        <div class="role-name">${vfpText(r.name)}</div>
+        <div class="role-def">${r.def ? vfpText(r.def) : '<span style="color:var(--text-light)">Tap to define what success looks like</span>'}</div>
       </div>
       <i class="ti ti-pencil" style="font-size:14px;color:var(--text-light)"></i>`;
     d.onclick = () => { editRole(idx); };
@@ -16066,7 +16084,7 @@ function renderBucket() {
     const row = document.createElement('div');
     row.className = 'task-row' + (it.done ? ' done' : '');
     row.innerHTML = `
-      <div class="task-text">${it.text}</div>
+      <div class="task-text">${vfpText(it.text)}</div>
       <button class="row-edit" title="Edit" onclick="event.stopPropagation();editBucket(${it.id})"><i class="ti ti-pencil"></i></button>
       <button class="row-edit" title="Remove" onclick="event.stopPropagation();deleteBucketItem(${it.id})"><i class="ti ti-trash"></i></button>
       <div class="task-check${it.done ? ' done' : ''}"></div>`;
@@ -16112,10 +16130,10 @@ function renderWeek() {
     else if (i === 1) tag = '<span class="week-tag">Tomorrow</span>';
     let body = '';
     appts.forEach(a => {
-      body += `<div class="week-item" style="cursor:pointer" onclick="openApptPopup(${a.id})"><span class="week-time">${a.allDay ? 'All day' : fmt12(a.timeStart)}</span><span class="week-appt">${a.title}</span><span style="margin-left:auto;color:var(--appt-text)">›</span></div>`;
+      body += `<div class="week-item" style="cursor:pointer" onclick="openApptPopup(${a.id})"><span class="week-time">${a.allDay ? 'All day' : fmt12(a.timeStart)}</span><span class="week-appt">${vfpText(a.title)}</span><span style="margin-left:auto;color:var(--appt-text)">›</span></div>`;
     });
     tasks.forEach(t => {
-      body += `<div class="week-item"><span class="priority-badge p${t.p}" style="width:18px;height:18px;font-size:10px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center">${t.p}</span><span class="week-task">${projTaskChip(t)}${t.text}</span></div>`;
+      body += `<div class="week-item"><span class="priority-badge p${t.p}" style="width:18px;height:18px;font-size:10px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center">${t.p}</span><span class="week-task">${projTaskChip(t)}${vfpText(t.text)}</span></div>`;
     });
     if (!appts.length && !tasks.length) body = `<div class="week-empty">Nothing planned</div>`;
     const counts = `${appts.length ? appts.length + ' appt' + (appts.length > 1 ? 's' : '') : ''}` +
@@ -16218,7 +16236,7 @@ function renderMonth() {
     let pills = '';
     appts.slice(0, MAX_PILLS).forEach(a => {
       const t = a.allDay ? '' : (a.timeStart ? fmt12(a.timeStart) + ' ' : '');
-      pills += `<span class="mv-pill${a.allDay ? ' allday' : ''}" title="${a.title}" onclick="event.stopPropagation();openApptPopup(${a.id})">${t}${a.title}</span>`;
+      pills += `<span class="mv-pill${a.allDay ? ' allday' : ''}" title="${vfpText(a.title)}" onclick="event.stopPropagation();openApptPopup(${a.id})">${t}${vfpText(a.title)}</span>`;
     });
     if (appts.length > MAX_PILLS) pills += `<span class="mv-more">+${appts.length - MAX_PILLS} more</span>`;
     html += `<div class="mv-cell${inMonth ? '' : ' other'}${k === todayK ? ' today' : ''}" onclick="openDayInDaily('${k}')">` +
