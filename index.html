@@ -4808,7 +4808,9 @@ function authMsg(text, isError) {
 // never saved over. Changes made while the app was closed are already in the planner it loads.
 let vfpMcpSeen = null;      // newest change already in the planner on screen; null = nothing to look at (no table yet)
 let vfpMcpBusy = false, vfpMcpTimer = null;
-const VFP_MCP_COLLS = ['tasks', 'appointments', 'notes', 'goals', 'projects', 'shoppingLists', 'habits', 'bucket'];
+const VFP_MCP_COLLS = ['tasks', 'appointments', 'notes', 'goals', 'projects', 'shoppingLists', 'habits', 'bucket',
+                       'reminders', 'reflections', 'happenedLog'];   // step 4: reminders; reflections and What happened (one per day)
+const VFP_MCP_SETS = ['values', 'inactiveValues', 'roles', 'budgetCurrency'];   // step 4: small keys set whole
 const VFP_MCP_MAPS = ['focusByDate', 'habitLog', 'recurRules', 'recurEnds'];
 async function vfpMcpMark() {
   vfpMcpSeen = null;
@@ -4837,6 +4839,7 @@ async function vfpMcpPoll() {
       try { if (currentProject) currentProject = (state.projects || []).find(p => String(p.id) === String(currentProject.id)) || null; } catch (e) {}
       try { vfpCalInject(); } catch (e) {}
       try { renderAll(); } catch (e) { console.warn('redraw after a connector change:', e.message); }
+      try { renderReminders(); renderReflectionList(); if (typeof budget !== 'undefined' && budget.loaded) renderBudget(); } catch (e) {}   // step 4
     }
   } catch (e) { /* no signal: tried again in a few seconds */ } finally { vfpMcpBusy = false; }
 }
@@ -4848,9 +4851,10 @@ function vfpMcpApply(op) {
     if (c.coll && VFP_MCP_COLLS.indexOf(c.coll) >= 0) {
       if (!Array.isArray(state[c.coll])) state[c.coll] = [];
       const list = state[c.coll];
-      const i = list.findIndex(x => x && !x.shared && String(x.id) === String(c.id));
+      const key = c.by === 'date' ? 'date' : 'id';          // step 4: reflections and What happened are one per day
+      const i = list.findIndex(x => x && !x.shared && String(x[key]) === String(c.id));
       if (c.remove) { if (i >= 0) { list.splice(i, 1); n++; } return; }
-      if (!c.item || typeof c.item !== 'object' || String(c.item.id) !== String(c.id)) return;
+      if (!c.item || typeof c.item !== 'object' || String(c.item[key]) !== String(c.id)) return;
       if (c.coll === 'projects') projSync(c.item);
       if (i >= 0) list[i] = c.item; else if (c.coll === 'notes') list.unshift(c.item); else list.push(c.item);
       n++;
@@ -4858,6 +4862,13 @@ function vfpMcpApply(op) {
       if (!state[c.map] || typeof state[c.map] !== 'object') state[c.map] = {};
       if (c.value == null) delete state[c.map][c.key]; else state[c.map][c.key] = c.value;
       n++;
+    } else if (c.set && VFP_MCP_SETS.indexOf(c.set) >= 0) {        // step 4: values, roles, the budget currency
+      if (c.set === 'inactiveValues') state.inactiveValues = new Set(Array.isArray(c.value) ? c.value : []);
+      else if (c.set === 'budgetCurrency') state.budgetCurrency = typeof c.value === 'string' ? c.value : '$';
+      else if (Array.isArray(c.value)) state[c.set] = c.value; else return;
+      n++;
+    } else if (c.reload === 'budget') {                            // step 4: the Budget page's own tables changed: read them again
+      try { if (typeof budget !== 'undefined' && budget.loaded && typeof loadBudget === 'function') loadBudget(); } catch (e) {}
     }
   });
   return n;
