@@ -4834,13 +4834,19 @@ async function vfpMcpMark() {
   vfpMcpSeen = null;
   if (!sb || !authUserId || isDemo) return;
   try {
-    const { data, error } = await sb.from('vfp_mcp_changes').select('id').eq('user_id', authUserId).order('id', { ascending: false }).limit(1);
+    const { data, error } = await sb.from('vfp_mcp_changes').select('id,made_at').eq('user_id', authUserId).order('id', { ascending: false }).limit(50);
     if (error) return;                                    // the table isn't there yet: nothing to look for
-    vfpMcpSeen = (data && data[0] && Number(data[0].id)) || 0;
+    // 15 Dec 2026: the newest change more than 10 seconds older than the newest of all. The few after it are taken in
+    // again at the first look (each puts an item by its id, takes one out or sets a key, so twice is the same as once):
+    // a change Claude wrote while this app was loading the planner is never missed.
+    const rows = Array.isArray(data) ? data : [];
+    const newest = rows.length ? Date.parse(rows[0].made_at) : 0;
+    const older = rows.find(r => !(Date.parse(r.made_at) > newest - 10000));
+    vfpMcpSeen = older ? Number(older.id) || 0 : (rows.length < 50 ? 0 : Number(rows[rows.length - 1].id) || 0);
   } catch (e) { /* offline: looked for again at the next sign-in */ }
 }
-async function vfpMcpPoll() {
-  if (vfpMcpSeen == null || vfpMcpBusy || !sb || !authUserId || isDemo || document.visibilityState === 'hidden') return;
+async function vfpMcpPoll(now) {
+  if (vfpMcpSeen == null || vfpMcpBusy || !sb || !authUserId || isDemo || (!now && document.visibilityState === 'hidden')) return;
   vfpMcpBusy = true;
   try {
     const { data, error } = await sb.from('vfp_mcp_changes').select('id,op').eq('user_id', authUserId)
@@ -4902,14 +4908,51 @@ async function loadState() {
   if (!sb || !authUserId) return;
   await vfpMcpMark();   // Claude connector step 3: before the planner is read, so no later change is missed
   const { data, error } = await sb.from('planner_state')
-    .select('data').eq('user_id', authUserId).maybeSingle();
+    .select('data,updated_at').eq('user_id', authUserId).maybeSingle();
   if (error) { console.warn('Supabase load error:', error.message); return null; }
+  vfpSavedAt = (data && data.updated_at) || null;   // 15 Dec 2026: see vfpSaveRow
   if (data && data.data) applyState(data.data);
   lastSavedJSON = JSON.stringify(serializeState());
   // After the "last saved" copy, so the autosave saves what this changes (4 Nov 2026).
   if (data && data.data) { try { calImportCleanOldRows(); } catch (e) { console.warn('calendar clean skipped:', e.message); } }
   if (data && data.data) { try { calImportRepeatsOnce(); } catch (e) { console.warn('calendar repeats pass skipped:', e.message); } }   // 7 Nov 2026
   return !!(data && data.data);   // true: a saved planner; false: none yet (Sign in with Apple, 1 Oct)
+}
+
+// ---- 15 Dec 2026 (App Room): a save never goes over a change Claude made in between ----
+// Before, the app saved its whole planner over the saved one. If Claude had changed the saved planner a moment before
+// and the app hadn't taken that change in yet, the save put the old planner back: Claude's change was gone from the
+// saved copy until the app's next look (about 10 seconds), and lost for good if the app was reloaded or opened
+// elsewhere in that gap. Now a save only goes over the copy this app last read or wrote (its updated_at). If someone
+// saved since, the app takes in Claude's changes first, then saves. A save that still finds the planner changed after
+// three tries goes through as before, so a member's edit is never dropped.
+let vfpSavedAt = null;   // the saved planner's updated_at, as this app last read or wrote it; null = none saved yet
+async function vfpMcpCatchUp() {
+  for (let i = 0; i < 30 && vfpMcpBusy; i++) await new Promise(r => setTimeout(r, 100));   // a look already under way
+  await vfpMcpPoll(true);
+}
+async function vfpSaveRow() {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const snapshot = serializeState();
+    const json = JSON.stringify(snapshot);
+    const row = { data: snapshot, updated_at: new Date().toISOString() };
+    if (vfpSavedAt && attempt < 3) {
+      const { data, error } = await sb.from('planner_state').update(row)
+        .eq('user_id', authUserId).eq('updated_at', vfpSavedAt).select('updated_at');
+      if (error) return { error };
+      if (Array.isArray(data) && data.length) { vfpSavedAt = data[0].updated_at; return { json }; }
+      // Saved since this app last read it (by Claude, or this account elsewhere): see when, take Claude's changes in, again.
+      const now = await sb.from('planner_state').select('updated_at').eq('user_id', authUserId).maybeSingle();
+      if (now.error) return { error: now.error };
+      vfpSavedAt = (now.data && now.data.updated_at) || null;
+      await vfpMcpCatchUp();
+      continue;
+    }
+    const { data, error } = await sb.from('planner_state').upsert({ user_id: authUserId, ...row }, { onConflict: 'user_id' }).select('updated_at');
+    if (error) return { error };
+    vfpSavedAt = (Array.isArray(data) && data[0] && data[0].updated_at) || null;
+    return { json };
+  }
 }
 
 // ---- Save the planner (only when something actually changed) ----
@@ -4930,12 +4973,9 @@ async function persistNow() {
   if (json === lastSavedJSON) return;          // nothing changed
   saving = true; savingSince = Date.now();
   try {
-    const { error } = await sb.from('planner_state').upsert(
-      { user_id: authUserId, data: snapshot, updated_at: new Date().toISOString() },
-      { onConflict: 'user_id' }
-    );
-    if (error) { console.warn('Supabase save error:', error.message); vfpCheckSession(true); return; }
-    lastSavedJSON = json;
+    const r = await vfpSaveRow();   // 15 Dec 2026: never over a change Claude made in between
+    if (r.error) { console.warn('Supabase save error:', r.error.message); vfpCheckSession(true); return; }
+    lastSavedJSON = r.json;
   } finally {
     saving = false;    // whatever happens, the flag clears
   }
@@ -4951,14 +4991,9 @@ async function persistCritical() {
   }
   saving = true; savingSince = Date.now();
   try {
-    const snapshot = serializeState();
-    const json = JSON.stringify(snapshot);
-    const { error } = await sb.from('planner_state').upsert(
-      { user_id: authUserId, data: snapshot, updated_at: new Date().toISOString() },
-      { onConflict: 'user_id' }
-    );
-    if (error) return { ok: false, error: error.message };
-    lastSavedJSON = json;
+    const r = await vfpSaveRow();   // 15 Dec 2026: never over a change Claude made in between
+    if (r.error) return { ok: false, error: r.error.message };
+    lastSavedJSON = r.json;
     return { ok: true };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
@@ -10190,6 +10225,12 @@ function quickAddAppt(hour) {
 function setFocus() {
   const inp = document.getElementById('focus-input');
   if (inp.value.trim()) setFocusText(inp.value.trim());
+  else if (state.focusByDate && state.focusByDate[viewingDate]) clearFocusText();   // 15 Dec 2026: emptied by hand = cleared
+}
+function clearFocusText() {
+  delete state.focusByDate[viewingDate];
+  renderFocus();
+  try { persistNow(); } catch (e) {}
 }
 
 function setFocusText(text) {
