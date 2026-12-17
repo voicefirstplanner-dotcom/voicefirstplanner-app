@@ -18682,5 +18682,103 @@ restoreSession();
   } catch (e) { /* never let this break the app */ }
 })();
 </script>
+<script id="vfp-version-check">
+// 15 Dec 2026 (App Room, version check): a tab left open across an update keeps the old app until it is reloaded.
+// Every few minutes, while the member is idle, the app asks the server for its own page and compares the scripts and
+// styles written in it with the ones this page loaded. If they differ, a tappable line in the toast style offers a
+// reload. It never reloads by itself. It stays hidden while the member is typing, recording, has a sheet open or a
+// reminder card is up, and only shows where nothing covers it. A
+// tap saves first (the same checked save as everywhere else) and reloads only if that save went through.
+(function () {
+  try {
+    var MSG = 'A newer version of VoiceFirstPlanner is ready. Tap to reload.';   // Management's words, 15 Dec 2026
+    var EVERY = 5 * 60 * 1000, QUIET = 60 * 1000, TICK = 30 * 1000;
+    var parts = function (doc) {   // every script and style written in the file (not ones added later, not src= scripts)
+      var out = [];
+      doc.querySelectorAll('script:not([src]), style').forEach(function (el) {
+        if (el.closest('noscript, template')) return;
+        if (el.tagName === 'SCRIPT') { var ty = (el.getAttribute('type') || '').trim().toLowerCase(); if (ty && ty !== 'text/javascript' && ty !== 'module') return; }
+        var t = el.textContent; if (t && t.trim()) out.push(t);
+      });
+      return out;
+    };
+    var loaded = new Set(parts(document));   // this script is the last in the page, so everything above is parsed
+    var lastCheck = Date.now(), lastKey = null, ready = false, lastTyped = 0, el = null;
+    var typingNow = function () {
+      var a = document.activeElement;
+      return !!(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));
+    };
+    var busy = function () {
+      if (typingNow() || Date.now() - lastTyped < QUIET) return true;
+      if (document.querySelector('.modal-overlay.open, .settings-overlay.open, .vt-overlay.show, .rem-alert.show')) return true;   // a sheet, or a reminder card asking for an answer
+      try { if (typeof mediaRecorder !== 'undefined' && mediaRecorder && mediaRecorder.state === 'recording') return true; } catch (e) {}
+      return false;
+    };
+    var hide = function () { if (el) { el.classList.remove('show'); el.style.pointerEvents = 'none'; } };
+    var show = function () {
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'vfp-update'; el.className = 'toast toast-float';
+        el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0'); el.setAttribute('aria-live', 'polite');
+        el.style.zIndex = '59'; el.style.cursor = 'pointer';
+        el.textContent = MSG;
+        el.addEventListener('click', tap);
+        el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } });
+        document.body.appendChild(el);
+      }
+      el.style.pointerEvents = 'auto';
+      el.classList.add('show');
+      try {   // only ever shown where it can be seen: if something sits on top of it (another message), it waits for the next look
+        var b = el.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        if (hit && hit !== el && !el.contains(hit)) hide();
+      } catch (e) {}
+    };
+    var tapping = false;
+    var tap = async function () {
+      if (tapping) return;
+      if (busy() && !(document.activeElement === el)) { hide(); return; }   // a sheet opened or typing began: it comes back when idle
+      tapping = true; hide();
+      try {
+        var signedIn = (typeof sb !== 'undefined' && sb) && (typeof authUserId !== 'undefined' && authUserId) && !(typeof isDemo !== 'undefined' && isDemo);
+        if (signedIn && typeof persistCritical === 'function') {
+          var r = await persistCritical();
+          if (!r || !r.ok) { tapping = false; show(); return; }   // not saved: stay, never reload over unsaved work
+        }
+        location.reload();
+      } catch (e) { tapping = false; show(); }
+    };
+    var check = async function () {
+      lastCheck = Date.now();
+      var url = location.origin + location.pathname;
+      try {
+        var h = await fetch(url, { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' });
+        var key = h.ok ? (h.headers.get('etag') || h.headers.get('last-modified')) : null;
+        if (key && key === lastKey) return;                         // the same page as at the last look
+        var r = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
+        if (!r.ok || !/text\/html/i.test(r.headers.get('content-type') || '')) return;
+        var text = await r.text();
+        if (text.indexOf('id="vfp-version-check"') < 0) return;    // not the app's page (an error page, a sign-in wall): say nothing
+        var served = parts(new DOMParser().parseFromString(text, 'text/html'));
+        if (!served.length) return;
+        lastKey = key;
+        if (served.some(function (t) { return !loaded.has(t); })) ready = true;
+      } catch (e) { /* offline or blocked: try again at the next look */ }
+    };
+    var tick = function () {
+      if (document.visibilityState !== 'visible') { hide(); return; }
+      if (busy()) { hide(); return; }
+      if (ready) { show(); return; }
+      if (navigator.onLine !== false && Date.now() - lastCheck >= EVERY) check().then(function () { if (ready && !busy() && document.visibilityState === 'visible') show(); });
+    };
+    var typed = function () { lastTyped = Date.now(); hide(); };
+    document.addEventListener('keydown', function (e) { if (e.target !== el) typed(); }, true);
+    document.addEventListener('input', typed, true);
+    document.addEventListener('focusin', function (e) { var t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) hide(); }, true);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(tick, 1500); else hide(); });
+    setInterval(tick, TICK);
+    window.vfpVersionCheck = { check: check, tick: tick, isReady: function () { return ready; } };   // for testing only
+  } catch (e) { /* never let this break the app */ }
+})();
+</script>
 </body>
 </html>
