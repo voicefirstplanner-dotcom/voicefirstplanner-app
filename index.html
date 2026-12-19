@@ -16090,11 +16090,38 @@ function parseReminderVoice(text) {
   return { text: clean, when };
 }
 
+// 16 Dec 2026 (App Room): a reminder card sits above everything at the top of the screen, where the app's messages
+// also show, so a message shown while a card was up could not be seen (or only its lower part). While a card is up,
+// the message goes just below the card (and above it, if the card fills the screen). With no card it is exactly
+// where it always was.
+function vfpCardBoxes() {
+  const out = [];
+  document.querySelectorAll('.rem-alert.show').forEach(c => {
+    const inner = c.querySelectorAll('.rem-alert-card');
+    (inner.length ? [...inner] : [c]).forEach(e => { const r = e.getBoundingClientRect(); if (r.width && r.height) out.push(r); });
+  });
+  return out;
+}
+function vfpCardOver(t) {
+  try {
+    const r = t.getBoundingClientRect();
+    return vfpCardBoxes().some(c => c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top);
+  } catch (e) { return false; }
+}
+function vfpToastClearOfCards(tf) {
+  let bottom = 0;
+  vfpCardBoxes().forEach(c => { bottom = Math.max(bottom, c.bottom); });
+  if (!bottom) { tf.style.top = ''; tf.style.zIndex = ''; return; }
+  tf.style.top = Math.max(8, Math.min(Math.round(bottom) + 8, window.innerHeight - 80)) + 'px';
+  tf.style.zIndex = '100001';
+}
 function showToast(msg, onTap) {
   msg = vfpPlayWords(msg);   // 14 Dec 2026: Google Play app
   let t = document.getElementById('toast');
   const tf = document.getElementById('toast-float');
   if (tf && toastCovered(t)) t = tf;
+  if (tf && t !== tf && vfpCardOver(t)) t = tf;   // 16 Dec 2026: a reminder card over the bar's message: use the floating one
+  if (t === tf) vfpToastClearOfCards(tf);         // 16 Dec 2026: and put it below the card, never under it
   // A new message gets its full time: the last one's timer no longer cuts it short.
   if (t._vfpTimer) clearTimeout(t._vfpTimer);
   t.textContent = msg;
