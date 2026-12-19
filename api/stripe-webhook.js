@@ -499,7 +499,13 @@ async function fireSubscriptionWelcome(session, userId) {
   if (!to) { console.warn('No email on subscription session', session.id, '— welcome skipped'); return; }
   const rawName = session.customer_details?.name || '';
   const firstName = rawName.trim().split(/\s+/)[0] || '';
+  return sendSubscriptionWelcome(userId, to, firstName);
+}
 
+// 14 Dec 2026 · Google Play welcome (App Room): the same subscription welcome, taking scalars, so
+// api/comp-welcome.js sends it for a Google Play purchase too. One set of templates, one claim, one
+// rule for which welcome; the Stripe path above is unchanged (it passes what it always read).
+export async function sendSubscriptionWelcome(userId, to, firstName) {
   const held = await getEntitlement(userId);
   if (held?.source === 'lifetime') return;                 // never downgrade the message
   const isActive = ['premium', 'pro'].includes(held?.plan);
