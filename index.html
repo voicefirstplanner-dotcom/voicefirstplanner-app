@@ -16255,10 +16255,18 @@ function vfpCardBoxes() {
   });
   return out;
 }
-function vfpCardOver(t) {
+// 22 Dec 2026 (App Room): the bar's message box is centred in the bar and sized by its words, but it was measured while
+// it still held the last message's words (or none), so a longer message showed taller than measured and could sit
+// under a short card. It is now measured holding the words it is about to show (put back at once, before any paint),
+// and a card counts as over it unless the message starts at least 8 px below the card, the same gap as below.
+function vfpCardOver(t, msg) {
   try {
-    const r = t.getBoundingClientRect();
-    return vfpCardBoxes().some(c => c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top);
+    let r;
+    if (msg !== undefined && t.textContent !== msg) {
+      const was = t.textContent;
+      t.textContent = msg; r = t.getBoundingClientRect(); t.textContent = was;
+    } else r = t.getBoundingClientRect();
+    return vfpCardBoxes().some(c => c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom + 8 > r.top);
   } catch (e) { return false; }
 }
 function vfpToastClearOfCards(tf) {
@@ -16273,7 +16281,7 @@ function showToast(msg, onTap) {
   let t = document.getElementById('toast');
   const tf = document.getElementById('toast-float');
   if (tf && toastCovered(t)) t = tf;
-  if (tf && t !== tf && vfpCardOver(t)) t = tf;   // 16 Dec 2026: a reminder card over the bar's message: use the floating one
+  if (tf && t !== tf && vfpCardOver(t, msg)) t = tf;   // 16 Dec 2026: a reminder card over the bar's message: use the floating one (22 Dec: measured with its new words)
   if (t === tf) vfpToastClearOfCards(tf);         // 16 Dec 2026: and put it below the card, never under it
   // A new message gets its full time: the last one's timer no longer cuts it short.
   if (t._vfpTimer) clearTimeout(t._vfpTimer);
