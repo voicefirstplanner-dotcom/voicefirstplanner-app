@@ -1353,6 +1353,14 @@ button.pm-box:hover { border-color: var(--orange); }
 }
 .note-title { font-size: 14px; font-weight: 500; color: var(--text); margin-bottom: 5px; }
 .note-body { font-size: 13px; color: var(--text-mid); line-height: 1.6; margin-bottom: 8px; }
+/* 21 Dec 2026 (App Room, tappable notes and links): a link in words looks like the words around it, underlined, so it
+   keeps their colour and contrast in every theme. A note opens to read on a tap; its words keep their lines there. */
+.vfp-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; cursor: pointer; }
+#notes-list .note-card { cursor: pointer; }
+.task-details { font-size: 12px; color: var(--text-mid); line-height: 1.5; margin-top: 3px; white-space: pre-line; overflow-wrap: anywhere; }
+.note-read-date { font-size: 12px; color: var(--text-light); margin: -4px 0 10px; }
+.note-read-body { font-size: 15px; color: var(--text); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 12px; }
+.note-read-cl .cl-hit { cursor: default; }
 .note-tags { display: flex; gap: 5px; flex-wrap: wrap; }
 .ntag {
   font-size: 10px;
@@ -2045,6 +2053,8 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
   #app .user-badge,
   .modal-overlay .user-badge,
   #app .week-empty,
+  #app .task-details,                                   /* 21 Dec 2026: 12px on a phone */
+  .modal-overlay .note-read-date,
   .modal-overlay .week-empty { font-size: 16px !important; }
   #app .add-btn,
   .modal-overlay .add-btn,
@@ -2149,6 +2159,7 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
   #app .modal-cta,
   .modal-overlay .modal-cta,
   #app .ob-btn,
+  .modal-overlay .note-read-body,                       /* 21 Dec 2026: 15px on a phone */
   .modal-overlay .ob-btn { font-size: 19px !important; }
   #app .ai-btn i,
   .modal-overlay .ai-btn i,
@@ -2300,6 +2311,8 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
   #app .user-badge,
   .modal-overlay .user-badge,
   #app .week-empty,
+  #app .task-details,                                   /* 21 Dec 2026: 12px on a phone */
+  .modal-overlay .note-read-date,
   .modal-overlay .week-empty { font-size: 18px !important; }
   #app .add-btn,
   .modal-overlay .add-btn,
@@ -2404,6 +2417,7 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
   #app .modal-cta,
   .modal-overlay .modal-cta,
   #app .ob-btn,
+  .modal-overlay .note-read-body,                       /* 21 Dec 2026: 15px on a phone */
   .modal-overlay .ob-btn { font-size: 21px !important; }
   #app .ai-btn i,
   .modal-overlay .ai-btn i,
@@ -4749,6 +4763,105 @@ if (sb) {
 // Safe text (14 Dec 2026, App Room): words a member, a group member or Claude wrote are put on screen as plain words.
 // Every place that builds markup from them passes them through this first.
 function vfpText(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// Tappable words (21 Dec 2026, App Room, brief 1505 "Tappable notes and links"): web links, email addresses, phone
+// numbers and street addresses in notes, tasks, task details and items sent to group members become plain, standard links:
+//   https://… or www.…         -> the web page, in a new tab (in an app, the browser)
+//   name@example.com           -> mailto: (a new email)
+//   (555) 123-4567, +64 21 …   -> tel: (a call). US numbers (10 digits, or 1 + 10), numbers starting 0 (NZ/AU, 8 to 11
+//                                 digits) and any number written with + and a country code (8 to 15 digits).
+//   14 Smith St, Ponsonby      -> directions in the maps app: Apple Maps on iPhone and iPad, Google Maps everywhere else.
+//                                 A street number, one to four capitalised words, and a street word (St, Street, Rd, Ave…).
+// Everything else stays plain text, escaped exactly as vfpText does. A tap on a link never also taps the row under it.
+const VFP_IOS = (function () {
+  try { return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); } catch (e) { return false; }
+})();
+const VFP_STREET_WORDS = ['Street', 'St', 'Road', 'Rd', 'Avenue', 'Ave', 'Av', 'Boulevard', 'Blvd', 'Drive', 'Dr', 'Lane', 'Ln', 'Court', 'Ct',
+  'Place', 'Pl', 'Way', 'Parkway', 'Pkwy', 'Crescent', 'Cres', 'Terrace', 'Tce', 'Ter', 'Highway', 'Hwy', 'Circle', 'Cir', 'Square', 'Sq',
+  'Trail', 'Trl', 'Parade', 'Pde', 'Esplanade', 'Esp', 'Grove', 'Close', 'Loop', 'Row', 'Mews', 'Rise', 'Quay', 'Promenade', 'Plaza',
+  'Alley', 'Pike', 'Turnpike', 'Expressway', 'Freeway', 'Heights', 'Glen', 'Green', 'Walk'];
+const VFP_ADDR_RE = (function () {
+  const sw = VFP_STREET_WORDS.slice().sort((a, b) => b.length - a.length).map(w => '[' + w[0] + w[0].toLowerCase() + ']' + w.slice(1)).join('|');
+  const name = "(?:\\d{1,3}(?:st|nd|rd|th)|[A-Z][A-Za-z'\u2019.-]*)";
+  const city = "[A-Z][A-Za-z'\u2019.-]*(?:[ \\t]+[A-Z][A-Za-z'\u2019.-]*){0,3}";
+  return new RegExp(
+    "\\b\\d{1,6}[A-Za-z]?(?:[\\/-]\\d{1,5}[A-Za-z]?)?[ \\t]+" +                          // 14, 14B, 2/14, 101-105
+    "(?:(?:N|S|E|W|North|South|East|West)\\.?[ \\t]+)?" +                               // W 34th St
+    "(?:" + name + "[ \\t]+){0,3}" + name + "[ \\t]+(?:" + sw + ")\\b\\.?" +                 // Smith St
+    "(?:[ \\t]+(?:N|S|E|W|NE|NW|SE|SW)\\b\\.?)?" +                                     // Main St NW
+    "(?:,?[ \\t]+(?:Apt|Unit|Suite|Ste|#)\\.?[ \\t]*[A-Za-z0-9-]+)?" +                     // , Unit 4
+    "(?:,[ \\t]*" + city + "){0,2}" +                                                   // , Ponsonby, Auckland
+    "(?:,?[ \\t]+[A-Z]{2}(?:[ \\t]+\\d{5}(?:-\\d{4})?)?\\b)?" +                             // , IL 62704
+    "(?:,?[ \\t]+\\d{5}(?:-\\d{4})?\\b|,?[ \\t]+\\d{4}\\b)?", 'g');                         // , DC 20500 (US) · , 1011 (NZ, AU)
+})();
+const VFP_URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"'\u2039\u203a\u201d]+/gi;
+const VFP_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const VFP_PHONE_RE = /(?:\+?\d{1,3}[ \t.-]?)?(?:\(\d{1,4}\)[ \t.-]?)?\d{2,4}(?:[ \t.-]\d{2,4}){1,4}(?![\w\/-]|[.,]\d)/g;   // one line
+
+function vfpPhoneHref(m) {
+  const digits = m.replace(/\D/g, '');
+  const t = m.trim();
+  if (/^\+/.test(t)) return digits.length >= 8 && digits.length <= 15 ? 'tel:+' + digits : '';
+  if (/^(?:1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}$/.test(t)                      // US: (555) 123-4567, 1-800-555-1234
+      && (digits.length === 10 ? /^[2-9]/.test(digits) : (digits.length === 11 && /^1[2-9]/.test(digits)))) return 'tel:' + digits;
+  if (/^0\d/.test(digits) && /^(?:\(0\d{1,4}\)|0\d{1,4})(?:[\s-]\d{2,4}){1,3}$/.test(t)          // NZ, AU: 09 123 4567, 021 123 4567, 0800 123 456
+      && digits.length >= 8 && digits.length <= 11) return 'tel:' + digits;
+  return '';
+}
+function vfpMapsHref(place) {
+  const q = encodeURIComponent(String(place).replace(/\s+/g, ' ').trim());
+  return VFP_IOS ? 'https://maps.apple.com/?daddr=' + q + '&dirflg=d' : 'https://www.google.com/maps/dir/?api=1&destination=' + q;
+}
+// The links found in s: [{ start, end, href, kind }], in order, never overlapping (the earliest wins, then the longest).
+function vfpFindLinks(s) {
+  s = String(s == null ? '' : s);
+  const found = [];
+  const scan = (re, kind, make) => {
+    re.lastIndex = 0; let m;
+    while ((m = re.exec(s))) {
+      let text = m[0];
+      if (kind === 'web') {                                   // a full stop, comma or closing bracket after a link isn't part of it
+        while (/[.,;:!?)\]}'\u2019]$/.test(text)) {
+          if (text.endsWith(')') && (text.match(/\(/g) || []).length >= (text.match(/\)/g) || []).length) break;
+          text = text.slice(0, -1);
+        }
+      }
+      if (kind === 'place') text = text.replace(/[\s,]+$/, '').replace(/\.$/, '');   // "… 9 Elm Ct." ends a sentence
+      // No lookbehind in the patterns (older iPhones can't read it): a number glued to a word, $, /, a dot or a dash isn't one.
+      const before = m.index > 0 ? s[m.index - 1] : '';
+      const href = kind === 'phone' && /[\w+$.\/-]/.test(before) ? '' : make(text);
+      if (href) found.push({ start: m.index, end: m.index + text.length, href, kind });
+      else if (kind === 'phone') { re.lastIndex = m.index + 1; continue; }   // "Room 12 555-123-4567": look again one along
+      if (m[0].length === 0) re.lastIndex++;
+    }
+  };
+  scan(VFP_URL_RE, 'web', t => { try { const u = new URL(/^www\./i.test(t) ? 'https://' + t : t); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch (e) { return ''; } });
+  scan(VFP_EMAIL_RE, 'email', t => 'mailto:' + t);
+  scan(VFP_PHONE_RE, 'phone', vfpPhoneHref);
+  scan(VFP_ADDR_RE, 'place', vfpMapsHref);
+  found.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+  const out = []; let upto = 0;
+  for (const f of found) if (f.start >= upto) { out.push(f); upto = f.end; }
+  return out;
+}
+// An appointment's location is a place as a whole: its links if it has any (an address, a number, a web link), otherwise
+// the whole location opens directions to it ("Rosie's", "Auckland Hospital").
+function vfpPlaceHtml(s) {
+  s = String(s == null ? '' : s).trim();
+  if (!s || vfpFindLinks(s).length) return vfpLinkHtml(s);
+  return '<a class="vfp-link" href="' + vfpText(vfpMapsHref(s)) + '" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">' + vfpText(s) + '</a>';
+}
+// s as safe markup, with its links tappable. Use it wherever vfpText would put words on screen.
+function vfpLinkHtml(s) {
+  s = String(s == null ? '' : s);
+  let h = '', at = 0;
+  for (const f of vfpFindLinks(s)) {
+    const newTab = f.kind === 'web' || f.kind === 'place';
+    h += vfpText(s.slice(at, f.start)) + '<a class="vfp-link" href="' + vfpText(f.href) + '"' +
+      (newTab ? ' target="_blank" rel="noopener noreferrer"' : '') + ' onclick="event.stopPropagation()">' + vfpText(s.slice(f.start, f.end)) + '</a>';
+    at = f.end;
+  }
+  return h + vfpText(s.slice(at));
+}
 // Task reminders (14 Dec 2026, App Room): when a member moves a task to another day, each of its reminders still to come
 // moves the same number of days and keeps its clock time, as Claude's connector does (update_task). Returns how many moved.
 function vfpMoveTaskReminders(t, fromKey, toKey) {
@@ -9927,7 +10040,7 @@ function renderAppointments() {
         <div style="font-size:11px;color:var(--appt-text);margin-top:2px">
           ${when}
           ${a.with ? ' · <span style="color:var(--text-mid)">with ' + vfpText(a.with) + '</span>' : ''}
-          ${a.location ? ' · <span style="color:var(--text-mid)">' + vfpText(a.location) + '</span>' : ''}${a.shared ? vfpCalMark(a) : ''}
+          ${a.location ? ' · <span style="color:var(--text-mid)">' + vfpPlaceHtml(a.location) + '</span>' : ''}${a.shared ? vfpCalMark(a) : ''}
         </div>
       </div>
       ${a.shared ? '' : `<button class="row-edit" title="Set reminder" onclick="event.stopPropagation();remindForItem('appt',${a.id})" style="flex-shrink:0"><i class="ti ti-bell"></i></button>`}
@@ -10317,7 +10430,10 @@ function editTask(id) {
     { id: 'edit-f1', label: 'Task', value: t.text, mic: true },
     { id: 'edit-f2', label: 'Priority', value: t.p, type: 'select', options: [['A','A \u2014 must do today'],['B','B \u2014 should do'],['C','C \u2014 nice to do']] },
     // 19 Oct (brief Move_Task_To_Another_Day v1): the task's day, as the appointment card shows its date
-    { id: 'edit-f3', label: 'Date', value: t.date || dateKey(today), type: 'date' }
+    { id: 'edit-f3', label: 'Date', value: t.date || dateKey(today), type: 'date' },
+    // 21 Dec 2026 (brief 1505): a task's details (instructions, an address, a number, a link), shown under it and tappable.
+    // Claude can give them through the connector; here they're changed by hand like everything else.
+    { id: 'edit-f4', label: 'Details', value: t.details || '', mic: true, big: true, rows: 3 }
   ]);
 }
 
@@ -10337,6 +10453,35 @@ function editNote(id) {
     }
     wrap.appendChild(buildNoteChecklistBlock(id));
   } });
+}
+
+// 21 Dec 2026 (App Room, brief 1505): A NOTE OPENS TO READ. The same full-size sheet as the editor, with the note's words
+// as words (their lines kept), its links, numbers, emails and addresses tappable, its checklist and tags. Nothing in it
+// can change the note: no boxes, and closing it saves nothing. "Edit" opens the editor (editNote) on the same sheet.
+function openNoteReader(id) {
+  const n = state.notes.find(x => x.id === id);
+  if (!n) return;
+  editCtx = { kind: 'noteRead', id };
+  document.getElementById('edit-modal-title').innerHTML = vfpLinkHtml(n.title || 'Note');
+  const sheet = document.querySelector('#edit-modal .modal-sheet');
+  if (sheet) sheet.classList.add('sheet-full');
+  const saveBtn = document.getElementById('edit-modal-save'), cancelBtn = document.getElementById('edit-modal-cancel'), delBtn = document.getElementById('edit-modal-delete');
+  if (saveBtn) saveBtn.textContent = 'Edit';
+  if (cancelBtn) { cancelBtn.textContent = 'Done'; cancelBtn.style.display = ''; }
+  if (delBtn) delBtn.style.display = 'none';
+  let h = '';
+  if (n.created) h += '<div class="note-read-date">Captured ' + vfpText(capDayLabel(n.created)) + '</div>';
+  if (n.body) h += '<div class="note-read-body">' + vfpLinkHtml(n.body) + '</div>';
+  if (Array.isArray(n.checklist) && n.checklist.length) {
+    h += '<div class="cl-list note-read-cl">' + n.checklist.map(c =>
+      '<div class="checklist-item"><div class="cl-hit"><div class="cl-box' + (c && c.done ? ' done' : '') + '"></div>' +
+      '<div class="cl-text' + (c && c.done ? ' done' : '') + '">' + vfpLinkHtml(c && c.text) + '</div></div></div>').join('') + '</div>';
+  }
+  if (Array.isArray(n.tags) && n.tags.length) h += '<div class="note-tags" style="margin-top:10px">' + n.tags.map(t => '<span class="ntag">#' + vfpText(t) + '</span>').join('') + '</div>';
+  const wrap = document.getElementById('edit-modal-fields');
+  wrap.innerHTML = '<div class="note-read">' + h + '</div>';
+  wrap.scrollTop = 0;
+  document.getElementById('edit-modal').classList.add('open');
 }
 
 // The checklist is part of the note — a full-size editor without it is half a note.
@@ -10451,7 +10596,7 @@ function openEditModal(title, fields, opts) {
   const saveBtn = document.getElementById('edit-modal-save');
   const cancelBtn = document.getElementById('edit-modal-cancel');
   if (saveBtn) saveBtn.textContent = isFull ? 'Done' : 'Save changes';
-  if (cancelBtn) cancelBtn.style.display = isFull ? 'none' : '';
+  if (cancelBtn) { cancelBtn.style.display = isFull ? 'none' : ''; cancelBtn.textContent = 'Cancel'; }   // the note reader shows "Done" here
   const wrap = document.getElementById('edit-modal-fields');
   wrap.innerHTML = '';
   fields.forEach(f => {
@@ -10535,6 +10680,9 @@ function commitNoteEdit(id) {
   const t = document.getElementById('edit-f1');
   const b = document.getElementById('edit-f2');
   if (!t && !b) return;
+  // 21 Dec 2026 (brief 1505): opening a note never changes or saves it. Closing the editor with the words as they were
+  // writes nothing (before, it saved, and a note with no title became "Quick capture").
+  if ((t ? t.value.trim() : '') === String(n.title || '').trim() && (b ? b.value.trim() : '') === String(n.body || '').trim()) return;
   n.title = (t ? t.value.trim() : '') || 'Quick capture';
   n.body = b ? b.value.trim() : '';
   renderNotes();
@@ -10543,6 +10691,7 @@ function commitNoteEdit(id) {
 
 function saveEdit() {
   if (!editCtx) return;
+  if (editCtx.kind === 'noteRead') { editNote(editCtx.id); return; }   // 21 Dec 2026: the reader's "Edit"
   const v1El = document.getElementById('edit-f1');
   const v2El = document.getElementById('edit-f2');
   const v1 = v1El ? v1El.value.trim() : '';
@@ -10565,6 +10714,8 @@ function saveEdit() {
         return;
       }
       t.text = v1; t.p = v2 || t.p; projTaskEdited(t);
+      const dtEl = document.getElementById('edit-f4');   // 21 Dec 2026: the task's details (empty: none)
+      if (dtEl) { const dt = dtEl.value.trim().slice(0, 4000); if (dt) t.details = dt; else delete t.details; }
       // The move. The day counts from here, as when a step is put on a day (origDate).
       if (to !== was) { vfpMoveTaskReminders(t, was, to); t.date = to; t.origDate = to; movedTo = to; if (t.courseImport) t.memberMoved = true; }
     }
@@ -10686,7 +10837,7 @@ function renderTasks() {
     }
     d.innerHTML = `
       <div class="priority-badge p${t.p}">${t.p}</div>
-      <div class="task-text">${projTaskChip(t)}${vfpText(t.text)}${carryTag}${courseLinkIcon(courseTaskLink(t))}</div>
+      <div class="task-text">${projTaskChip(t)}${vfpLinkHtml(t.text)}${carryTag}${courseLinkIcon(courseTaskLink(t))}${t.details ? '<div class="task-details">' + vfpLinkHtml(t.details) + '</div>' : ''}</div>
       <button class="row-edit" title="Set reminder" onclick="event.stopPropagation();remindForItem('task',${t.id})"><i class="ti ti-bell"></i></button>
       <button class="row-edit" title="Edit" onclick="event.stopPropagation();editTask(${t.id})"><i class="ti ti-pencil"></i></button>
       <div class="task-check${t.done ? ' done' : ''}"></div>`;
@@ -12915,13 +13066,13 @@ function renderNotes() {
     card.className = 'note-card';
     let inner = `<div style="display:flex;align-items:flex-start;gap:6px"><div class="note-title" style="flex:1">${vfpText(n.title)}</div><button class="row-edit" title="Set reminder" onclick="remindForItem('note',${n.id})"><i class="ti ti-bell"></i></button><button class="row-edit" title="Edit" onclick="editNote(${n.id})"><i class="ti ti-pencil"></i></button></div>`;
     if (n.created && !pvDay) inner += `<div style="font-size:11px;color:var(--text-light);margin-top:1px">${capDayLabel(n.created)}</div>`;
-    if (n.body) inner += `<div class="note-body">${vfpText(n.body)}</div>`;
+    if (n.body) inner += `<div class="note-body">${vfpLinkHtml(n.body)}</div>`;   // 21 Dec 2026: links, numbers, emails and addresses tap
     if (n.checklist && n.checklist.length) {
       inner += `<div class="cl-list">` + n.checklist.map((c, i) => `
         <div class="checklist-item">
           <div class="cl-hit" onclick="toggleChecklistItem(${n.id},${i})">
             <div class="cl-box${c.done ? ' done' : ''}"></div>
-            <div class="cl-text${c.done ? ' done' : ''}">${clEsc(c.text)}</div>
+            <div class="cl-text${c.done ? ' done' : ''}">${vfpLinkHtml(c.text)}</div>
           </div>
           <button class="cl-del" title="Remove" onclick="deleteChecklistItem(${n.id},${i})">×</button>
         </div>`).join('') + `</div>`;
@@ -12936,14 +13087,16 @@ function renderNotes() {
       inner += `<div class="note-tags" style="margin-top:8px">${n.tags.map(t => `<span class="ntag">#${vfpText(t)}</span>`).join('')}</div>`;
     }
     card.innerHTML = inner;
-    if (pvDay) {   // 7 Nov 2026: on the notes page a note shows its first couple of lines; a tap opens it in full
+    if (pvDay) {   // 7 Nov 2026: on the notes page a note shows its first couple of lines
       card.classList.add('pv-note');
       if (pvOpenNotes.has(n.id)) card.classList.add('pv-note-open');
-      card.addEventListener('click', e => {
-        if (e.target.closest('button, input, textarea, select, a, .cl-hit, .cl-del')) return;
-        pvToggleNote(n.id, card);
-      });
     }
+    // 21 Dec 2026 (brief 1505): a tap on a note, anywhere but its buttons, boxes, checklist and links, opens it to read,
+    // with an Edit button. In Planner view this replaces opening it in place (7 Nov). Opening it changes nothing.
+    card.addEventListener('click', e => {
+      if (e.target.closest('button, input, textarea, select, a, .cl-hit, .cl-del, .cl-add-row')) return;
+      openNoteReader(n.id);
+    });
     el.appendChild(card);
   });
   if (typeof pvFitNoteBox === 'function') pvFitNoteBox();   // 7 Nov 2026: keep the new-note box filling the page
@@ -17504,11 +17657,18 @@ function vfpSentMeta(s) {
   }
   return m;
 }
+// 21 Dec 2026: a note's words are cut at the first space after 160 characters (at most 400), so a link isn't cut in half.
+function vfpCutAtSpace(t, n, most) {
+  t = String(t || ''); if (t.length <= n) return t;
+  const sp = t.slice(n, most).search(/\s/);
+  return (sp < 0 ? t.slice(0, most) : t.slice(0, n + sp)) + '…';
+}
 function vfpSentDetail(s) {
   const it = s.item || {};
+  if (s.kind === 'task') return it.details || '';   // 21 Dec 2026: the task's details, in full
   if (s.kind === 'note') {
     const lines = [];
-    if (it.body) lines.push(it.body.length > 160 ? it.body.slice(0, 160) + '…' : it.body);
+    if (it.body) lines.push(vfpCutAtSpace(it.body, 160, 400));
     if (Array.isArray(it.checklist) && it.checklist.length) lines.push(it.checklist.map(c => c.text).join(' · '));
     return lines.join('\n');
   }
@@ -17547,9 +17707,9 @@ function renderGroupUpdates() {
         const d = vfpSentDetail(s);
         return '<div class="cal-imp-row gu-row">' +
           '<div class="cal-imp-main">' +
-            '<div class="cal-imp-title">' + calEsc(vfpSentTitle(s)) + '</div>' +
+            '<div class="cal-imp-title">' + vfpLinkHtml(vfpSentTitle(s)) + '</div>' +   // 21 Dec 2026: tappable
             '<div class="cal-imp-meta">' + calEsc(vfpSentMeta(s)) + '</div>' +
-            (d ? '<div class="gu-detail">' + calEsc(d) + '</div>' : '') +
+            (d ? '<div class="gu-detail">' + vfpLinkHtml(d) + '</div>' : '') +
           '</div>' +
           '<div class="gu-acts">' +
             '<button class="gu-yes" onclick="vfpAccept(\'' + g.group_id + '\',\'' + s.id + '\')">Accept</button>' +
@@ -17581,7 +17741,8 @@ function vfpAcceptInto(s) {
     if (mine(state.tasks)) return 'ok';
     const d = it.date && it.date >= dateKey(today) ? it.date : dateKey(today);   // a day already past: today
     if (!isPremium() && state.tasks.filter(t => t.date === d).length >= 5) return 'Free plan: up to 5 tasks per day — upgrade for unlimited';
-    state.tasks.push({ id: now, text: vfpSafe(it.text, 500), p: ['A', 'B', 'C'].indexOf(it.p) >= 0 ? it.p : 'B', done: false, date: d, origDate: d, fromSend: s.id });
+    state.tasks.push(Object.assign({ id: now, text: vfpSafe(it.text, 500), p: ['A', 'B', 'C'].indexOf(it.p) >= 0 ? it.p : 'B', done: false, date: d, origDate: d, fromSend: s.id },
+      it.details ? { details: vfpSafe(it.details, 4000) } : {}));   // 21 Dec 2026: the task's details come with it
     renderTasks(); renderCalStrip();
   } else if (s.kind === 'appointment') {
     if (mine(state.appointments)) return 'ok';
@@ -17748,7 +17909,9 @@ function vfpSendFromEdit() {
   const v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
   if (editCtx.kind === 'task') {
     const t = state.tasks.find(x => x.id === editCtx.id);
-    vfpSendOpen('task', { text: v('edit-f1') || (t && t.text) || '', p: v('edit-f2') || (t && t.p) || 'B', date: v('edit-f3') || (t && t.date) || '' });
+    const dEl = document.getElementById('edit-f4');   // 21 Dec 2026: a task's details go with it
+    const details = (dEl ? dEl.value.trim() : String((t && t.details) || '')).slice(0, 4000);
+    vfpSendOpen('task', Object.assign({ text: v('edit-f1') || (t && t.text) || '', p: v('edit-f2') || (t && t.p) || 'B', date: v('edit-f3') || (t && t.date) || '' }, details ? { details } : {}));
   } else if (editCtx.kind === 'note') {
     const n = state.notes.find(x => x.id === editCtx.id);
     vfpSendOpen('note', { title: v('edit-f1'), body: v('edit-f2'), checklist: n && Array.isArray(n.checklist) ? n.checklist.map(c => ({ text: c.text, done: !!c.done })) : null });
@@ -17911,9 +18074,9 @@ async function openShareSheet() {
   t.textContent = vfpGot.from_name + ' sent you ' + (VFP_KIND_A[vfpGot.kind] || 'something');
   const d = vfpSentDetail(vfpGot);
   const meta = vfpSentMeta(vfpGot).replace(/^[^·]*·\s*/, '');           // the date and time, without "Task from …" again
-  box.innerHTML = '<div class="cal-imp-title">' + calEsc(vfpSentTitle(vfpGot) || 'Note') + '</div>'
+  box.innerHTML = '<div class="cal-imp-title">' + vfpLinkHtml(vfpSentTitle(vfpGot) || 'Note') + '</div>'   // 21 Dec 2026: tappable
     + (meta && meta !== vfpSentMeta(vfpGot) ? '<div class="cal-imp-meta">' + calEsc(meta) + '</div>' : '')
-    + (d ? '<div class="gu-detail">' + calEsc(d) + '</div>' : '');
+    + (d ? '<div class="gu-detail">' + vfpLinkHtml(d) + '</div>' : '');
   box.style.display = '';
   show(true);
 }
