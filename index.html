@@ -12479,6 +12479,9 @@ function projVoiceScoped(text, id) {
 function toastCovered(t) {
   try {
     if (document.querySelector('.modal-overlay.open')) return true;
+    // 22 Dec 2026 (App Room): in Planner view the page strip ("‹ Planner page / Notes page ›") sits over the bar's
+    // lower edge, so the bar message was cut off. Planner view always uses the floating message.
+    if (document.body.classList.contains('pv')) return true;
     const d = document.getElementById('proj-detail');
     if (d && d.classList.contains('open')) return true;
     const r = t.getBoundingClientRect();
