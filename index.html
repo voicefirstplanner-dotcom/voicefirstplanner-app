@@ -1388,6 +1388,19 @@ button.pm-box:hover { border-color: var(--orange); }
   .note-mark-back { font-size: 16px; } .note-back-panel label { font-size: 15px; } .notes-empty { font-size: 16px; }
 }
 .note-tags { display: flex; gap: 5px; flex-wrap: wrap; }
+/* 22 Dec 2026 (App Room): the approval-note layout (Dave, 22 Dec 10:43). Under a note's checklist: the member's comment
+   (talk it, type it, or write it; it saves itself), then "Revised note 1, 2…", oldest first, each dated and in full. */
+.note-comment { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 14px; padding-top: 12px; border-top: 0.5px solid var(--border); }
+.note-comment label { font-size: 12px; font-weight: 600; color: var(--text-mid); }
+.note-comment .row { display: flex; gap: 6px; align-items: flex-start; }
+.note-comment textarea { flex: 1; min-height: 76px; resize: vertical; line-height: 1.5; }
+.note-comment-state { font-size: 12px; color: var(--text-light); min-height: 1.2em; }
+.note-revs { display: flex; flex-direction: column; gap: 12px; margin: 0 0 12px; }
+.note-rev { border-top: 0.5px solid var(--border); padding-top: 12px; }
+.note-rev-head { font-size: 12px; font-weight: 700; color: var(--navy); margin: 0 0 6px; }
+.note-rev-head span { font-weight: 400; color: var(--text-light); }
+.note-rev-body { font-size: 15px; color: var(--text); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (min-width: 768px) { .note-comment label { font-size: 15px; } }
 .ntag {
   font-size: 10px;
   padding: 2px 8px;
@@ -2081,6 +2094,8 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
   #app .week-empty,
   #app .task-details,                                   /* 21 Dec 2026: 12px on a phone */
   .modal-overlay .note-read-date,
+  .modal-overlay .note-rev-head,                        /* 22 Dec 2026: 12px on a phone */
+  .modal-overlay .note-comment-state,
   .modal-overlay .week-empty { font-size: 16px !important; }
   #app .add-btn,
   .modal-overlay .add-btn,
@@ -2186,6 +2201,7 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
   .modal-overlay .modal-cta,
   #app .ob-btn,
   .modal-overlay .note-read-body,                       /* 21 Dec 2026: 15px on a phone */
+  .modal-overlay .note-rev-body,                        /* 22 Dec 2026: 15px on a phone */
   .modal-overlay .ob-btn { font-size: 19px !important; }
   #app .ai-btn i,
   .modal-overlay .ai-btn i,
@@ -2339,6 +2355,8 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
   #app .week-empty,
   #app .task-details,                                   /* 21 Dec 2026: 12px on a phone */
   .modal-overlay .note-read-date,
+  .modal-overlay .note-rev-head,                        /* 22 Dec 2026: 12px on a phone */
+  .modal-overlay .note-comment-state,
   .modal-overlay .week-empty { font-size: 18px !important; }
   #app .add-btn,
   .modal-overlay .add-btn,
@@ -2444,6 +2462,7 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
   .modal-overlay .modal-cta,
   #app .ob-btn,
   .modal-overlay .note-read-body,                       /* 21 Dec 2026: 15px on a phone */
+  .modal-overlay .note-rev-body,                        /* 22 Dec 2026: 15px on a phone */
   .modal-overlay .ob-btn { font-size: 21px !important; }
   #app .ai-btn i,
   .modal-overlay .ai-btn i,
@@ -5002,6 +5021,7 @@ async function vfpMcpPoll(now) {
       try { if (currentProject) currentProject = (state.projects || []).find(p => String(p.id) === String(currentProject.id)) || null; } catch (e) {}
       try { vfpCalInject(); } catch (e) {}
       try { renderAll(); } catch (e) { console.warn('redraw after a connector change:', e.message); }
+      try { noteReaderRefresh(); } catch (e) {}   // 22 Dec 2026: an open note takes in a revision; the comment being written is kept
       try { renderReminders(); renderReflectionList(); if (typeof budget !== 'undefined' && budget.loaded) renderBudget(); } catch (e) {}   // step 4
     }
   } catch (e) { /* no signal: tried again in a few seconds */ } finally { vfpMcpBusy = false; }
@@ -6990,8 +7010,10 @@ function searchIndex(q) {
   state.tasks.forEach(t => { if (has(t.text)) hits.push({ kind: 'task', id: t.id, text: t.text, date: t.date || dateKey(today) }); });
   state.notes.forEach(n => {
     const clHit = (n.checklist || []).find(c => has(c.text));
-    if (has(n.title) || has(n.body) || clHit) {
-      hits.push({ kind: 'note', id: n.id, text: clHit ? clHit.text : (has(n.body) && !has(n.title) ? n.body : n.title), date: n.created || null });
+    // 22 Dec 2026: the comment and revised notes are searchable too
+    const xHit = !has(n.title) && !has(n.body) && !clHit ? [n.comment].concat((Array.isArray(n.revisions) ? n.revisions : []).map(r => r && r.body)).find(has) : null;
+    if (has(n.title) || has(n.body) || clHit || xHit) {
+      hits.push({ kind: 'note', id: n.id, text: clHit ? clHit.text : xHit ? xHit : (has(n.body) && !has(n.title) ? n.body : n.title), date: n.created || null });
     }
   });
   state.appointments.forEach(a => {
@@ -10510,9 +10532,13 @@ function openNoteReader(id) {
       '<div class="cl-box' + (c && c.done ? ' done' : '') + '"></div>' +
       '<div class="cl-text' + (c && c.done ? ' done' : '') + '">' + vfpLinkHtml(c && c.text) + '</div></div></div>').join('') + '</div>';
   }
+  // 22 Dec 2026 (App Room): Dave's approval-note layout. The comment box, then "Revised note 1, 2…" (Claude adds them).
+  h += noteCommentBoxHtml(n);
+  h += '<div class="note-revs" id="note-revs">' + noteRevisionsHtml(n) + '</div>';
   if (Array.isArray(n.tags) && n.tags.length) h += '<div class="note-tags" style="margin-top:10px">' + n.tags.map(t => '<span class="ntag">#' + vfpText(t) + '</span>').join('') + '</div>';
   const wrap = document.getElementById('edit-modal-fields');
   wrap.innerHTML = '<div class="note-read">' + h + '</div>';
+  noteCommentWire(n);
   wrap.scrollTop = 0;
   document.getElementById('edit-modal').classList.add('open');
 }
@@ -10715,6 +10741,7 @@ function closeEditModal(opts) {
   if (editCtx && editCtx.kind === 'note' && editCtx.full && !(opts && opts.skipSave)) {
     commitNoteEdit(editCtx.id);
   }
+  if (editCtx && editCtx.kind === 'noteRead') noteCommentCommit(editCtx.id);   // 22 Dec 2026: the comment, as it stands
   document.getElementById('edit-modal').classList.remove('open');
   const sheet = document.querySelector('#edit-modal .modal-sheet');
   if (sheet) sheet.classList.remove('sheet-full');
@@ -10740,7 +10767,7 @@ function commitNoteEdit(id) {
 
 function saveEdit() {
   if (!editCtx) return;
-  if (editCtx.kind === 'noteRead') { editNote(editCtx.id); return; }   // 21 Dec 2026: the reader's "Edit"
+  if (editCtx.kind === 'noteRead') { noteCommentCommit(editCtx.id); editNote(editCtx.id); return; }   // 21 Dec 2026: the reader's "Edit" (22 Dec: the comment saved first)
   const v1El = document.getElementById('edit-f1');
   const v2El = document.getElementById('edit-f2');
   const v1 = v1El ? v1El.value.trim() : '';
@@ -13101,6 +13128,73 @@ function renderTagPills() {
     s.onclick = () => toggleNoteTag(tag);
     el.appendChild(s);
   });
+}
+
+// ============================================================
+// NOTE COMMENT AND REVISED NOTES (22 Dec 2026, App Room; Dave's approval-note layout 22 Dec 10:43; calls 1-4 agreed by
+// Management 13:3x). Every note has a comment box under its checklist in the reader: talk it, type it, or write it (Scribble);
+// it saves itself as it's written (no Save). n.comment holds the words, n.commentAt when they last changed.
+// n.revisions = [{ at, body }]: revised versions of the note, added by Claude through the connector (update_note
+// add_revision), shown under the comment as "Revised note 1, 2…", oldest first, each dated and in full. The note and its
+// checklist ("Yes, I agree" / "No, it needs changing" are ordinary checklist items) stay as they are.
+// ============================================================
+let noteCommentTimer = null;
+function noteRevWhen(at) {
+  const d = new Date(Number(at) || Date.parse(at) || 0);
+  if (!d.getTime()) return '';
+  const fmt = { day: 'numeric', month: 'short' };
+  if (d.getFullYear() !== new Date().getFullYear()) fmt.year = 'numeric';
+  try { return d.toLocaleDateString(VFP_DATE_LOCALE, fmt) + ', ' + d.toLocaleTimeString(VFP_DATE_LOCALE, { hour: 'numeric', minute: '2-digit' }); }
+  catch (e) { return dateKey(d); }
+}
+function noteCommentBoxHtml(n) {
+  return '<div class="note-comment"><label for="note-comment">Comment</label>' +
+    '<div class="row"><textarea class="edit-input" id="note-comment" rows="3" maxlength="4000" placeholder="Talk it, type it, or write it"></textarea></div>' +
+    '<div class="note-comment-state" id="note-comment-state" aria-live="polite"></div></div>';
+}
+function noteRevisionsHtml(n) {
+  const revs = Array.isArray(n.revisions) ? n.revisions.filter(r => r && typeof r.body === 'string') : [];
+  return revs.map((r, i) => '<div class="note-rev" id="note-rev-' + (i + 1) + '"><div class="note-rev-head">Revised note ' + (i + 1) +
+    (noteRevWhen(r.at) ? ' <span>· ' + vfpText(noteRevWhen(r.at)) + '</span>' : '') + '</div>' +
+    '<div class="note-rev-body">' + vfpLinkHtml(r.body) + '</div></div>').join('');
+}
+// The box shows the saved comment. dataset.srv is the comment as the note last came in (opened, or changed by Claude);
+// dataset.dirty is set once anything is written in the box. A change Claude makes to the comment while the box is open is
+// taken in only if nothing has been written in the box; otherwise the box wins (no lost words).
+function noteCommentWire(n) {
+  const ta = document.getElementById('note-comment'); if (!ta) return;
+  ta.value = n.comment || ''; ta.dataset.noteId = String(n.id); ta.dataset.srv = String(n.comment || ''); ta.dataset.dirty = '';
+  ta.oninput = () => { ta.dataset.dirty = '1'; const st = document.getElementById('note-comment-state'); if (st) st.textContent = '';
+    clearTimeout(noteCommentTimer); noteCommentTimer = setTimeout(() => noteCommentCommit(n.id), 700); };
+  ta.onblur = () => noteCommentCommit(n.id);
+  ta.parentNode.appendChild(makeEditMic('note-comment'));
+}
+function noteCommentCommit(id) {
+  clearTimeout(noteCommentTimer); noteCommentTimer = null;
+  const ta = document.getElementById('note-comment');
+  if (!ta || ta.dataset.noteId !== String(id)) return;
+  const n = state.notes.find(x => x.id === id); if (!n) return;
+  const v = ta.value.trim().slice(0, 4000);
+  if (v === String(n.comment || '').trim()) return;
+  if (v) { n.comment = v; n.commentAt = Date.now(); } else { delete n.comment; delete n.commentAt; }
+  renderNotes();
+  try { persistNow(); } catch (e) {}
+  const st = document.getElementById('note-comment-state'); if (st) st.textContent = v ? 'Saved' : 'Comment cleared';
+}
+// After a change from the connector: the open note's mark and revised notes again. The note came in whole from the saved
+// planner, which may not have the comment being written yet: the box puts it back (and it is saved with the next save).
+// Only if Claude changed the comment itself and nothing has been written in the box does the box show Claude's words.
+function noteReaderRefresh() {
+  if (!editCtx || editCtx.kind !== 'noteRead') return;
+  const id = editCtx.id, n = state.notes.find(x => x.id === id); if (!n) return;
+  noteRefreshMarkBar(id);
+  const revs = document.getElementById('note-revs'); if (revs) revs.innerHTML = noteRevisionsHtml(n);
+  const ta = document.getElementById('note-comment');
+  if (!ta || ta.dataset.noteId !== String(id)) return;
+  const incoming = String(n.comment || '');
+  if (incoming !== ta.dataset.srv && !ta.dataset.dirty) ta.value = incoming;
+  else noteCommentCommit(id);
+  ta.dataset.srv = incoming;
 }
 
 // ============================================================
@@ -15543,7 +15637,7 @@ function commitCourseImport() {
 function courseTaskTouched(t, r) { return !!t.done || t.text !== r.text || !!t.memberMoved; }   // moved by the member: kept (19 Oct, Q1 b)
 function courseNoteTouched(n, r) {
   const cl = Array.isArray(n.checklist) ? n.checklist : [];
-  return n.title !== r.title || (n.body || '') !== (r.body || '') || cl.length !== r.checklist.length
+  return n.title !== r.title || (n.body || '') !== (r.body || '') || !!n.comment || cl.length !== r.checklist.length   /* 22 Dec 2026: a comment */
     || cl.some((x, i) => !!x.done || x.text !== r.checklist[i]);
 }
 function courseProjectTouched(p, r) {
