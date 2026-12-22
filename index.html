@@ -737,10 +737,14 @@ html, body {
   resize: none;
   line-height: 1.55;
 }
+/* 22 Dec 2026 (App Room, Dave's bug): the note's row never shrinks below its box. It used to shrink to make room for a
+   checklist (min-height 0), while the box kept its 10 lines, so the box ran on behind the Checklist and both were
+   unreadable. Now the row grows into spare space and the box fills it; when there isn't room, the sheet scrolls. */
 .modal-sheet.sheet-full .edit-row-grow {
-  flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0;
+  flex: 1 0 auto; display: flex; flex-direction: column;
 }
-.modal-sheet.sheet-full .edit-row-grow > div { flex: 1 1 auto; min-height: 0; }
+.modal-sheet.sheet-full .edit-row-grow > div { flex: 1 0 auto; align-items: stretch !important; }
+.modal-sheet.sheet-full .edit-row-grow > div > .field-mic { align-self: flex-start; }
 .modal-sheet.sheet-full #edit-note-cl-block { flex-shrink: 0; }
 .modal-sheet.sheet-full #edit-note-cl-list { max-height: 30vh; overflow-y: auto; }
 /* Inline edit pencil on rows/cards */
@@ -1360,7 +1364,29 @@ button.pm-box:hover { border-color: var(--orange); }
 .task-details { font-size: 12px; color: var(--text-mid); line-height: 1.5; margin-top: 3px; white-space: pre-line; overflow-wrap: anywhere; }
 .note-read-date { font-size: 12px; color: var(--text-light); margin: -4px 0 10px; }
 .note-read-body { font-size: 15px; color: var(--text); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 12px; }
-.note-read-cl .cl-hit { cursor: default; }
+.note-read-cl .cl-hit { cursor: pointer; }   /* 22 Dec 2026: ticks in the reader */
+/* 22 Dec 2026 (App Room): note read marks. Unread notes are bold with a dot; Come back to shows its reason under the title. */
+.note-card.note-unread .note-title { font-weight: 700; }
+.note-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--orange); margin-right: 7px; vertical-align: 2px; }
+.note-back-line { font-size: 12px; color: var(--text-mid); margin: -2px 0 6px; line-height: 1.4; overflow-wrap: anywhere; }
+.note-back-line b { color: var(--orange); font-weight: 600; }
+.notes-filter { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 10px; }
+.notes-filter .tag-pill { font-family: var(--font); }
+.notes-empty { font-size: 13px; color: var(--text-light); padding: 6px 2px 12px; }
+.note-mark-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.note-mark-btn { font-family: var(--font); font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--card, #fff); color: var(--navy); cursor: pointer; }
+.note-mark-btn.primary { background: var(--navy); color: var(--accent-on-navy); border-color: var(--navy); }
+.note-mark-state { font-size: 12px; font-weight: 600; color: var(--text-mid); }
+.note-mark-back { width: 100%; font-size: 13px; color: var(--text); line-height: 1.5; background: var(--bg, #f6f8fb); border-radius: var(--radius); padding: 8px 10px; overflow-wrap: anywhere; }
+.note-mark-back b { color: var(--orange); }
+.note-back-panel { width: 100%; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; }
+.note-back-panel label { font-size: 12px; font-weight: 600; color: var(--text-mid); }
+.note-back-panel .row { display: flex; gap: 6px; align-items: flex-start; }
+@media (min-width: 768px) {   /* the iPad and desktop type scale (phone size + 4) */
+  .note-back-line { font-size: 15px; } .note-mark-btn { font-size: 16px; padding: 8px 14px; } .note-mark-state { font-size: 15px; }
+  .note-mark-back { font-size: 16px; } .note-back-panel label { font-size: 15px; } .notes-empty { font-size: 16px; }
+}
 .note-tags { display: flex; gap: 5px; flex-wrap: wrap; }
 .ntag {
   font-size: 10px;
@@ -10456,12 +10482,16 @@ function editNote(id) {
 }
 
 // 21 Dec 2026 (App Room, brief 1505): A NOTE OPENS TO READ. The same full-size sheet as the editor, with the note's words
-// as words (their lines kept), its links, numbers, emails and addresses tappable, its checklist and tags. Nothing in it
-// can change the note: no boxes, and closing it saves nothing. "Edit" opens the editor (editNote) on the same sheet.
+// as words (their lines kept), its links, numbers, emails and addresses tappable, its checklist and tags. Its words can't
+// be changed here (no boxes), and closing it saves nothing. "Edit" opens the editor (editNote) on the same sheet.
+// 22 Dec 2026 (App Room, Dave's bug): the checklist ticks here with one tap and saves at once (Dave approves work by
+// ticking), the same as in the editor. A link inside an item opens the link and doesn't tick.
 function openNoteReader(id) {
   const n = state.notes.find(x => x.id === id);
   if (!n) return;
   editCtx = { kind: 'noteRead', id };
+  // 22 Dec 2026 (App Room): note read marks. Opening an Unread note marks it Read. A Come-back-to note stays flagged.
+  if (n.mark === 'unread') { delete n.mark; renderNotes(); try { persistNow(); } catch (e) {} }
   document.getElementById('edit-modal-title').innerHTML = vfpLinkHtml(n.title || 'Note');
   const sheet = document.querySelector('#edit-modal .modal-sheet');
   if (sheet) sheet.classList.add('sheet-full');
@@ -10471,10 +10501,13 @@ function openNoteReader(id) {
   if (delBtn) delBtn.style.display = 'none';
   let h = '';
   if (n.created) h += '<div class="note-read-date">Captured ' + vfpText(capDayLabel(n.created)) + '</div>';
+  h += '<div class="note-mark-bar" id="note-mark-bar">' + noteMarkBarHtml(n) + '</div>';   // 22 Dec 2026: read marks
   if (n.body) h += '<div class="note-read-body">' + vfpLinkHtml(n.body) + '</div>';
   if (Array.isArray(n.checklist) && n.checklist.length) {
-    h += '<div class="cl-list note-read-cl">' + n.checklist.map(c =>
-      '<div class="checklist-item"><div class="cl-hit"><div class="cl-box' + (c && c.done ? ' done' : '') + '"></div>' +
+    h += '<div class="cl-list note-read-cl">' + n.checklist.map((c, i) =>
+      '<div class="checklist-item"><div class="cl-hit" role="checkbox" tabindex="0" aria-checked="' + (c && c.done ? 'true' : 'false') + '"' +
+      ' onclick="noteReadTick(event,' + n.id + ',' + i + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();noteReadTick(event,' + n.id + ',' + i + ');}">' +
+      '<div class="cl-box' + (c && c.done ? ' done' : '') + '"></div>' +
       '<div class="cl-text' + (c && c.done ? ' done' : '') + '">' + vfpLinkHtml(c && c.text) + '</div></div></div>').join('') + '</div>';
   }
   if (Array.isArray(n.tags) && n.tags.length) h += '<div class="note-tags" style="margin-top:10px">' + n.tags.map(t => '<span class="ntag">#' + vfpText(t) + '</span>').join('') + '</div>';
@@ -10482,6 +10515,22 @@ function openNoteReader(id) {
   wrap.innerHTML = '<div class="note-read">' + h + '</div>';
   wrap.scrollTop = 0;
   document.getElementById('edit-modal').classList.add('open');
+}
+
+// 22 Dec 2026: a tick in the note reader. Saves through toggleChecklistItem (as the editor does) and redraws only that row,
+// so the reader keeps its place.
+function noteReadTick(ev, noteId, i) {
+  if (ev && ev.target && ev.target.closest && ev.target.closest('a')) return;   // a link in the item: open it, no tick
+  if (!editCtx || editCtx.kind !== 'noteRead' || editCtx.id !== noteId) return;
+  toggleChecklistItem(noteId, i);
+  const n = state.notes.find(x => x.id === noteId);
+  const c = n && Array.isArray(n.checklist) ? n.checklist[i] : null;
+  const hit = ev && ev.currentTarget;
+  if (!c || !hit) return;
+  hit.setAttribute('aria-checked', c.done ? 'true' : 'false');
+  const box = hit.querySelector('.cl-box'), txt = hit.querySelector('.cl-text');
+  if (box) box.classList.toggle('done', !!c.done);
+  if (txt) txt.classList.toggle('done', !!c.done);
 }
 
 // The checklist is part of the note — a full-size editor without it is half a note.
@@ -13054,6 +13103,118 @@ function renderTagPills() {
   });
 }
 
+// ============================================================
+// NOTE READ MARKS (22 Dec 2026, App Room; AI Business Coach NZ Management brief 13:3x, Dave's go 13:00).
+// A note is Unread (n.mark = 'unread'), Read (no mark) or Come back to (n.mark = 'back', with n.backReason, n.backDay and
+// n.backTaskId, the task it made on that day). Notes saved before this have no mark, so they count as Read. Notes that arrive
+// from elsewhere (Claude, a group) start Unread; a note the member writes in the app starts Read. The filter isn't saved.
+// ============================================================
+let notesFilter = 'all';
+const NOTE_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function noteMarkOf(n) { return n && n.mark === 'unread' ? 'unread' : (n && n.mark === 'back' ? 'back' : 'read'); }
+function noteDayKey(n) { return n && n.created ? dateKey(new Date(n.created)) : dateKey(today); }
+// "22 Dec" (or "Dec 22" where the device writes the month first, as the rest of the app does), with the year when it isn't
+// this year: the note's date in the task "<title> – see note <date>" (Franklin method).
+function noteDateShort(n) {
+  const d = new Date(n && n.created ? n.created : Date.now());
+  const fmt = { day: 'numeric', month: 'short' };
+  if (d.getFullYear() !== new Date().getFullYear()) fmt.year = 'numeric';
+  try { return d.toLocaleDateString(VFP_DATE_LOCALE, fmt); } catch (e) { return d.getDate() + ' ' + NOTE_MON[d.getMonth()]; }
+}
+function noteBackTaskText(n) { return String(n.title || 'Note').slice(0, 400) + ' – see note ' + noteDateShort(n); }
+function notesInOrder(list) {
+  return list.map((n, i) => ({ n, i, k: noteDayKey(n), top: noteMarkOf(n) === 'read' ? 1 : 0 }))
+    .sort((a, b) => (a.k < b.k ? 1 : a.k > b.k ? -1 : 0) || (a.top - b.top) || (a.i - b.i)).map(x => x.n);
+}
+function notesFilterBar(list) {
+  const c = { all: list.length, unread: 0, back: 0 };
+  list.forEach(n => { const m = noteMarkOf(n); if (m !== 'read') c[m]++; });
+  const bar = document.createElement('div');
+  bar.className = 'notes-filter'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Show notes');
+  [['all', 'All'], ['unread', 'Unread'], ['back', 'Come back to']].forEach(([k, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tag-pill' + (notesFilter === k ? ' on' : '');
+    b.setAttribute('aria-pressed', notesFilter === k ? 'true' : 'false'); b.dataset.filter = k;
+    b.textContent = label + (k === 'all' ? '' : ' (' + c[k] + ')');
+    b.onclick = () => { notesFilter = k; renderNotes(); };
+    bar.appendChild(b);
+  });
+  return bar;
+}
+function noteBackLineHtml(n) {
+  return '<b>Come back to</b>' + (n.backDay ? ' · ' + vfpText(formatDateNice(n.backDay)) : '') + (n.backReason ? ': ' + vfpText(n.backReason) : '');
+}
+function noteMarkBarHtml(n) {
+  const m = noteMarkOf(n), id = n.id;
+  if (m === 'back') return '<div class="note-mark-back">' + noteBackLineHtml(n) + '</div>' +
+    '<button type="button" class="note-mark-btn primary" onclick="noteMarkRead(' + id + ')">Mark read</button>' +
+    '<button type="button" class="note-mark-btn" onclick="noteOpenBack(' + id + ')">Change</button>';
+  return (m === 'unread' ? '<span class="note-mark-state"><span class="note-dot"></span>Unread</span>' +
+      '<button type="button" class="note-mark-btn" onclick="noteMarkRead(' + id + ')">Mark read</button>'
+    : '<button type="button" class="note-mark-btn" onclick="noteMarkUnread(' + id + ')">Mark unread</button>') +
+    '<button type="button" class="note-mark-btn" onclick="noteOpenBack(' + id + ')">Come back to</button>';
+}
+function noteRefreshMarkBar(id) {
+  const n = state.notes.find(x => x.id === id), bar = document.getElementById('note-mark-bar');
+  if (n && bar && editCtx && editCtx.kind === 'noteRead' && editCtx.id === id) bar.innerHTML = noteMarkBarHtml(n);
+}
+function noteMarksSaved(id) { renderNotes(); noteRefreshMarkBar(id); try { persistNow(); } catch (e) {} }
+function noteMarkUnread(id) {
+  const n = state.notes.find(x => x.id === id); if (!n) return;
+  n.mark = 'unread'; delete n.backReason; delete n.backDay; delete n.backTaskId;
+  noteMarksSaved(id); showToast('Marked unread');
+}
+async function noteMarkRead(id) {
+  const n = state.notes.find(x => x.id === id); if (!n) return;
+  const t = n.mark === 'back' && n.backTaskId != null ? state.tasks.find(x => x.id === n.backTaskId) : null;
+  if (t && !t.done) {
+    const yes = await vfpAsk({ title: 'Tick off its task too?', sub: '“' + t.text + '” on ' + formatDateNice(t.date), ok: 'Tick it off' });
+    if (yes) { t.done = true; try { projTaskTicked(t); } catch (e) {} renderTasks(); renderCalStrip(); }
+  }
+  delete n.mark; delete n.backReason; delete n.backDay; delete n.backTaskId;
+  noteMarksSaved(id); showToast('Marked read');
+}
+// Come back to: a short reason (talk, type or write it) and an optional day, in the reader.
+function noteOpenBack(id) {
+  const n = state.notes.find(x => x.id === id), bar = document.getElementById('note-mark-bar'); if (!n || !bar) return;
+  bar.innerHTML = '<div class="note-back-panel" id="note-back-panel">' +
+    '<label for="note-back-reason">Why come back to it?</label>' +
+    '<div class="row"><textarea class="edit-input" id="note-back-reason" rows="2" maxlength="500" placeholder="Talk it, type it, or write it"></textarea></div>' +
+    '<label for="note-back-day">Day to come back to it (optional; adds a task that day)</label>' +
+    '<input class="edit-input" type="date" id="note-back-day">' +
+    '<div class="row" style="gap:8px;margin-top:4px"><button type="button" class="note-mark-btn primary" onclick="noteSaveBack(' + id + ')">Save</button>' +
+    '<button type="button" class="note-mark-btn" onclick="noteRefreshMarkBar(' + id + ')">Cancel</button></div></div>';
+  const ta = document.getElementById('note-back-reason');
+  ta.value = n.backReason || '';
+  document.getElementById('note-back-day').value = n.backDay || '';
+  ta.parentNode.appendChild(makeEditMic('note-back-reason'));
+  setTimeout(() => { try { ta.focus(); } catch (e) {} }, 50);
+}
+function noteSaveBack(id) {
+  const n = state.notes.find(x => x.id === id); if (!n) return;
+  const reason = (document.getElementById('note-back-reason').value || '').trim().slice(0, 500);
+  const day = document.getElementById('note-back-day').value || '';
+  n.mark = 'back';
+  if (reason) n.backReason = reason; else delete n.backReason;
+  let msg = 'Marked to come back to';
+  if (day) {
+    n.backDay = day;
+    let t = n.backTaskId != null ? state.tasks.find(x => x.id === n.backTaskId) : null;
+    if (t && !t.done) {   // the task it made already: move it to the new day
+      if (t.date !== day) { t.date = day; t.origDate = day; }
+      msg = 'Task moved to ' + formatDateNice(day);
+    } else if (!isPremium() && state.tasks.filter(x => x.date === day).length >= 5) {
+      msg = 'Marked to come back to. Free plan: that day already has 5 tasks, so no task was added';
+    } else {
+      t = { id: Date.now(), text: noteBackTaskText(n), p: 'B', done: false, date: day, origDate: day };
+      state.tasks.push(t); n.backTaskId = t.id;
+      msg = 'Task added for ' + formatDateNice(day);
+    }
+    renderTasks(); renderCalStrip();
+  } else delete n.backDay;
+  noteMarksSaved(id); showToast(msg);
+}
+
 function renderNotes() {
   renderTagPills();
   const el = document.getElementById('notes-list');
@@ -13062,12 +13223,24 @@ function renderNotes() {
   // same renderer, same rows, one presentation-time filter. Classic shows all.
   const pvDay = (typeof pvDailyActive === 'function' && pvDailyActive()) ? viewingDate : null;
   let pvShown = 0;
-  state.notes.forEach(n => {
-    if (pvDay && !pvNoteOnDay(n, pvDay)) return;
+  // 22 Dec 2026 (App Room): note read marks. Notes stay grouped by their day, newest day first; within a day, Unread and
+  // Come-back-to notes come first, then Read. The filter (All · Unread · Come back to) sits at the top of the list, inside it,
+  // so it moves with the list into Planner view.
+  const dayNotes = (state.notes || []).filter(n => !pvDay || pvNoteOnDay(n, pvDay));
+  el.appendChild(notesFilterBar(dayNotes));
+  const shownNotes = notesInOrder(dayNotes).filter(n => notesFilter === 'all' || noteMarkOf(n) === notesFilter);
+  if (!shownNotes.length && notesFilter !== 'all') {
+    const e = document.createElement('div'); e.className = 'notes-empty';
+    e.textContent = notesFilter === 'unread' ? 'No unread notes.' : 'No notes to come back to.';
+    el.appendChild(e);
+  }
+  shownNotes.forEach(n => {
     pvShown++;
+    const mk = noteMarkOf(n);
     const card = document.createElement('div');
-    card.className = 'note-card';
-    let inner = `<div style="display:flex;align-items:flex-start;gap:6px"><div class="note-title" style="flex:1">${vfpText(n.title)}</div><button class="row-edit" title="Set reminder" onclick="remindForItem('note',${n.id})"><i class="ti ti-bell"></i></button><button class="row-edit" title="Edit" onclick="editNote(${n.id})"><i class="ti ti-pencil"></i></button></div>`;
+    card.className = 'note-card' + (mk === 'unread' ? ' note-unread' : '');
+    let inner = `<div style="display:flex;align-items:flex-start;gap:6px"><div class="note-title" style="flex:1">${mk === 'unread' ? '<span class="note-dot" role="img" aria-label="Unread"></span>' : ''}${vfpText(n.title)}</div><button class="row-edit" title="Set reminder" onclick="remindForItem('note',${n.id})"><i class="ti ti-bell"></i></button><button class="row-edit" title="Edit" onclick="editNote(${n.id})"><i class="ti ti-pencil"></i></button></div>`;
+    if (mk === 'back') inner += `<div class="note-back-line">${noteBackLineHtml(n)}</div>`;   // 22 Dec 2026: the reason under the title
     if (n.created && !pvDay) inner += `<div style="font-size:11px;color:var(--text-light);margin-top:1px">${capDayLabel(n.created)}</div>`;
     if (n.body) inner += `<div class="note-body">${vfpLinkHtml(n.body)}</div>`;   // 21 Dec 2026: links, numbers, emails and addresses tap
     if (n.checklist && n.checklist.length) {
@@ -17765,7 +17938,7 @@ function vfpAcceptInto(s) {
     if (mine(state.notes)) return 'ok';
     if (!isPremium() && (state.notes || []).length >= 10) return 'Free plan: up to 10 notes — upgrade for unlimited';
     const cl = Array.isArray(it.checklist) && it.checklist.length ? it.checklist.map(c => ({ text: vfpSafe(c.text, 200), done: !!c.done })) : null;
-    state.notes.unshift({ id: now, created: now, title: vfpSafe(it.title || 'Note', 200), body: vfpSafe(it.body, 20000), tags: [], checklist: cl, fromSend: s.id });
+    state.notes.unshift({ id: now, created: now, title: vfpSafe(it.title || 'Note', 200), body: vfpSafe(it.body, 20000), tags: [], checklist: cl, fromSend: s.id, mark: 'unread' });   // 22 Dec 2026: arrives Unread
     renderNotes();
   } else if (s.kind === 'shopping') {
     const list = findShopListByName('Shopping') || shopLists()[0];
