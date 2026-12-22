@@ -5063,12 +5063,22 @@ function vfpMcpStart() {
 }
 
 // ---- Load the signed-in user's saved planner from Supabase ----
+// 23 Dec 2026 (App Room, hotfix Q15): nothing is saved until the planner has loaded. Before, a planner that failed to
+// load (a server error, or the signal dropping as the app opened) opened as the starter sample, and the autosave then
+// saved that over the member's saved planner. Now the app tries the load again every 15 seconds, and saves only after.
+let vfpLoaded = false;
+setInterval(async () => {
+  if (!sb || !authUserId || isDemo || vfpLoaded) return;
+  const r = await loadState();
+  if (r !== null) { try { renderAll(); } catch (e) {} }
+}, 15000);
 async function loadState() {
   if (!sb || !authUserId) return;
   await vfpMcpMark();   // Claude connector step 3: before the planner is read, so no later change is missed
   const { data, error } = await sb.from('planner_state')
     .select('data,updated_at').eq('user_id', authUserId).maybeSingle();
   if (error) { console.warn('Supabase load error:', error.message); return null; }
+  vfpLoaded = true;   // hotfix Q15
   vfpSavedAt = (data && data.updated_at) || null;   // 15 Dec 2026: see vfpSaveRow
   if (data && data.data) applyState(data.data);
   lastSavedJSON = JSON.stringify(serializeState());
@@ -5122,6 +5132,7 @@ let savingSince = 0;   // watchdog: a save that hangs (e.g. laptop slept mid-sav
                        // no-ops EVERY later save until reload (the P1 Fix-3 drop).
 async function persistNow() {
   if (!sb || !authUserId || isDemo) return;
+  if (!vfpLoaded) return;   // hotfix Q15: the planner hasn't loaded, so nothing is saved over the saved one
   if (saving) {
     if (Date.now() - savingSince < 15000) return;   // a real save is in flight
     console.warn('persist watchdog: clearing a stuck save flag');
@@ -5145,6 +5156,7 @@ async function persistNow() {
 // commit). Returns { ok, error }.
 async function persistCritical() {
   if (!sb || !authUserId || isDemo) return { ok: false, error: 'Not signed in' };
+  if (!vfpLoaded) return { ok: false, error: '' };   // hotfix Q15
   if (saving && Date.now() - savingSince < 15000) {
     await new Promise(r => setTimeout(r, 1200));     // let an in-flight save finish
   }
@@ -5967,6 +5979,7 @@ async function signUp() {
     return;
   }
   authUserId = data.user.id;
+  vfpLoaded = true;   // hotfix Q15: a new account has no saved planner yet: the one started here is its planner
   vfpSignupCheck();   // signed in at once (no email check): CompleteRegistration once (only after Accept)
   state.user = { name, email };
   authMsg('');
