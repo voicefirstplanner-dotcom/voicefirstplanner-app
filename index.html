@@ -10,6 +10,25 @@
 <meta name="apple-mobile-web-app-title" content="VoiceFirstPlanner">
 <link rel="manifest" href="manifest.json">
 <script>
+// 23 Dec 2026 (App Room, iOS W1): THE iPHONE AND iPAD APP (Capacitor). The app adds "VFP-iOS/1" to its user agent, and
+// Capacitor reports the platform 'ios'. ?ios=1 turns it on in any browser for checking (this window only), ?ios=0 turns
+// it off. Until App Store billing (W3) nothing is sold in it, so it also runs as the Google Play app does (window.VFP_PLAY,
+// set below): no prices, no Website button, no cookie banner, no Meta Pixel, no Rewardful. window.VFP_IOS says which.
+(function () {
+  var on = false;
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.get('ios') === '0') sessionStorage.removeItem('vfp-ios');
+    if (q.get('ios') === '1') sessionStorage.setItem('vfp-ios', '1');
+    on = /\bVFP-iOS\/\d/.test(navigator.userAgent || '')
+      || !!(window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'ios')
+      || sessionStorage.getItem('vfp-ios') === '1';
+  } catch (e) {}
+  window.VFP_IOS = on;
+  if (on) document.documentElement.classList.add('vfp-ios');
+})();
+</script>
+<script>
 // 14 Dec 2026 (App Room, Google Play stage 1): THE GOOGLE PLAY APP. Chrome opens the Play app with the referrer
 // android-app://com.voicefirstdayplanner.app, on its first page only, so the answer is kept for this window
 // (sessionStorage: the Play app's window, never shared with a browser tab). ?play=1 turns it on in any browser
@@ -23,6 +42,7 @@
     if ((document.referrer || '').indexOf('android-app://com.voicefirstdayplanner.app') === 0 || q.get('play') === '1') sessionStorage.setItem('vfp-play', '1');
     on = sessionStorage.getItem('vfp-play') === '1';
   } catch (e) {}
+  if (window.VFP_IOS) on = true;   // 23 Dec 2026 (iOS W1): the iPhone and iPad app sells nothing either, until W3
   window.VFP_PLAY = on;
   if (on) document.documentElement.classList.add('vfp-play');
 })();
@@ -64,6 +84,10 @@ window.vfpRewardfulStart();
 /* 14 Dec 2026 (App Room, Google Play stage 1): in the Google Play app (html.vfp-play) nothing that sells or leads to selling. */
 html.vfp-play:not(.vfp-play-billing) #set-plan-action, html.vfp-play #set-bf-row, html.vfp-play #gj-upgrade, html.vfp-play #web-btn,
 html.vfp-play #web-pill, html.vfp-play:not(.vfp-play-billing) #upgrade-plans, html.vfp-play #upgrade-course-btn, html.vfp-play #auth-buy-note,
+/* 23 Dec 2026 (iOS W3): in the iPhone and iPad app the buttons carry Apple's own price (displayPrice); the website's price lines,
+   per-month figures and savings are not shown there. */
+html.vfp-ios #upgrade-plans .pro-price, html.vfp-ios #upgrade-plans .pro-price + div, html.vfp-ios #lifetime-offer-line,
+html.vfp-ios #pro-modal-priceline { display: none !important; }
 html.vfp-play #auth-bf-note, html.vfp-play #set-cookie-row, html.vfp-play #vfp-consent, html.vfp-play:not(.vfp-play-billing) #pro-upgrade-modal,
 html.vfp-play:not(.vfp-play-billing) #lifetime-pro-ask-modal, html.vfp-play #set-web-row, html.vfp-play #gp-buy-modal, html.vfp-play #bf-note-modal { display: none !important; }
 .vfp-play-only { display: none; }
@@ -3025,6 +3049,15 @@ body.pv #pv-slot-notes .note-card.pv-note:not(.pv-note-open) .checklist-item:nth
   cursor: pointer; white-space: nowrap;
 }
 body.pv #demo-banner { position: relative; z-index: 3; }
+/* 23 Dec 2026 (W7): the no-signal bar, the same notice treatment as the guest banner. */
+#offline-bar {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+  gap: 6px 12px; padding: 10px 14px; background: var(--notice-bg);
+  border-bottom: 1px solid var(--notice-edge); color: var(--navy);
+  font-size: 13.5px; line-height: 1.4; text-align: center;
+}
+#offline-bar strong { font-weight: 800; }
+body.pv #offline-bar { position: relative; z-index: 3; }
 
 /* ---- SCHEDULE LABELS: OPT OUT OF BROWSER FONT BOOSTING (15 Aug, amend 3) ----
    Chrome and iOS WebKit silently inflate text they judge too small — "font
@@ -3144,6 +3177,10 @@ body.pv #demo-banner { position: relative; z-index: 3; }
   <!-- DEMO BANNER — guest sessions only. Persistent by design: not dismissible,
        not a toast, still there on a later visit. The behaviour (nothing saved)
        is honest; this is the app saying so. -->
+  <!-- 23 Dec 2026 (App Room, W7): shown while the planner is open with no signal, or a save is waiting for signal. -->
+  <div id="offline-bar" role="status" style="display:none">
+    <span><strong>No signal right now.</strong> Your changes are kept on this device and saved when you're back online.</span>
+  </div>
   <div id="demo-banner" style="display:none">
     <span><strong>You're in the demo — nothing here is saved.</strong> Create a free account to keep your plan.</span>
     <button onclick="demoToSignUp()">Create free account →</button>
@@ -4101,11 +4138,12 @@ body.pv #demo-banner { position: relative; z-index: 3; }
 </div>
 <!-- 14 Dec 2026 (App Room, Google Play stage 1): Settings › Account › Delete account. Sends a request (saved in feedback,
      kind account_delete, and emailed to Dave); the account and its data are then deleted by hand. Also opened by ?delete-account=1. -->
-<div class="modal-overlay" id="delete-acct-modal" role="dialog" aria-labelledby="da-title" aria-describedby="da-sub" onclick="if(event.target===this)vfpDeleteClose()">
+<div class="modal-overlay" id="delete-acct-modal" role="dialog" aria-labelledby="da-title" aria-describedby="da-sub da-ios" onclick="if(event.target===this)vfpDeleteClose()">
   <div class="modal-sheet">
     <div class="modal-handle"></div>
     <div class="modal-title" id="da-title"></div>
     <div class="modal-sub" id="da-sub"></div>
+    <div class="modal-sub" id="da-ios" style="display:none"></div>
     <button class="modal-cta" id="da-go" style="background:var(--danger-text);color:#fff" onclick="vfpDeleteSend()"></button>
     <button class="modal-close-btn" id="da-close" onclick="vfpDeleteClose()"></button>
   </div>
@@ -5076,23 +5114,138 @@ function vfpMcpStart() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') vfpMcpPoll(); });
 }
 
+// ============================================================
+// OPENING WITH NO SIGNAL (23 Dec 2026, App Room, W7; Dave, 3 Nov)
+// sw.js keeps the app's own files, so the page opens with no signal. The planner itself is kept here, on this device
+// (IndexedDB, one record per account, never sent anywhere): every time it loads or saves, and every change made with no
+// signal (marked "pending"). With no signal the app opens from that copy; changes are kept on the device and saved to
+// the account as soon as there is signal again, through the same checked save as always (vfpSaveRow), with Claude's
+// changes made in between taken in first. Signing out removes the copy, unless it holds changes not yet saved.
+// On the way (report before fix): before this, a planner that failed to load (a blip) opened empty, and the autosave
+// could then save that empty planner over the saved one. Now nothing is saved until the planner has loaded.
+// ============================================================
+const VFP_DEV_DB = 'vfp-device', VFP_DEV_STORE = 'planner';
+let vfpLoaded = false;        // the planner on screen is the account's (from the server, or the copy on this device)
+let vfpFromDevice = false;    // opened from the copy on this device; saved to the account when signal returns
+let vfpDevJSON = null, vfpDevPending = false, vfpDevNoSignal = false, vfpDevEnt = null, vfpDevDbP = null, vfpReconnecting = false;
+// Opened from the sign-in Supabase keeps on this device, with no signal to renew it: until signal returns, the app asks
+// Supabase nothing at start (each request would wait for the renewal to give up, about 30 seconds).
+let vfpNoSignalStart = false;
+function vfpDevDb() {
+  if (!vfpDevDbP) vfpDevDbP = new Promise((res) => {
+    try {
+      const r = indexedDB.open(VFP_DEV_DB, 1);
+      r.onupgradeneeded = () => { try { r.result.createObjectStore(VFP_DEV_STORE, { keyPath: 'uid' }); } catch (e) {} };
+      r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null);
+    } catch (e) { res(null); }
+  });
+  return vfpDevDbP;
+}
+function vfpDevTx(mode, fn) {
+  return vfpDevDb().then((db) => new Promise((res) => {
+    if (!db) return res(null);
+    try { const q = fn(db.transaction(VFP_DEV_STORE, mode).objectStore(VFP_DEV_STORE)); q.onsuccess = () => res(q.result === undefined ? true : q.result); q.onerror = () => res(null); }
+    catch (e) { res(null); }
+  }));
+}
+const vfpDevGet = (uid) => uid ? vfpDevTx('readonly', (st) => st.get(uid)).then((r) => (r && r.uid ? r : null)) : Promise.resolve(null);
+const vfpDevPut = (rec) => vfpDevTx('readwrite', (st) => st.put(rec));
+const vfpDevDel = (uid) => vfpDevTx('readwrite', (st) => st.delete(uid));
+// Keep the planner on this device. pending: it holds changes the account doesn't have yet. noSignal: those changes were
+// made, or failed to save, with no signal (it stays so until the account has them). A save cut short by the app closing
+// while there was signal is not that: see loadState.
+async function vfpDevKeep(data, json, pending, noSignal) {
+  if (!authUserId || isDemo || !data) return;
+  const ns = !!pending && (!!noSignal || (vfpDevPending && vfpDevNoSignal));
+  if (json === vfpDevJSON && !!pending === vfpDevPending && ns === vfpDevNoSignal) return;
+  const ok = await vfpDevPut({ uid: authUserId, data, savedAt: vfpSavedAt, pending: !!pending, noSignal: ns, at: new Date().toISOString(), ent: vfpDevEnt });
+  if (ok) { vfpDevJSON = json; vfpDevPending = !!pending; vfpDevNoSignal = ns; }
+}
+// No signal (or the request never got an answer), as opposed to a refusal.
+function vfpNoSignal(err) {
+  try { if (navigator.onLine === false) return true; } catch (e) {}
+  const m = String((err && (err.message || err.name)) || err || '');
+  return /Failed to fetch|Load failed|NetworkError|network|AuthRetryableFetchError|fetch failed/i.test(m);
+}
+// The account signed in on this device, as Supabase keeps it (used only when there is no signal to check it).
+function vfpStoredUser() {
+  try {
+    const k = 'sb-' + new URL(SUPABASE_URL).hostname.split('.')[0] + '-auth-token';
+    const s = JSON.parse(localStorage.getItem(k) || 'null');
+    const u = s && (s.user || (s.currentSession && s.currentSession.user));
+    return u && u.id ? u : null;
+  } catch (e) { return null; }
+}
+function vfpOfflineBar(on) {
+  const el = document.getElementById('offline-bar');
+  if (el) el.style.display = on ? 'flex' : 'none';
+}
+// Claude's changes made after `base` (when the copy on this device was last saved) are taken in at the next save.
+async function vfpMcpMarkFrom(base) {
+  if (!sb || !authUserId || !base) return;
+  try {
+    const since = new Date(Date.parse(base) - 10000).toISOString();
+    const { data, error } = await sb.from('vfp_mcp_changes').select('id').eq('user_id', authUserId)
+      .gt('made_at', since).order('id', { ascending: true }).limit(1);
+    if (error) return;
+    if (Array.isArray(data) && data.length) vfpMcpSeen = Math.max(0, (Number(data[0].id) || 1) - 1);
+    else if (vfpMcpSeen == null) await vfpMcpMark();
+  } catch (e) {}
+}
+// Signal is back (or the planner failed to load before): load or save, once.
+async function vfpReconnect() {
+  if (vfpReconnecting || !sb || !authUserId || isDemo || (vfpLoaded && !vfpFromDevice)) return;
+  vfpReconnecting = true;
+  vfpNoSignalStart = false;
+  try {
+    const { error } = await sb.from('planner_state').select('updated_at').eq('user_id', authUserId).maybeSingle();
+    if (error) return;                                             // still no signal: tried again later
+    if (!vfpLoaded) {                                              // it never loaded: load it now
+      const r = await loadState();
+      if (r === null) return;
+      try { renderAll(); } catch (e) {}
+    } else {
+      // What's on screen is kept on this device first (changed here with no signal), then the planner is loaded:
+      // loadState puts this device's changes back on top when it should, with Claude's changes made since taken in,
+      // or takes the saved planner as it is now (nothing changed here; Claude or another device may have changed it).
+      const json = JSON.stringify(serializeState());
+      if (json !== vfpDevJSON) await vfpDevKeep(JSON.parse(json), json, true, true);
+      const r = await loadState();
+      if (r === null || vfpFromDevice) return;                     // no answer after all: tried again later
+      try { renderAll(); } catch (e) {}
+      await persistNow();
+    }
+    vfpFromDevice = false;
+    vfpOfflineBar(false);
+    try { loadEntitlement(); } catch (e) {}
+  } finally { vfpReconnecting = false; }
+}
+window.addEventListener('online', () => { setTimeout(vfpReconnect, 1500); });
+setInterval(() => { if (authUserId && (!vfpLoaded || vfpFromDevice) && navigator.onLine !== false) vfpReconnect(); }, 15000);
+
 // ---- Load the signed-in user's saved planner from Supabase ----
-// 23 Dec 2026 (App Room, hotfix Q15): nothing is saved until the planner has loaded. Before, a planner that failed to
-// load (a server error, or the signal dropping as the app opened) opened as the starter sample, and the autosave then
-// saved that over the member's saved planner. Now the app tries the load again every 15 seconds, and saves only after.
-let vfpLoaded = false;
-setInterval(async () => {
-  if (!sb || !authUserId || isDemo || vfpLoaded) return;
-  const r = await loadState();
-  if (r !== null) { try { renderAll(); } catch (e) {} }
-}, 15000);
 async function loadState() {
   if (!sb || !authUserId) return;
-  await vfpMcpMark();   // Claude connector step 3: before the planner is read, so no later change is missed
-  const { data, error } = await sb.from('planner_state')
+  // W7: no signal: the account isn't asked (the copy on this device is used, below).
+  const offline = vfpNoSignalStart || navigator.onLine === false;
+  if (!offline) await vfpMcpMark();   // Claude connector step 3: before the planner is read, so no later change is missed
+  const { data, error } = offline ? { data: null, error: { message: 'no signal' } } : await sb.from('planner_state')
     .select('data,updated_at').eq('user_id', authUserId).maybeSingle();
-  if (error) { console.warn('Supabase load error:', error.message); return null; }
-  vfpLoaded = true;   // hotfix Q15
+  const dev = await vfpDevGet(authUserId);   // W7: the copy on this device, if any
+  if (dev && dev.ent) vfpDevEnt = dev.ent;
+  if (error) {
+    console.warn('Supabase load error:', error.message);
+    // W7: no signal (or no answer): open the planner kept on this device. Nothing is saved to the account until it's back.
+    if (dev && dev.data) {
+      applyState(dev.data);
+      vfpSavedAt = dev.savedAt || null;
+      vfpDevJSON = JSON.stringify(serializeState()); vfpDevPending = !!dev.pending; vfpDevNoSignal = !!(dev.pending && dev.noSignal);
+      lastSavedJSON = dev.pending ? null : vfpDevJSON;
+      vfpFromDevice = true; vfpLoaded = true;
+      return true;
+    }
+    return null;   // nothing loaded, so nothing is saved over the saved planner (vfpLoaded stays false)
+  }
   vfpSavedAt = (data && data.updated_at) || null;   // 15 Dec 2026: see vfpSaveRow
   if (data && data.data) applyState(data.data);
   lastSavedJSON = JSON.stringify(serializeState());
@@ -5100,6 +5253,22 @@ async function loadState() {
   if (data && data.data) { try { calImportCleanOldRows(); } catch (e) { console.warn('calendar clean skipped:', e.message); } }
   if (data && data.data) { try { calImportRepeatsOnce(); } catch (e) { console.warn('calendar repeats pass skipped:', e.message); } }   // 7 Nov 2026
   if (data && data.data) { try { noteLinkTasksOnce(); } catch (e) { console.warn('note links pass skipped:', e.message); } }   // 23 Dec 2026
+  vfpFromDevice = false; vfpLoaded = true;
+  if (dev && dev.pending && dev.data) {
+    // W7: changes made on this device and not saved to the account yet. They go back on top, and the autosave saves them,
+    // when nothing was saved to the account since this copy was based on it, or when they were made with no signal; then,
+    // if the planner was saved since (by Claude or another device), Claude's changes made since are taken in first.
+    // A save cut short by the app closing while there was signal, with the planner saved since: the saved planner is
+    // taken, as before W7 (so a newer change from another device is never put back to this device's older copy).
+    const same = (dev.savedAt || null) === vfpSavedAt;
+    if (same || dev.noSignal) {
+      applyState(dev.data);
+      vfpDevJSON = JSON.stringify(serializeState()); vfpDevPending = true; vfpDevNoSignal = !!dev.noSignal;
+      if (!same) { vfpSavedAt = dev.savedAt || null; await vfpMcpMarkFrom(dev.savedAt); await vfpMcpCatchUp(); }
+      return true;
+    }
+  }
+  if (data && data.data) await vfpDevKeep(JSON.parse(lastSavedJSON), lastSavedJSON, false);   // W7: kept for opening with no signal
   return !!(data && data.data);   // true: a saved planner; false: none yet (Sign in with Apple, 1 Oct)
 }
 
@@ -5147,7 +5316,7 @@ let savingSince = 0;   // watchdog: a save that hangs (e.g. laptop slept mid-sav
                        // no-ops EVERY later save until reload (the P1 Fix-3 drop).
 async function persistNow() {
   if (!sb || !authUserId || isDemo) return;
-  if (!vfpLoaded) return;   // hotfix Q15: the planner hasn't loaded, so nothing is saved over the saved one
+  if (!vfpLoaded) return;   // W7: the planner hasn't loaded, so nothing is saved over the saved one
   if (saving) {
     if (Date.now() - savingSince < 15000) return;   // a real save is in flight
     console.warn('persist watchdog: clearing a stuck save flag');
@@ -5156,11 +5325,19 @@ async function persistNow() {
   const snapshot = serializeState();
   const json = JSON.stringify(snapshot);
   if (json === lastSavedJSON) return;          // nothing changed
+  await vfpDevKeep(JSON.parse(json), json, true, vfpFromDevice || vfpNoSignal());   // W7: kept on this device first, until the account has it
+  if (vfpFromDevice) return;                   // W7: opened with no signal: saved by vfpReconnect when signal returns
   saving = true; savingSince = Date.now();
   try {
     const r = await vfpSaveRow();   // 15 Dec 2026: never over a change Claude made in between
-    if (r.error) { console.warn('Supabase save error:', r.error.message); vfpCheckSession(true); return; }
+    if (r.error) {
+      console.warn('Supabase save error:', r.error.message);
+      if (vfpNoSignal(r.error)) { vfpOfflineBar(true); try { await vfpDevKeep(JSON.parse(json), json, true, true); } catch (e) {} return; }   // W7: kept on this device; saved when signal returns
+      vfpCheckSession(true); return;
+    }
     lastSavedJSON = r.json;
+    vfpOfflineBar(false);
+    try { await vfpDevKeep(JSON.parse(r.json), r.json, false); } catch (e) {}   // W7: the account has it now
   } finally {
     saving = false;    // whatever happens, the flag clears
   }
@@ -5171,7 +5348,7 @@ async function persistNow() {
 // commit). Returns { ok, error }.
 async function persistCritical() {
   if (!sb || !authUserId || isDemo) return { ok: false, error: 'Not signed in' };
-  if (!vfpLoaded) return { ok: false, error: '' };   // hotfix Q15
+  if (!vfpLoaded || vfpFromDevice) return { ok: false, error: '' };   // W7: not loaded, or no signal: not saved to the account
   if (saving && Date.now() - savingSince < 15000) {
     await new Promise(r => setTimeout(r, 1200));     // let an in-flight save finish
   }
@@ -5180,6 +5357,7 @@ async function persistCritical() {
     const r = await vfpSaveRow();   // 15 Dec 2026: never over a change Claude made in between
     if (r.error) return { ok: false, error: r.error.message };
     lastSavedJSON = r.json;
+    try { await vfpDevKeep(JSON.parse(r.json), r.json, false); } catch (e) {}   // W7
     return { ok: true };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
@@ -5202,7 +5380,12 @@ function startAutosave() {
 async function restoreSession() {
   startAutosave();
   if (!sb) { vfpAuthUrlRead = true; vfpPixelStart(); return; }  // local mode -> stay on the auth screen
-  const { data: { session } } = await sb.auth.getSession();
+  // W7: with no signal Supabase can't renew an older sign-in (it keeps trying for a while), but it still holds it: open
+  // this device's account from it at once.
+  const offlineNow = navigator.onLine === false && !!vfpStoredUser();
+  const { data: { session: liveSession }, error: sessErr } = offlineNow ? { data: { session: null }, error: { name: 'AuthRetryableFetchError' } } : await sb.auth.getSession();
+  let session = liveSession;
+  if (!session && vfpNoSignal(sessErr)) { const u = vfpStoredUser(); if (u) { session = { user: u }; vfpNoSignalStart = true; } }
   vfpAuthUrlRead = true;   // 24 Nov: Supabase has read any sign-in return; the Pixel may now clean the address
   vfpPixelStart();   // Meta Pixel, only after Accept: PageView (the address has been read by now; it takes out what isn't for Meta)
   if (AUTH_RETURN_ERROR) {
@@ -5219,6 +5402,9 @@ async function restoreSession() {
   const email = session.user.email || '';
   state.user = { name: meta.name || meta.full_name || email.split('@')[0], email };
   const hasPlan = await loadState();
+  // W7: it didn't load and nothing is kept on this device, with no signal: the "No signal right now" page, as before.
+  if (hasPlan === null && vfpNoSignal()) { location.replace('/offline.html#app'); return; }
+  if (vfpFromDevice) vfpOfflineBar(true);
   // Sign in with Apple (1 Oct): a first-time Apple user (no saved planner yet) runs onboarding,
   // exactly as a new email account does after signUp(). Email accounts are unchanged.
   if (hasPlan === false && (signedInWithApple(session.user) || signedInWithProvider(session.user, 'google'))) {
@@ -5994,7 +6180,7 @@ async function signUp() {
     return;
   }
   authUserId = data.user.id;
-  vfpLoaded = true;   // hotfix Q15: a new account has no saved planner yet: the one started here is its planner
+  vfpLoaded = true;   // W7: a new account has no saved planner yet: the one started here is its planner
   vfpSignupCheck();   // signed in at once (no email check): CompleteRegistration once (only after Accept)
   state.user = { name, email };
   authMsg('');
@@ -6004,6 +6190,7 @@ async function signUp() {
 
 async function signInApple() {
   if (!sb) { state.user = { name: 'Dave', email: 'dave@icloud.com' }; launchApp(); return; }
+  if (vfpIosNative()) return vfpIosOAuth('apple');   // 23 Dec 2026 (iOS W2): in Apple's secure sign-in sheet
   // Sign in with Apple through Supabase's Apple provider (1 Oct). The browser goes to Apple and
   // comes back to this page; restoreSession() picks the session up from the address.
   authMsg('Signing in…');
@@ -6023,12 +6210,51 @@ const VFP_GOOGLE_SIGNIN = false;
 })();
 async function signInGoogle() {
   if (!sb || !VFP_GOOGLE_SIGNIN) return;
+  if (vfpIosNative()) return vfpIosOAuth('google');   // 23 Dec 2026 (iOS W2): Google refuses sign-in inside an app's web view
   authMsg('Signing in…');
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: location.origin + location.pathname },
   });
   if (error) authMsg(error.message, true);
+}
+
+// SIGN-IN IN THE iPHONE AND iPAD APP (23 Dec 2026, App Room, iOS W2). Apple and Google sign-in open in Apple's secure
+// sign-in sheet (ASWebAuthenticationSession, through the app's VFPNative plugin) instead of this page: Google refuses
+// sign-in inside an app's web view, and Sign in with Apple would otherwise leave the app for Safari. Supabase sends the
+// sheet back to vfpapp://auth (Supabase › Authentication › Redirect URLs must list it). The session it carries is given
+// to Supabase here, and the page starts again signed in, so restoreSession() carries on exactly as after a browser sign-in.
+// Anywhere else (the website, the Play app, an iOS app build without the plugin) nothing changes.
+const VFP_IOS_AUTH_RETURN = 'vfpapp://auth';
+const VFP_IOS_AUTH_WORDS = { failed: 'Sign-in didn’t finish. Please try again.' };   // App Room's words, for Management to check
+function vfpIosNative() {
+  try { return (window.VFP_IOS && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VFPNative) || null; } catch (e) { return null; }
+}
+async function vfpIosOAuth(provider) {
+  const nat = vfpIosNative();
+  authMsg('Signing in…');
+  const { data, error } = await sb.auth.signInWithOAuth({
+    provider, options: { redirectTo: VFP_IOS_AUTH_RETURN, skipBrowserRedirect: true },
+  });
+  if (error || !data || !data.url) { authMsg((error && error.message) || VFP_IOS_AUTH_WORDS.failed, true); return; }
+  let back = '';
+  try { back = String(((await nat.authSession({ url: data.url })) || {}).url || ''); }
+  catch (e) {
+    if (e && e.code === 'cancelled') { authMsg(''); return; }   // the member closed the sheet: back to the sign-in screen, as it was
+    authMsg(VFP_IOS_AUTH_WORDS.failed, true); return;
+  }
+  const at = back.search(/[?#]/);
+  if (back.indexOf(VFP_IOS_AUTH_RETURN) !== 0 || at < 0) { authMsg(VFP_IOS_AUTH_WORDS.failed, true); return; }
+  const p = new URLSearchParams(back.slice(at + 1).replace('#', '&'));
+  const said = p.get('error_description') || p.get('error');
+  if (said) { authMsg(said, true); return; }   // as the website shows an error that comes back from a sign-in
+  try {
+    const r = p.get('access_token') && p.get('refresh_token')
+      ? await sb.auth.setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token') })
+      : p.get('code') ? await sb.auth.exchangeCodeForSession(p.get('code')) : null;
+    if (!r || r.error) { authMsg((r && r.error && r.error.message) || VFP_IOS_AUTH_WORDS.failed, true); return; }
+  } catch (e) { authMsg(VFP_IOS_AUTH_WORDS.failed, true); return; }
+  location.replace(location.origin + location.pathname);   // a fresh start, signed in: restoreSession() takes it from here
 }
 
 function demoMode() {
@@ -6106,6 +6332,7 @@ async function signOut() {
     vfpSigningOut = true;
     vfpMarkSignedIn(false);   // a chosen sign-out: the sign-in screen has nothing to explain
     try { await persistNow(); } catch (e) {}
+    try { if (!vfpDevPending) await vfpDevDel(authUserId); } catch (e) {}   // W7: unsaved changes stay for this account's next sign-in
     // 11 Oct 2026: this device only. Supabase's default ('global') ended the
     // sign-in on every device the person uses.
     try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
@@ -9742,6 +9969,7 @@ function openProModal() {
       ba.onclick = () => startCheckout(STRIPE_PRICES.pro_annual);
     }
   }
+  if (window.VFP_IOS_BILLING && !vfpIosProModal(founding)) return;   // 23 Dec 2026 (iOS W3): Apple's prices
   document.getElementById('pro-upgrade-modal').classList.add('open');
   vfpBfFoundingBlock(founding);
 }
@@ -14124,12 +14352,15 @@ function isPremium() {
 function rowPlanOf(ent) { return ent && ent._rowPlan; }
 async function loadEntitlement() {
   state.entitlement = { plan: 'free' };
-  if (sb && authUserId && !isDemo) {
+  let entNoSignal = vfpNoSignalStart || navigator.onLine === false;   // W7: no signal: not asked
+  if (sb && authUserId && !isDemo && entNoSignal && vfpDevEnt) state.entitlement = { ...vfpDevEnt };
+  else if (sb && authUserId && !isDemo) {
     try {
-      const { data } = await sb.from('entitlements')
+      const { data, error: entErr } = await sb.from('entitlements')
         .select('plan,status,source').eq('user_id', authUserId).maybeSingle();
       if (data) state.entitlement = data;
-    } catch (e) { /* default to free */ }
+      if (entErr && vfpNoSignal(entErr)) entNoSignal = true;
+    } catch (e) { /* default to free */ if (vfpNoSignal(e)) entNoSignal = true; }
     // 14 Dec 2026 (Google Play stage 2): where the member's own plan is billed (store 'play' = Google Play). Read on its
     // own, so the plan still loads if these columns aren't in the database yet.
     try {
@@ -14141,6 +14372,13 @@ async function loadEntitlement() {
         state.entitlement.comp = !!bill.comp;
       }
     } catch (e) { /* billed by Stripe or not at all */ }
+    // 23 Dec 2026 (iOS W3): the App Store product, for a plan the App Store bills (store 'apple').
+    if (state.entitlement.store === 'apple') {
+      try {
+        const { data: ap, error: apErr } = await sb.from('entitlements').select('apple_product_id').eq('user_id', authUserId).maybeSingle();
+        if (!apErr && ap) state.entitlement.apple_product_id = ap.apple_product_id || null;
+      } catch (e) { /* not known: no Manage button */ }
+    }
     state.entitlement._rowPlan = state.entitlement.plan || 'free';
     // 31 Oct 2026 (Groups step 0): the plan itself comes from the one plan
     // function in the database (vfp_my_plan), today exactly the row's plan.
@@ -14157,6 +14395,12 @@ async function loadEntitlement() {
     const ownPlan = rowPlanOf(state.entitlement) || 'free';
     state.entitlement.libraryPlan = ownPlan;
     state.entitlement.viaGroup = (rank[state.entitlement.plan] || 0) > (rank[ownPlan] || 0);
+    // W7: no signal: the plan as last read on this device, so the planner works as it did. With signal, it is kept.
+    if (entNoSignal && vfpDevEnt) state.entitlement = { ...vfpDevEnt };
+    else if (!entNoSignal) {
+      vfpDevEnt = { ...state.entitlement };
+      try { const d = await vfpDevGet(authUserId); if (d) await vfpDevPut({ ...d, ent: vfpDevEnt }); } catch (e) {}
+    }
   }
   renderPlan();
   renderLibrary();
@@ -14419,6 +14663,7 @@ const VFP_PLAY_WORDS = {
 // In the Play app the sheet keeps its reason line and says what the feature is part of; no prices, no link out.
 function vfpPlaySheet(kind) {
   if (!window.VFP_PLAY) return;
+  if (window.VFP_IOS_BILLING) return vfpIosSheet(kind);   // 23 Dec 2026 (iOS W3): the App Store
   const t = document.getElementById('upgrade-title'), line = document.getElementById('upgrade-play-line');
   const close = document.querySelector('#upgrade-modal .modal-close-btn');
   const plans = document.getElementById('upgrade-plans');
@@ -14459,6 +14704,7 @@ const VFP_PLAY_SKU = {   // the website's price keys → Google Play product IDs
 const VFP_PLAY_PACKAGE = 'com.voicefirstdayplanner.app';
 window.VFP_PLAY_BILLING = null;
 async function vfpPlayBillingInit() {
+  if (window.VFP_IOS) return;   // 23 Dec 2026 (iOS W1): Google Play billing is never used in the iPhone and iPad app
   if (!window.VFP_PLAY || typeof window.getDigitalGoodsService !== 'function' || typeof window.PaymentRequest !== 'function') return;
   try {
     const svc = await window.getDigitalGoodsService('https://play.google.com/billing');
@@ -14499,6 +14745,11 @@ function vfpPlayCantBuy(key) {
     showToast(VFP_PLAY_WORDS.billedByPlay);
     return true;
   }
+  if (ent.store === 'apple' && ent.source !== 'lifetime' && vfpOwnPlanPaid()) {   // 23 Dec 2026 (iOS W3)
+    try { closeUpgrade(); closeProUpgrade(); } catch (e) {}
+    showToast(VFP_IOS_WORDS.billedByApple);
+    return true;
+  }
   return false;
 }
 async function vfpPlayVerify(itemId, purchaseToken) {
@@ -14520,6 +14771,7 @@ async function vfpPlayVerify(itemId, purchaseToken) {
 }
 let vfpPlayBusy = false;
 async function vfpPlayBuy(priceId) {
+  if (window.VFP_IOS_BILLING) return vfpIosBuy(priceId);   // 23 Dec 2026 (iOS W3): the App Store
   const key = Object.keys(STRIPE_PRICES).find(k => STRIPE_PRICES[k] === priceId);
   const sku = key && VFP_PLAY_SKU[key];
   if (!sku || !window.VFP_PLAY_BILLING || vfpPlayBusy) return;
@@ -14558,6 +14810,7 @@ async function vfpPlayBuy(priceId) {
 // didn't reach us, or one made before signing in). Once per account per app start; the server is safe to ask twice.
 let vfpPlayRestoredFor = null;
 async function vfpPlayRestore() {
+  if (window.VFP_IOS_BILLING) return vfpIosRestore();   // 23 Dec 2026 (iOS W3): the App Store
   const svc = window.VFP_PLAY_BILLING;
   if (!svc || !sb || isDemo || !authUserId || vfpPlayRestoredFor === authUserId) return;
   vfpPlayRestoredFor = authUserId;
@@ -14583,7 +14836,16 @@ function vfpPlayManage() {
 function vfpPlayPlanAction(ent, valEl, actEl, labels) {
   const own = rowPlanOf(ent) || 'free';
   const groupLabel = () => { if (ent.viaGroup && valEl) valEl.textContent = (labels[ent.plan] || 'Free') + ' \u00b7 group plan'; };
-  if (ent.store === 'play' && (own === 'premium' || own === 'pro') && ent.play_product_id && ent.play_product_id !== 'lifetime') {
+  // 23 Dec 2026 (iOS W3): a subscription billed by the App Store is managed there: Apple's own sheet in the app, Apple's
+  // subscriptions page elsewhere. Not in the Google Play app, where nothing leads to another store.
+  if (ent.store === 'apple' && (own === 'premium' || own === 'pro') && ent.apple_product_id && ent.apple_product_id !== 'lifetime'
+      && (!window.VFP_PLAY || window.VFP_IOS)) {
+    groupLabel();
+    actEl.style.display = ''; actEl.textContent = VFP_IOS_WORDS.manageBtn; actEl.onclick = vfpIosManage;
+    return true;
+  }
+  // 23 Dec 2026 (iOS W1): not in the iPhone and iPad app, where (as in the Play app for a website plan) no button leads out.
+  if (ent.store === 'play' && (own === 'premium' || own === 'pro') && ent.play_product_id && ent.play_product_id !== 'lifetime' && !window.VFP_IOS) {
     groupLabel();
     actEl.style.display = ''; actEl.textContent = VFP_PLAY_WORDS.manageBtn; actEl.onclick = vfpPlayManage;
     return true;
@@ -14600,25 +14862,265 @@ function vfpPlayPlanAction(ent, valEl, actEl, labels) {
   return true;
 }
 vfpPlayBillingInit();
+// ============================================================================
+// 23 Dec 2026 (App Room, iOS W3; brief 1443): BUYING THROUGH THE APP STORE in the iPhone and iPad app.
+// The same pattern as Google Play stage 2. The app's plugin (VFPNative, StoreKit 2) lists the products with Apple's own
+// names and prices, shows Apple's purchase sheet and hands back Apple's signed purchase. The server (Supabase function
+// vfp-apple-billing, /verify) checks it against Apple's certificates and gives the plan with the same rules as Stripe and
+// Google Play: founding Pro only for a Lifetime member, a Sandbox (test) purchase only for an account on the tester list.
+// The price shown is Apple's displayPrice: nothing here fixes a price or works one out.
+// In the app window.VFP_PLAY_BILLING is set too, so everything that opens with Google Play billing opens here (the plans
+// in the sheet, Go Pro, the founding route). vfpPlaySheet, vfpPlayBuy and vfpPlayRestore hand over to the twins below.
+// A purchase is finished (StoreKit's finish) once the server has answered for it; until then Apple offers it again at
+// the next start (storeCurrent) and the plan is given then.
+// ============================================================================
+// App Room's words, for Management to check ({price} is Apple's own price text).
+const VFP_IOS_WORDS = {
+  manageBtn: 'Manage in App Store',
+  manageLine: 'To change your plan, manage your subscription in the App Store.',
+  billedByApple: 'Your plan is billed through the App Store. To change it, manage your subscription in the App Store.',
+  pending: 'Your purchase is waiting for approval. Your plan starts when the App Store confirms it.',
+  startFailed: 'The App Store couldn’t start the purchase. Please try again.',
+  noProducts: 'Plans can’t be loaded from the App Store right now. Please try again later.',
+  refusedTitle: 'This purchase couldn’t be added to your account',
+  refusedSub: 'You can ask Apple for a refund.',
+  refundBtn: 'Ask Apple for a refund',
+  sandboxRefused: 'This test purchase can’t be added to this account. Nobody was charged.',
+  lifetimeAsk: 'Lifetime is Premium for life. Pro is the AI layer: say the mess and approve the plan, and a goal broken into a week of tasks. Founding members add it at the founding rate.',
+  buy: {
+    monthly: 'Get Premium — {price} a month', annual: 'Premium Annual — {price} a year', lifetime: 'Lifetime — {price} once',
+    pro_monthly: 'Pro — {price} a month', pro_annual: 'Pro Annual — {price} a year',
+    pro_founding_monthly: 'Pro — {price} a month · founding rate', pro_founding_annual: 'Pro Annual — {price} a year · founding rate',
+  },
+};
+// The website's price keys → App Store product IDs: Google Play's, except the founding pair, which sits in its own
+// subscription group "Founding Pro" on the App Store (W3.1, 23 Dec 2026, Management: two groups).
+const VFP_IOS_SKU = Object.assign({}, VFP_PLAY_SKU, { pro_founding_monthly: 'founding_pro_monthly', pro_founding_annual: 'founding_pro_annual' });
+const VFP_IOS_PRODUCTS = Object.values(VFP_IOS_SKU);
+const VFP_IOS_MANAGE_URL = 'https://apps.apple.com/account/subscriptions';
+window.VFP_IOS_BILLING = null;
+async function vfpIosBillingInit() {
+  const nat = vfpIosNative();
+  if (!window.VFP_IOS || !nat || typeof nat.storeProducts !== 'function') return;
+  // Renewals, Ask to Buy approvals and purchases made on another device arrive here while the app is open.
+  try { if (typeof nat.addListener === 'function') nat.addListener('storeUpdate', (d) => { vfpIosOnUpdate(d); }); } catch (e) {}
+  let list = [];
+  try { const r = await nat.storeProducts({ ids: VFP_IOS_PRODUCTS }); list = (r && r.products) || []; } catch (e) { list = []; }
+  const products = {};
+  list.forEach(p => { if (p && VFP_IOS_PRODUCTS.includes(p.id) && typeof p.price === 'string' && p.price) products[p.id] = p; });
+  window.VFP_IOS_BILLING = { ios: true, products };
+  window.VFP_PLAY_BILLING = window.VFP_IOS_BILLING;
+  document.documentElement.classList.add('vfp-play-billing');
+  { const sub = document.querySelector('#lifetime-pro-ask-modal .modal-sub'); if (sub) sub.textContent = VFP_IOS_WORDS.lifetimeAsk; }
+  try { renderPlan(); } catch (e) {}
+  vfpIosRestore();
+}
+function vfpIosLabel(key) {
+  const id = VFP_IOS_SKU[key], p = id && window.VFP_IOS_BILLING && window.VFP_IOS_BILLING.products[id];
+  return p ? VFP_IOS_WORDS.buy[key].replace('{price}', p.price) : null;
+}
+// The plans sheet in the app: the website's buttons, each with Apple's price; a product Apple doesn't list isn't offered.
+// false when Apple listed none of them.
+function vfpIosRenderPrices() {
+  let any = false;
+  document.querySelectorAll('#upgrade-plans button.modal-cta').forEach(b => {
+    const m = /STRIPE_PRICES\.([a-z_]+)/.exec(b.getAttribute('onclick') || '');
+    const key = m && m[1], label = key && vfpIosLabel(key);
+    if (key === 'lifetime' && !LIFETIME_LIVE) { b.style.display = 'none'; return; }
+    if (label) { b.textContent = label; b.style.display = ''; any = true; } else b.style.display = 'none';
+  });
+  return any;
+}
+function vfpIosSheet(kind) {
+  const t = document.getElementById('upgrade-title'), line = document.getElementById('upgrade-play-line');
+  const close = document.querySelector('#upgrade-modal .modal-close-btn');
+  const plans = document.getElementById('upgrade-plans');
+  const canBuy = kind === 'course' ? false
+    : kind === 'pro' ? (vfpPlayAllowed('pro_monthly') || vfpPlayAllowed('pro_founding_monthly')) : vfpPlayAllowed('monthly');
+  if (canBuy && vfpIosRenderPrices()) {
+    if (line) { line.textContent = ''; line.style.display = 'none'; }
+    if (close) close.textContent = VFP_PLAY_WORDS.maybeLater;
+    return;
+  }
+  if (plans) plans.style.display = 'none';
+  if (line) line.style.display = '';
+  if (canBuy) {   // nothing to show: Apple didn't list the products (no connection to the App Store, or not set up yet)
+    if (t) t.textContent = VFP_PLAY_WORDS[kind] || VFP_PLAY_WORDS.premium;
+    if (line) line.textContent = VFP_IOS_WORDS.noProducts;
+  } else {
+    if (t) t.textContent = kind === 'course' ? VFP_PLAY_WORDS.course : kind === 'pro' ? VFP_PLAY_WORDS.pro : VFP_PLAY_WORDS.hasPlan;
+    if (line) line.textContent = kind === 'course' ? VFP_PLAY_WORDS.courseLine
+      : (state.entitlement || {}).store === 'apple' ? VFP_IOS_WORDS.manageLine : VFP_PLAY_WORDS.notHereLine;
+  }
+  if (close) close.textContent = VFP_PLAY_WORDS.gotIt;
+}
+// Go Pro in the app: the two buttons with Apple's prices (the founding ones for a Lifetime member). false (with a message)
+// when Apple listed neither.
+function vfpIosProModal(founding) {
+  const bm = document.getElementById('pro-modal-btn-monthly'), ba = document.getElementById('pro-modal-btn-annual');
+  const km = founding ? 'pro_founding_monthly' : 'pro_monthly', ka = founding ? 'pro_founding_annual' : 'pro_annual';
+  const lm = vfpIosLabel(km), la = vfpIosLabel(ka);
+  if (!lm && !la) { showToast(VFP_IOS_WORDS.noProducts); return false; }
+  if (bm) { bm.style.display = lm ? '' : 'none'; if (lm) bm.textContent = lm; }
+  if (ba) { ba.style.display = la ? '' : 'none'; if (la) ba.textContent = la; }
+  return true;
+}
+async function vfpIosVerify(jwsList) {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const tok = await vfpAccessToken();
+      if (!tok) return null;
+      const r = await fetch(SUPABASE_URL + '/functions/v1/vfp-apple-billing/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, apikey: SUPABASE_ANON_KEY },
+        body: JSON.stringify(jwsList.length === 1 ? { jws: jwsList[0] } : { items: jwsList }),
+      });
+      if (r.ok) return await r.json();
+      if (r.status < 500) return null;
+    } catch (e) { /* network: try once more */ }
+    await new Promise(res => setTimeout(res, 2000));
+  }
+  return null;
+}
+// Finished once the server has answered for it, except a purchase made for another VoiceFirstPlanner account on this
+// device (that account is given it when it signs in here) or one that didn't come from Apple.
+function vfpIosFinishable(res) { return !!(res && res.transactionId && res.reason !== 'token_other_account' && res.reason !== 'not_from_apple'); }
+async function vfpIosFinish(transactionId) {
+  const nat = vfpIosNative();
+  try { if (nat && transactionId) await nat.storeFinish({ transactionId: String(transactionId) }); } catch (e) {}
+}
+let vfpIosBusy = false;
+async function vfpIosBuy(priceId) {
+  const key = Object.keys(STRIPE_PRICES).find(k => STRIPE_PRICES[k] === priceId);
+  const id = key && VFP_IOS_SKU[key];
+  const nat = vfpIosNative();
+  if (!id || !nat || !window.VFP_IOS_BILLING || vfpIosBusy) return;
+  if (key === 'lifetime' && !LIFETIME_LIVE) { showToast('Lifetime is coming soon'); return; }
+  if (/^pro/.test(key) && !proPathOpen()) { showToast('Pro is coming soon'); return; }
+  if (!sb || isDemo || !authUserId) { closeUpgrade(); closeProUpgrade(); showToast('Create an account or sign in to upgrade'); return; }
+  if (vfpPlayCantBuy(key)) { closeProUpgrade(); return; }
+  if (!window.VFP_IOS_BILLING.products[id]) { showToast(VFP_IOS_WORDS.noProducts); return; }
+  vfpIosBusy = true;
+  let res;
+  try {
+    // Apple's own sheet, with Apple's price. accountToken: this account's id, carried inside Apple's signed purchase.
+    res = await nat.storePurchase({ id, accountToken: authUserId });
+  } catch (e) {
+    vfpIosBusy = false;
+    showToast(VFP_IOS_WORDS.startFailed);
+    return;
+  }
+  if (!res || res.status === 'cancelled') { vfpIosBusy = false; return; }   // the member closed Apple's sheet
+  closeUpgrade(); closeProUpgrade();
+  if (res.status === 'pending' || !res.jws) { vfpIosBusy = false; showToast(VFP_IOS_WORDS.pending); return; }   // Ask to Buy: storeUpdate later
+  const v = await vfpIosVerify([res.jws]);
+  const one = v && Array.isArray(v.results) ? (v.results.find(x => x && x.transactionId === String(res.transactionId)) || v.results[0]) : null;
+  vfpIosBusy = false;
+  if (!one) { showToast(VFP_PLAY_WORDS.notYet); return; }   // not finished: given at the next start
+  if (vfpIosFinishable(one)) await vfpIosFinish(res.transactionId);
+  if (one.ok) {
+    await loadEntitlement();
+    const name = key === 'lifetime' ? 'Lifetime' : /^pro/.test(key) ? 'Pro' : 'Premium';
+    showToast("You're on " + name + ' — thank you!');
+    if (key === 'lifetime') maybeShowLifetimeProAsk();
+    return;
+  }
+  // A test purchase by an account that isn't on the tester list: nobody was charged, so no refund to ask for.
+  if (one.reason === 'sandbox_not_tester') { showToast(VFP_IOS_WORDS.sandboxRefused); return; }
+  // Charged, but this account can't have it (it has a plan already, say): Apple's refund sheet if the member wants it.
+  const yes = await vfpAsk({ title: VFP_IOS_WORDS.refusedTitle, sub: VFP_IOS_WORDS.refusedSub, ok: VFP_IOS_WORDS.refundBtn });
+  if (yes) { try { await nat.storeRefund({ transactionId: String(res.transactionId) }); } catch (e) {} }
+}
+// Purchases Apple holds for this account that the server hasn't confirmed: the current ones and any not yet finished.
+// Once per account per app start, and again on each storeUpdate; the server is safe to ask twice.
+async function vfpIosSend(items) {
+  const before = rowPlanOf(state.entitlement || {}) || 'free';
+  let after = before;
+  for (let i = 0; i < items.length; i += 20) {
+    const chunk = items.slice(i, i + 20);
+    const v = await vfpIosVerify(chunk.map(x => x.jws));
+    if (!v) return;   // no answer: asked again at the next start
+    for (const res of (v.results || [])) if (vfpIosFinishable(res)) await vfpIosFinish(res.transactionId);
+    if (v.plan) after = v.plan;
+  }
+  if (after !== before) await loadEntitlement();
+}
+let vfpIosRestoredFor = null;
+async function vfpIosRestore() {
+  const nat = vfpIosNative();
+  if (!window.VFP_IOS_BILLING || !nat || !sb || isDemo || !authUserId || vfpIosRestoredFor === authUserId) return;
+  vfpIosRestoredFor = authUserId;
+  let items = [];
+  try { const r = await nat.storeCurrent(); items = ((r && r.items) || []).filter(x => x && x.jws && VFP_IOS_PRODUCTS.includes(x.productId)); }
+  catch (e) { return; }
+  if (items.length) await vfpIosSend(items);
+}
+async function vfpIosOnUpdate(d) {
+  if (!d || !d.jws || !VFP_IOS_PRODUCTS.includes(d.productId)) return;
+  if (!sb || isDemo || !authUserId) return;   // not finished: Apple offers it again once someone is signed in
+  await vfpIosSend([d]);
+}
+function vfpIosManage() {
+  const nat = vfpIosNative();
+  if (nat && typeof nat.storeManage === 'function') { nat.storeManage().catch(() => window.open(VFP_IOS_MANAGE_URL, '_blank', 'noopener')); return; }
+  window.open(VFP_IOS_MANAGE_URL, '_blank', 'noopener');
+}
+vfpIosBillingInit();
 // ---- Delete account (Settings › Account; ?delete-account=1) ----
 const VFP_DELETE_WORDS = {
   title: 'Delete your account?',
   sub: 'This deletes your account and everything in your planner: tasks, appointments, notes, projects, photos and files. '
      + 'It can’t be undone. Any plan you pay for stops renewing. We’ll delete it within 30 days and email you when it’s done.',
+  // Q2 (Management, 23 Dec 22:1x): the same words without "Any plan you pay for stops renewing.", for a plan bought
+  // through the App Store, in the iPhone app (Apple renews it; the line below the sheet's words says how to stop it).
+  subAppStore: 'This deletes your account and everything in your planner: tasks, appointments, notes, projects, photos and files. '
+     + 'It can’t be undone. We’ll delete it within 30 days and email you when it’s done.',
   go: 'Request deletion',
   close: 'Not now',
   sent: 'Request sent. We’ll email you when your account is deleted.',
   signIn: 'Sign in to delete your account',
   failed: 'Could not send — please try again',
+  // 23 Dec 2026 (iPhone cloud build v1), iPhone app only, after the words above:
+  // a plan bought through the App Store (Management's words, brief 2126, used exactly as written)
+  iosAppStorePlan: 'Your plan was bought through the App Store, so Apple renews it. To stop it, open Settings on your iPhone, tap your name, then Subscriptions.',
+  // an account that signed in with Apple (App Room's words, for Management to check; Apple's steps, support.apple.com/102571)
+  iosApple: 'You signed in with Apple. To remove VoiceFirstPlanner from your Apple Account, open Settings on your iPhone, tap your name, then Sign in with Apple, choose VoiceFirstPlanner and tap Delete.',
 };
+// 23 Dec 2026 (iPhone cloud build v1): what the iPhone app adds to the sheet, and what the request records.
+// A plan "bought through the App Store" is an App Store subscription this account still has (Premium or Pro, not
+// Lifetime, which Apple doesn't renew). Read from the plan already on screen and the sign-in kept on this device:
+// nothing is asked of the server, so the sheet opens the same with no signal.
+let vfpDeleteFacts = { applePlan: false, appleSignIn: false };
+function vfpDeleteAppStorePlan() {
+  const e = state.entitlement || {}, own = rowPlanOf(e) || 'free';
+  return e.store === 'apple' && (own === 'premium' || own === 'pro') && !!e.apple_product_id && e.apple_product_id !== 'lifetime';
+}
+async function vfpDeleteReadFacts() {
+  let appleSignIn = false;
+  try { const { data } = await sb.auth.getSession(); appleSignIn = !!(data && data.session && signedInWithApple(data.session.user)); } catch (e) {}
+  return { applePlan: vfpDeleteAppStorePlan(), appleSignIn };
+}
+function vfpDeleteShowIos(facts) {
+  const el = document.getElementById('da-ios');
+  if (!el) return;
+  el.textContent = ''; el.style.display = 'none';
+  if (!window.VFP_IOS) return;
+  const lines = [];
+  if (facts.applePlan) lines.push(VFP_DELETE_WORDS.iosAppStorePlan);
+  if (facts.appleSignIn) lines.push(VFP_DELETE_WORDS.iosApple);
+  lines.forEach((t, i) => { const p = document.createElement('p'); p.textContent = t; p.style.margin = i ? '8px 0 0' : '0'; el.appendChild(p); });
+  if (lines.length) el.style.display = '';
+}
 const VFP_DELETE_ASKED = (function () { try { return new URLSearchParams(location.search).get('delete-account') === '1'; } catch (e) { return false; } })();
 function vfpDeleteOpen() {
   if (!sb || isDemo || !authUserId) { showToast(VFP_DELETE_WORDS.signIn); return; }
   document.getElementById('da-title').textContent = VFP_DELETE_WORDS.title;
-  document.getElementById('da-sub').textContent = VFP_DELETE_WORDS.sub;
+  document.getElementById('da-sub').textContent = (window.VFP_IOS && vfpDeleteAppStorePlan()) ? VFP_DELETE_WORDS.subAppStore : VFP_DELETE_WORDS.sub;
   const go = document.getElementById('da-go');
   go.textContent = VFP_DELETE_WORDS.go; go.disabled = false;
   document.getElementById('da-close').textContent = VFP_DELETE_WORDS.close;
+  vfpDeleteFacts = { applePlan: false, appleSignIn: false }; vfpDeleteShowIos(vfpDeleteFacts);
+  vfpDeleteReadFacts().then((f) => { vfpDeleteFacts = f; vfpDeleteShowIos(f); });
   document.getElementById('delete-acct-modal').classList.add('open');
 }
 function vfpDeleteClose() { document.getElementById('delete-acct-modal').classList.remove('open'); }
@@ -14632,7 +15134,8 @@ async function vfpDeleteSend() {
   try {
     const { error } = await sb.from('feedback').insert({
       user_id: authUserId, kind: 'account_delete', message,
-      context: { ver: 'v1.0.0', play: !!window.VFP_PLAY, ua: navigator.userAgent }
+      context: { ver: 'v1.0.0', play: !!window.VFP_PLAY && !window.VFP_IOS, ios: !!window.VFP_IOS, ua: navigator.userAgent,   // 23 Dec 2026 (iOS W1)
+        apple_plan: !!vfpDeleteFacts.applePlan, apple_signin: !!vfpDeleteFacts.appleSignIn }   // 23 Dec 2026 (iPhone cloud build v1)
     });
     if (error) { go.disabled = false; showToast(VFP_DELETE_WORDS.failed); return; }
     feedbackEmail('account_delete', message);   // the copy to Dave, after the save
@@ -19308,9 +19811,9 @@ restoreSession();
 })();
 </script>
 <script>
-// 10 Dec 2026 (App Room, Google Play ready v1): the offline page. sw.js only answers page openings, and only
-// steps in when there is no signal (it shows /offline.html instead of the browser's error). It never caches the
-// app or members' data, and every other request goes to the network exactly as before.
+// 10 Dec 2026 (App Room, Google Play ready v1): the offline page. 23 Dec 2026 (W7): sw.js also keeps the app's own
+// files, so the app opens with no signal (the planner itself is kept by the page, above). With signal everything comes
+// from the network exactly as before; members' data, Supabase and /api/ are never kept by the worker.
 (function () {
   try {
     if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
