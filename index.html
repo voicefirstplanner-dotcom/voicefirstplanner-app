@@ -1368,6 +1368,16 @@ button.pm-box:hover { border-color: var(--orange); }
 /* 22 Dec 2026 (App Room): note read marks. Unread notes are bold with a dot; Come back to shows its reason under the title. */
 .note-card.note-unread .note-title { font-weight: 700; }
 .note-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--orange); margin-right: 7px; vertical-align: 2px; }
+/* 23 Dec 2026 (brief 1322): "see note" on a task that belongs to a note; "Save and make a task" beside a note's Save. */
+.see-note-btn { font-family: var(--font); font-size: 12px; font-weight: 600; line-height: 1; padding: 4px 9px; margin: 0 0 0 6px;
+  border-radius: 999px; border: 1px solid var(--border); background: var(--card, #fff); color: var(--navy); cursor: pointer;
+  vertical-align: 1px; white-space: nowrap; }
+.see-note-btn:hover { border-color: var(--navy); }
+.note-save-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.note-save-row .save-btn { flex: 1 1 140px; width: auto; }
+.save-btn.save-btn-alt { background: var(--card, #fff); color: var(--navy); border: 1px solid var(--navy); }
+.save-btn.save-btn-alt:hover { background: var(--bg, #f6f8fb); color: var(--navy); }
+@media (min-width: 768px) { .see-note-btn { font-size: 15px; padding: 5px 11px; } }
 .note-back-line { font-size: 12px; color: var(--text-mid); margin: -2px 0 6px; line-height: 1.4; overflow-wrap: anywhere; }
 .note-back-line b { color: var(--orange); font-weight: 600; }
 .notes-filter { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 10px; }
@@ -3442,7 +3452,10 @@ body.pv #demo-banner { position: relative; z-index: 3; }
           <input class="cl-add-inp" id="note-cl-inp" placeholder="Checklist item — speak or type, Enter to add" style="width:100%;box-sizing:border-box" onkeydown="if(event.key==='Enter'){event.preventDefault();addDraftChecklistItem();}">
         </div>
         <button id="note-cl-toggle" class="cl-toggle-btn" onclick="toggleChecklistAdder()">+ Add checklist</button>
-        <button class="save-btn" onclick="saveNote()">Save note</button>
+        <div class="note-save-row">
+          <button class="save-btn" onclick="saveNote()">Save note</button>
+          <button class="save-btn save-btn-alt" id="note-save-task-btn" onclick="noteSaveAndTask('capture')">Save and make a task</button>
+        </div>
       </div>
       <div id="notes-list"></div>
     </div>
@@ -4228,6 +4241,7 @@ body.pv #demo-banner { position: relative; z-index: 3; }
     <div class="modal-title" id="edit-modal-title">Edit</div>
     <div id="edit-modal-fields" style="margin-top:6px"></div>
     <button class="modal-cta" id="edit-modal-save" onclick="saveEdit()">Save changes</button>
+    <button class="modal-close-btn" id="edit-modal-save-task" style="display:none" onclick="noteSaveAndTask('editor')">Save and make a task</button>
     <button class="modal-close-btn" id="edit-modal-delete" onclick="deleteFromEdit()" style="color:var(--danger-text)">Delete</button>
     <button class="modal-close-btn" id="edit-modal-cancel" onclick="closeEditModal({skipSave:true})">Cancel</button>
   </div>
@@ -5085,6 +5099,7 @@ async function loadState() {
   // After the "last saved" copy, so the autosave saves what this changes (4 Nov 2026).
   if (data && data.data) { try { calImportCleanOldRows(); } catch (e) { console.warn('calendar clean skipped:', e.message); } }
   if (data && data.data) { try { calImportRepeatsOnce(); } catch (e) { console.warn('calendar repeats pass skipped:', e.message); } }   // 7 Nov 2026
+  if (data && data.data) { try { noteLinkTasksOnce(); } catch (e) { console.warn('note links pass skipped:', e.message); } }   // 23 Dec 2026
   return !!(data && data.data);   // true: a saved planner; false: none yet (Sign in with Apple, 1 Oct)
 }
 
@@ -10514,6 +10529,7 @@ function editNote(id) {
     }
     wrap.appendChild(buildNoteChecklistBlock(id));
   } });
+  noteSaveTaskBtn(true);   // 23 Dec 2026 (brief 1322): beside the editor's Save ("Done")
 }
 
 // 21 Dec 2026 (App Room, brief 1505): A NOTE OPENS TO READ. The same full-size sheet as the editor, with the note's words
@@ -10525,8 +10541,8 @@ function openNoteReader(id) {
   const n = state.notes.find(x => x.id === id);
   if (!n) return;
   editCtx = { kind: 'noteRead', id };
-  // 22 Dec 2026 (App Room): note read marks. Opening an Unread note marks it Read. A Come-back-to note stays flagged.
-  if (n.mark === 'unread') { delete n.mark; renderNotes(); try { persistNow(); } catch (e) {} }
+  // 23 Dec 2026 (brief 1322, Dave): opening a note changes nothing; only the "Read" button marks it read.
+  noteSaveTaskBtn(false);
   document.getElementById('edit-modal-title').innerHTML = vfpLinkHtml(n.title || 'Note');
   const sheet = document.querySelector('#edit-modal .modal-sheet');
   if (sheet) sheet.classList.add('sheet-full');
@@ -10675,6 +10691,7 @@ function openEditModal(title, fields, opts) {
   document.getElementById('edit-modal-title').textContent = title;
   const _editDel = document.getElementById('edit-modal-delete');
   if (_editDel) _editDel.style.display = '';   // editProject() hides it; every other caller shows it
+  noteSaveTaskBtn(false);   // 23 Dec 2026: "Save and make a task" shows only in the note editor (editNote)
   // Notes-only: a full-size reader/editor. Every other caller keeps the compact sheet.
   const sheet = document.querySelector('#edit-modal .modal-sheet');
   const isFull = opts.size === 'full';
@@ -10758,6 +10775,7 @@ function closeEditModal(opts) {
   document.getElementById('edit-modal').classList.remove('open');
   const sheet = document.querySelector('#edit-modal .modal-sheet');
   if (sheet) sheet.classList.remove('sheet-full');
+  noteSaveTaskBtn(false);   // 23 Dec 2026
   editCtx = null;
 }
 
@@ -10926,7 +10944,7 @@ function renderTasks() {
     }
     d.innerHTML = `
       <div class="priority-badge p${t.p}">${t.p}</div>
-      <div class="task-text">${projTaskChip(t)}${vfpLinkHtml(t.text)}${carryTag}${courseLinkIcon(courseTaskLink(t))}${t.details ? '<div class="task-details">' + vfpLinkHtml(t.details) + '</div>' : ''}</div>
+      <div class="task-text">${projTaskChip(t)}${vfpLinkHtml(t.text)}${noteSeeBtnHtml(t)}${carryTag}${courseLinkIcon(courseTaskLink(t))}${t.details ? '<div class="task-details">' + vfpLinkHtml(t.details) + '</div>' : ''}</div>
       <button class="row-edit" title="Set reminder" onclick="event.stopPropagation();remindForItem('task',${t.id})"><i class="ti ti-bell"></i></button>
       <button class="row-edit" title="Edit" onclick="event.stopPropagation();editTask(${t.id})"><i class="ti ti-pencil"></i></button>
       <div class="task-check${t.done ? ' done' : ''}"></div>`;
@@ -13083,6 +13101,7 @@ function saveNote() {
   const toggle = document.getElementById('note-cl-toggle'); if (toggle) toggle.style.display = 'block';
   renderNotes();
   showToast('Note saved!');
+  return state.notes[0];   // 23 Dec 2026: the note just saved (noteSaveAndTask)
 }
 
 // Add / remove items on an EXISTING note (works even if it had no checklist yet).
@@ -13229,6 +13248,96 @@ function noteDateShort(n) {
   try { return d.toLocaleDateString(VFP_DATE_LOCALE, fmt); } catch (e) { return d.getDate() + ' ' + NOTE_MON[d.getMonth()]; }
 }
 function noteBackTaskText(n) { return String(n.title || 'Note').slice(0, 400) + ' – see note ' + noteDateShort(n); }
+
+// ============================================================
+// "SEE NOTE" (23 Dec 2026, App Room; brief 1322, Dave's go 13:21).
+// A task can belong to a note: t.noteId is the note's id. It is set on the task, so it stays when the note is marked
+// Read (which clears the note's backTaskId) and when the task moves to another day. Tasks that have it: a note's
+// "Come back to" task, a "Save and make a task" task, and a task Claude adds with a note_id. Come-back tasks made
+// before today are linked once, at load: through the note's backTaskId, or, when that is gone, through the task's words
+// "<note title> – see note <date>" when exactly one note has that title and date. A task whose note was deleted shows
+// no button. "see note" opens the note to read (openNoteReader); a tap on the task itself does what it always did.
+// ============================================================
+function noteDateForms(n) {
+  const d = new Date(n && n.created ? n.created : Date.now()), dd = d.getDate(), mon = NOTE_MON[d.getMonth()], y = d.getFullYear();
+  return [noteDateShort(n), dd + ' ' + mon, mon + ' ' + dd, dd + ' ' + mon + ' ' + y, mon + ' ' + dd + ', ' + y, mon + ' ' + dd + ' ' + y];
+}
+function noteByTaskWords(t) {
+  const m = /^([\s\S]*) – see note (.+)$/.exec(String((t && t.text) || ''));
+  if (!m) return null;
+  const hits = (state.notes || []).filter(n => n && String(n.title || 'Note').slice(0, 400) === m[1] && noteDateForms(n).includes(m[2]));
+  return hits.length === 1 ? hits[0] : null;
+}
+function noteOfTask(t) {
+  if (!t || !Array.isArray(state.notes)) return null;
+  if (t.noteId != null) return state.notes.find(n => n && String(n.id) === String(t.noteId)) || null;
+  return state.notes.find(n => n && n.backTaskId != null && String(n.backTaskId) === String(t.id)) || noteByTaskWords(t);
+}
+function noteSeeBtnHtml(t) {
+  const n = noteOfTask(t);
+  return n ? '<button type="button" class="see-note-btn" onclick="event.stopPropagation();noteSeeFromTask(\'' + vfpText(String(n.id)) + '\')">see note</button>' : '';
+}
+function noteSeeFromTask(noteId) {
+  const n = state.notes.find(x => x && String(x.id) === String(noteId));
+  if (!n) return;
+  if (document.getElementById('edit-modal').classList.contains('open')) closeEditModal();
+  openNoteReader(n.id);
+}
+// Before a note's come-back link is cleared (Read, Mark unread), its task keeps a link of its own.
+function noteKeepTaskLink(n) {
+  if (!n || n.backTaskId == null) return;
+  const t = state.tasks.find(x => String(x.id) === String(n.backTaskId));
+  if (t && t.noteId == null) t.noteId = n.id;
+}
+function noteLinkTasksOnce() {
+  let c = 0;
+  (state.tasks || []).forEach(t => {
+    if (!t || t.noteId != null) return;
+    const n = (state.notes || []).find(x => x && x.backTaskId != null && String(x.backTaskId) === String(t.id)) || noteByTaskWords(t);
+    if (n) { t.noteId = n.id; c++; }
+  });
+  return c;
+}
+function noteSaveTaskBtn(on) { const b = document.getElementById('edit-modal-save-task'); if (b) b.style.display = on ? '' : 'none'; }
+// "Save and make a task": the note is saved and a task "<note title> – see note <note's date>" is made on the day and with the
+// priority the member picks (today and B to start), linked to the note. Every member; the free plan's limits (10 notes,
+// 5 tasks a day) hold as everywhere else. From the quick-capture box, nothing is saved until the member picks.
+async function noteSaveAndTask(from) {
+  let n = null, preview = null;
+  if (from === 'editor') {
+    if (!editCtx || editCtx.kind !== 'note') return;
+    const id = editCtx.id;
+    commitNoteEdit(id);
+    n = state.notes.find(x => x.id === id);
+    if (!n) return;
+    preview = noteBackTaskText(n);
+  } else {
+    const body = document.getElementById('note-body-inp').value.trim();
+    const rawTitle = document.getElementById('note-title-inp').value.trim();
+    const hasChecklist = draftChecklist.length > 0;
+    if (!body && !hasChecklist) { showToast('Add a note or a checklist item'); return; }
+    if (!isPremium() && (state.notes || []).length >= 10) { showToast('Free plan: up to 10 notes — upgrade for unlimited'); showUpgrade(); return; }
+    const day = (typeof pvDailyActive === 'function' && pvDailyActive() && viewingDate !== dateKey(today)) ? new Date(viewingDate + 'T12:00:00').getTime() : Date.now();
+    preview = noteBackTaskText({ title: rawTitle || (hasChecklist && !body ? 'Checklist' : 'Quick capture'), created: day });
+  }
+  const r = await vfpAsk({ title: 'Save and make a task', sub: preview, ok: 'Save', fields: [
+    { label: 'Date', type: 'date', value: dateKey(today) },
+    { label: 'Priority', type: 'select', value: 'B', options: [['A', 'A \u2014 must do today'], ['B', 'B \u2014 should do'], ['C', 'C \u2014 nice to do']] }] });
+  if (!r || !r.fields) return;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(r.fields[0] || '') ? r.fields[0] : dateKey(today);
+  const p = ['A', 'B', 'C'].includes(r.fields[1]) ? r.fields[1] : 'B';
+  if (!isPremium() && state.tasks.filter(x => x.date === day).length >= 5) {
+    showToast('Free plan: up to 5 tasks per day \u2014 upgrade for unlimited'); showUpgrade(); return;
+  }
+  if (from !== 'editor') { n = saveNote(); if (!n) return; }
+  else if (!state.notes.includes(n)) return;
+  const t = { id: Date.now(), text: noteBackTaskText(n), p, done: false, date: day, origDate: day, noteId: n.id };
+  state.tasks.push(t);
+  if (from === 'editor' && editCtx && editCtx.kind === 'note') closeEditModal({ skipSave: true });
+  renderTasks(); renderCalStrip(); try { renderWeek(); } catch (e) {}
+  try { persistNow(); } catch (e) {}
+  showToast('Task added for ' + formatDateNice(day));
+}
 function notesInOrder(list) {
   return list.map((n, i) => ({ n, i, k: noteDayKey(n), top: noteMarkOf(n) === 'read' ? 1 : 0 }))
     .sort((a, b) => (a.k < b.k ? 1 : a.k > b.k ? -1 : 0) || (a.top - b.top) || (a.i - b.i)).map(x => x.n);
@@ -13254,10 +13363,11 @@ function noteBackLineHtml(n) {
 function noteMarkBarHtml(n) {
   const m = noteMarkOf(n), id = n.id;
   if (m === 'back') return '<div class="note-mark-back">' + noteBackLineHtml(n) + '</div>' +
-    '<button type="button" class="note-mark-btn primary" onclick="noteMarkRead(' + id + ')">Mark read</button>' +
+    '<button type="button" class="note-mark-btn primary" onclick="noteMarkRead(' + id + ')">Read</button>' +
     '<button type="button" class="note-mark-btn" onclick="noteOpenBack(' + id + ')">Change</button>';
+  // 23 Dec 2026 (brief 1322): "Read" at the top of an unread note, beside "Come back to"; once read, "Mark unread".
   return (m === 'unread' ? '<span class="note-mark-state"><span class="note-dot"></span>Unread</span>' +
-      '<button type="button" class="note-mark-btn" onclick="noteMarkRead(' + id + ')">Mark read</button>'
+      '<button type="button" class="note-mark-btn primary" onclick="noteMarkRead(' + id + ')">Read</button>'
     : '<button type="button" class="note-mark-btn" onclick="noteMarkUnread(' + id + ')">Mark unread</button>') +
     '<button type="button" class="note-mark-btn" onclick="noteOpenBack(' + id + ')">Come back to</button>';
 }
@@ -13268,6 +13378,7 @@ function noteRefreshMarkBar(id) {
 function noteMarksSaved(id) { renderNotes(); noteRefreshMarkBar(id); try { persistNow(); } catch (e) {} }
 function noteMarkUnread(id) {
   const n = state.notes.find(x => x.id === id); if (!n) return;
+  noteKeepTaskLink(n);   // 23 Dec 2026: its task keeps its own link
   n.mark = 'unread'; delete n.backReason; delete n.backDay; delete n.backTaskId;
   noteMarksSaved(id); showToast('Marked unread');
 }
@@ -13278,6 +13389,7 @@ async function noteMarkRead(id) {
     const yes = await vfpAsk({ title: 'Tick off its task too?', sub: '“' + t.text + '” on ' + formatDateNice(t.date), ok: 'Tick it off' });
     if (yes) { t.done = true; try { projTaskTicked(t); } catch (e) {} renderTasks(); renderCalStrip(); }
   }
+  noteKeepTaskLink(n);   // 23 Dec 2026: its task keeps its own link
   delete n.mark; delete n.backReason; delete n.backDay; delete n.backTaskId;
   noteMarksSaved(id); showToast('Marked read');
 }
@@ -13309,11 +13421,12 @@ function noteSaveBack(id) {
     let t = n.backTaskId != null ? state.tasks.find(x => x.id === n.backTaskId) : null;
     if (t && !t.done) {   // the task it made already: move it to the new day
       if (t.date !== day) { t.date = day; t.origDate = day; }
+      if (t.noteId == null) t.noteId = n.id;   // 23 Dec 2026: "see note"
       msg = 'Task moved to ' + formatDateNice(day);
     } else if (!isPremium() && state.tasks.filter(x => x.date === day).length >= 5) {
       msg = 'Marked to come back to. Free plan: that day already has 5 tasks, so no task was added';
     } else {
-      t = { id: Date.now(), text: noteBackTaskText(n), p: 'B', done: false, date: day, origDate: day };
+      t = { id: Date.now(), text: noteBackTaskText(n), p: 'B', done: false, date: day, origDate: day, noteId: n.id };   // 23 Dec 2026: noteId
       state.tasks.push(t); n.backTaskId = t.id;
       msg = 'Task added for ' + formatDateNice(day);
     }
@@ -16645,7 +16758,7 @@ function renderWeek() {
       body += `<div class="week-item" style="cursor:pointer" onclick="openApptPopup(${a.id})"><span class="week-time">${a.allDay ? 'All day' : fmt12(a.timeStart)}</span><span class="week-appt">${vfpText(a.title)}</span><span style="margin-left:auto;color:var(--appt-text)">›</span></div>`;
     });
     tasks.forEach(t => {
-      body += `<div class="week-item"><span class="priority-badge p${t.p}" style="width:18px;height:18px;font-size:10px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center">${t.p}</span><span class="week-task">${projTaskChip(t)}${vfpText(t.text)}</span></div>`;
+      body += `<div class="week-item"><span class="priority-badge p${t.p}" style="width:18px;height:18px;font-size:10px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center">${t.p}</span><span class="week-task">${projTaskChip(t)}${vfpText(t.text)}${noteSeeBtnHtml(t)}</span></div>`;
     });
     if (!appts.length && !tasks.length) body = `<div class="week-empty">Nothing planned</div>`;
     const counts = `${appts.length ? appts.length + ' appt' + (appts.length > 1 ? 's' : '') : ''}` +
@@ -17316,7 +17429,7 @@ function vfpAsk(o) {
   });
 }
 function vfpAskOk() {
-  if (!vfpAskInput) { vfpAskDone(true); return; }
+  if (!vfpAskInput) { vfpAskDone(vfpAskFields ? { fields: vfpAskFields.map((f, i) => document.getElementById('va-f' + i).value) } : true); return; }   // 23 Dec 2026: fields alone
   const inp = document.getElementById('va-input'), v = inp.value.trim();
   if (!v) { inp.focus(); return; }
   if (vfpAskFields) { vfpAskDone({ text: v, fields: vfpAskFields.map((f, i) => document.getElementById('va-f' + i).value) }); return; }
