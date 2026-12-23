@@ -721,6 +721,23 @@ html, body {
 .field-mic:hover { background: var(--orange); color: var(--on-accent); }
 .field-mic.mic-on { background: var(--orange); color: var(--on-accent); animation: micPulse 1s infinite; }
 @keyframes micPulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
+/* 24 Dec 2026 (brief 1040, mic buttons). Every small mic keeps its look and its place, but answers a tap anywhere in a
+   44 x 44 square centred on it (Apple's smallest tap size): the ::before below is that square, invisible. Nothing round
+   it moves. z-index 1 keeps that square above the box beside it. touch-action: manipulation stops a quick second tap
+   being read as a double-tap zoom. */
+.field-mic { position: relative; z-index: 1; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.field-mic::before { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+/* In the full-screen note editor the fields scroll inside their own box, which cuts off anything past its right edge,
+   where the mics sit: there the square reaches left from the mic's right edge instead (still 44 x 44). */
+.modal-sheet.sheet-full #edit-modal-fields .field-mic::before { left: auto; right: 0; transform: translateY(-50%); }
+/* The word over the mic: "Listening…" from the tap, three dots while the words are written, "Got it" when they land.
+   Fixed on the screen above the mic, so it moves nothing. The theme's own orange, as the mic itself turns when on. */
+.vfp-mic-pill { position: fixed; z-index: 400; display: none; padding: 4px 10px; border-radius: 999px; background: var(--orange); color: var(--on-accent);
+  font-size: 13px; font-weight: 700; line-height: 1.2; white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.vfp-mic-pill.show { display: block; }
+.vfp-mic-pill .dots { display: inline-flex; gap: 3px; padding: 3px 2px; }
+.vfp-mic-pill .dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: micPulse 1s infinite; }
+.vfp-mic-pill .dots i:nth-child(2) { animation-delay: .2s; } .vfp-mic-pill .dots i:nth-child(3) { animation-delay: .4s; }
 /* Edit modal inputs */
 .edit-input {
   width: 100%;
@@ -7659,23 +7676,87 @@ function toggleVoice() {
 function stopVoice() { stopRecording(); resetVoiceButton(); }
 
 // Dictate speech directly into a specific text field (tap to start, tap again to finish).
+// 24 Dec 2026 (brief 1040): the mic shows "Listening…" and turns orange on the tap itself. Before, nothing showed until
+// the phone's microphone had started (getUserMedia, which can take a moment on an iPhone), so the tap looked missed;
+// a second tap then started a second recording on top of the first (voiceActive is only set once the mic is on), and a
+// third stopped one of them. Now a tap while the mic is starting is ignored, and "Got it" shows when the words land.
+let vfpMicStarting = false;
 function dictateInto(fieldId, btnEl) {
   if (voiceActive) { stopRecording(); return; }
+  if (vfpMicStarting) return;                  // the mic is already starting from the first tap
   const field = document.getElementById(fieldId);
   if (!field) return;
+  vfpMicStarting = true;
+  if (btnEl) btnEl.classList.add('mic-on');
+  vfpMicPill(btnEl, 'listening');
   startRecording(
     (text) => {
       field.value = field.value ? (field.value.trim() + ' ' + text) : text;
       field.dispatchEvent(new Event('input'));
+      vfpMicPill(btnEl, 'got');
       try { field.focus(); } catch (e) {}
     },
     // Fix 1 (27 Jul): no focus at record start — on iOS, focusing a field
     // (esp. inside a modal) raises the keyboard, which can suspend the
     // MediaRecorder and produce empty audio → server 400 → "unavailable".
-    () => { if (btnEl) btnEl.classList.add('mic-on'); },
-    () => { if (btnEl) btnEl.classList.remove('mic-on'); }
+    () => { vfpMicStarting = false; if (btnEl) btnEl.classList.add('mic-on'); vfpMicPill(btnEl, 'listening'); },
+    () => { if (btnEl) btnEl.classList.remove('mic-on'); vfpMicPill(btnEl, 'working'); },
+    () => { vfpMicStarting = false; if (btnEl) btnEl.classList.remove('mic-on'); vfpMicPill(null); }   // the toast says why
   );
 }
+// The word over a small mic (brief 1040). One at a time; fixed on the screen just above the mic (below it near the top).
+const VFP_MIC_WORDS = { listening: 'Listening…', got: 'Got it' };   // Management's words, exactly (brief 1040)
+let vfpMicPillEl = null, vfpMicPillFor = null, vfpMicPillTimer = 0;
+function vfpMicPillPlace() {
+  const p = vfpMicPillEl, b = vfpMicPillFor;
+  if (!p || !b || !p.classList.contains('show')) return;
+  if (!b.isConnected || !b.getClientRects().length) { p.classList.remove('show'); return; }
+  const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, vw = document.documentElement.clientWidth;
+  let top = r.top - h - 8; if (top < 8) top = r.bottom + 8;
+  const left = Math.max(8, Math.min(vw - w - 8, r.left + r.width / 2 - w / 2));
+  p.style.top = Math.round(top) + 'px'; p.style.left = Math.round(left) + 'px';
+}
+function vfpMicPill(btn, kind) {
+  clearTimeout(vfpMicPillTimer);
+  if (!vfpMicPillEl) {
+    vfpMicPillEl = document.createElement('div');
+    vfpMicPillEl.className = 'vfp-mic-pill'; vfpMicPillEl.id = 'vfp-mic-pill';
+    vfpMicPillEl.setAttribute('role', 'status'); vfpMicPillEl.setAttribute('aria-live', 'polite');
+    document.body.appendChild(vfpMicPillEl);
+    window.addEventListener('scroll', vfpMicPillPlace, true);
+    window.addEventListener('resize', vfpMicPillPlace);
+  }
+  const p = vfpMicPillEl;
+  if (!btn || !kind) { p.classList.remove('show'); vfpMicPillFor = null; return; }
+  vfpMicPillFor = btn;
+  if (kind === 'working') p.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+  else p.textContent = VFP_MIC_WORDS[kind] || '';
+  p.classList.add('show');
+  vfpMicPillPlace();
+  if (kind === 'got') vfpMicPillTimer = setTimeout(() => { p.classList.remove('show'); vfpMicPillFor = null; }, 1800);
+}
+// A tap on a small mic just after typing (brief 1040). The tap first takes the focus off the box, and some boxes save and
+// redraw as they lose it (the focus box turns into the focus text): the mic moves out from under the finger before the
+// tap lands, so the tap was lost and a second was needed. A touch always ends on the element it started on, so the mic
+// answers the touch's end itself: the box is let go first (as the tap did before: it saves, the keyboard goes down, so
+// recording starts with no keyboard, as Fix 1 needs), then the mic's own tap runs once. A touch that moved (a scroll) is
+// left alone. Mouse and keyboard are unchanged.
+const vfpMicTouch = { el: null, x: 0, y: 0 };
+document.addEventListener('touchstart', (e) => {
+  const m = e.target && e.target.closest ? e.target.closest('.field-mic') : null;
+  const t = e.changedTouches && e.changedTouches[0];
+  vfpMicTouch.el = (m && t && e.touches.length === 1) ? m : null;
+  if (vfpMicTouch.el) { vfpMicTouch.x = t.clientX; vfpMicTouch.y = t.clientY; }
+}, { capture: true, passive: true });
+document.addEventListener('touchend', (e) => {
+  const m = vfpMicTouch.el; vfpMicTouch.el = null;
+  const t = e.changedTouches && e.changedTouches[0];
+  if (!m || !t || Math.abs(t.clientX - vfpMicTouch.x) > 10 || Math.abs(t.clientY - vfpMicTouch.y) > 10) return;
+  e.preventDefault();                                   // no second, synthetic click
+  const a = document.activeElement;
+  if (a && a !== document.body && a !== m && typeof a.blur === 'function') a.blur();
+  m.click();
+}, { capture: true, passive: false });
 
 // ============================================================
 // VOICE QUICK-START TUTORIAL
