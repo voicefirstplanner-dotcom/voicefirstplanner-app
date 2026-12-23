@@ -7052,7 +7052,7 @@ function searchIndex(q) {
   (state.projects || []).forEach(p => {
     if (has(p.name) || has(p.desc)) hits.push({ kind: 'project', id: p.id, text: p.name, date: null });
     (p.captures || []).forEach((c, ci) => {
-      if (has(c.title) || has(c.meta)) hits.push({ kind: 'project', id: p.id, extra: ci, text: (c.title || '') + ' — ' + p.name, date: null });
+      if (has(c.title) || has(c.meta) || has(c.body)) hits.push({ kind: 'project', id: p.id, extra: ci, text: (c.title || '') + ' — ' + p.name, date: null });   // 24 Dec 2026 (E2): the whole note
     });
     projSearchHits(p, has, hits);
   });
@@ -7878,7 +7878,11 @@ function processVoice(text) {
   const vaListRoute = /\b(?:shopping|grocery|groceries)\s+list\b/i.test(t) || /\bbucket\s*list\b/i.test(t);
   const vaTaskAt = t.search(/\btasks?\b|\bto-do\b|\btodos?\b|\bto\s+do\s+list\b|^\s*to\s+do\b/i);
   const vaApptAt = t.search(/\b(?:appointments?|appts?|meetings?)\b/i);
-  const vaTaskWins = vaTaskAt >= 0 && (vaApptAt < 0 || vaTaskAt < vaApptAt);
+  // 24 Dec 2026 (E3): "… to my task list", "… to my tasks", "… to my to-do list" names the task list, so it is a task
+  // whatever came before it ("add review the meeting notes to my task list" used to reach the shopping branch).
+  // The same words voiceCreateTask takes off the title (vaListed there).
+  const vaTaskListed = /\b(?:to|on|onto|in)\s+(?:my|the)\s+(?:task\s+list|tasks|to-?\s?do\s+list|todo\s+list|to-?\s?dos?)\b/i.test(t);
+  const vaTaskWins = vaTaskListed || (vaTaskAt >= 0 && (vaApptAt < 0 || vaTaskAt < vaApptAt));
   // 10 Dec 10:15 (Management): a sentence that starts with spent / paid / bought ("I spent …" too) is money,
   // even if it says meeting or appointment, so the appointment word does not take it.
   const vaSpendLead = /^\s*(?:(?:i|we)\s+)?(?:spent|paid|bought)\b/i.test(t);
@@ -8313,12 +8317,12 @@ function processVoice(text) {
     // is "start / create / new … project" (projVoiceEarly). A sentence that says
     // task or priority goes on to the task branch.
     projVoiceLate(text);
-  } else if (t.includes('add') || t.includes('task') || t.includes('priority') || t.includes('to do') || t.includes('to-do')) {
+  } else if (/\b(?:adds?|tasks?|priority|to\s+do|to-do|todos?)\b/.test(t)) {   // 24 Dec 2026 (E1): whole words, not letters inside "address", "ladder" or "to donate"
     voiceCreateTask(text, t);
   } else if (logHabitByVoice(t)) {
     /* a habit was matched by name/synonym and ticked for today inside logHabitByVoice() */
-  } else if (t.includes('note') || t.includes('idea') || t.includes('capture') || t.includes('remember')) {
-    const clean = text.replace(/^(note|idea|capture|remember)[:\s]*/i,'').trim();
+  } else if (/\b(?:notes?|noted|ideas?|capture|remember)\b/.test(t)) {   // 24 Dec 2026 (E1): whole words, not "notebook" or "keynote"
+    const clean = text.replace(/^(?:notes?|noted|ideas?|capture|remember)\b[:\s]*/i,'').trim();
     if (vtNoteCapped(clean || text)) return;
     const vnTs = Date.now();   // one instant: id and created are the same value by design
     state.notes.unshift({ id: vnTs, created: vnTs, title: 'Voice capture', body: clean || text, tags: ['idea'], checklist: null });
