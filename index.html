@@ -6114,6 +6114,44 @@ async function signOut() {
   location.reload();
 }
 
+// 24 Dec 2026 (brief 0927, iPhone screen width). On an iPhone or iPad, tapping a text box whose type is under 16px
+// makes iOS zoom the whole page in, and iOS does not zoom back out when the box is left. Every box in the phone layout
+// is 12–14px (sign-in email and password 14px), so after signing in, or after typing a task, the page stayed about
+// 1.14× too big: "just off the edge of the screen" until pinched back. A full close and reopen starts at 1×.
+// The fix changes nothing anyone sees and leaves pinch-zoom on:
+//  · just before a box is tapped (or focused), if the member hasn't zoomed in themselves, the page is held at its own
+//    size (maximum-scale=1 for that moment only) so iOS doesn't zoom it;
+//  · when the box is left (and no other box takes over), the hold comes off, so pinch-zoom works again; if iOS zoomed
+//    anyway, the page is brought back to its own size first. vfpFitScreen() does the same as the planner opens.
+//  · A member who has pinched in keeps their zoom: nothing is held or reset for them.
+(function vfpNoFocusZoom() {
+  const meta = document.querySelector('meta[name="viewport"]');
+  const ios = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  window.vfpFitScreen = function () {};
+  if (!meta || !ios) return;
+  const BASE = meta.getAttribute('content');
+  const HOLD = BASE + ', maximum-scale=1.0';
+  const SNAP = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, viewport-fit=cover';
+  const NOT_TEXT = /^(checkbox|radio|button|submit|reset|range|color|file|hidden|image)$/i;
+  const isBox = (el) => !!el && el.nodeType === 1 && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable || (el.tagName === 'INPUT' && !NOT_TEXT.test(el.type || '')));
+  const scale = () => (window.visualViewport ? window.visualViewport.scale : 1);
+  let held = false, fitT = 0, relT = 0;   // relT (the release after a snap) is never cancelled by focus moving
+  const hold = () => { if (held || scale() > 1.01) return; clearTimeout(relT); held = true; meta.setAttribute('content', HOLD); };
+  function fit() {
+    clearTimeout(fitT);
+    const a = document.activeElement;
+    if (isBox(a) && a.getClientRects().length) return;   // still typing in a box (moved straight to the next one)
+    if (!held) return;                                    // the member's own zoom (or none): leave it alone
+    held = false;
+    if (scale() > 1.01) { meta.setAttribute('content', SNAP); clearTimeout(relT); relT = setTimeout(() => { if (!held) meta.setAttribute('content', BASE); }, 400); }
+    else meta.setAttribute('content', BASE);
+  }
+  window.vfpFitScreen = fit;
+  document.addEventListener('touchstart', (e) => { const t = e.target; const el = t && t.closest ? t.closest('input, textarea, select, [contenteditable]') : null; if (isBox(el)) hold(); }, { passive: true, capture: true });
+  document.addEventListener('focusin', (e) => { if (isBox(e.target)) { clearTimeout(fitT); hold(); } }, true);
+  document.addEventListener('focusout', () => { clearTimeout(fitT); fitT = setTimeout(fit, 300); }, true);
+})();
+
 function launchApp() {
   try { vfpDeleteDecide(); } catch (e) {}   // 14 Dec 2026: ?delete-account=1
   try { vfpBuyDecide(); } catch (e) {}   // 30 Nov 2026: a ?buy= plan link held on this device (read before the screens change)
@@ -6121,6 +6159,7 @@ function launchApp() {
   document.getElementById('auth-screen').style.display = 'none';
   document.getElementById('onboarding-screen').style.display = 'none';
   document.getElementById('app').style.display = 'flex';
+  try { vfpFitScreen(); } catch (e) {}   // 24 Dec 2026 (brief 0927): signed in: the page at its own size, not zoomed
   document.getElementById('user-badge').textContent = (state.user?.name || 'You').split(' ')[0];
   document.getElementById('set-name').textContent = state.user?.name || 'User';
   document.getElementById('set-email').textContent = state.user?.email || '';
@@ -6176,6 +6215,7 @@ function vfpTmHtml(s) {
 function startOnboarding() {
   const os = document.getElementById('onboarding-screen');
   os.style.display = 'flex';
+  try { vfpFitScreen(); } catch (e) {}   // 24 Dec 2026 (brief 0927): a new account's first screen at its own size
   renderObStep();
 }
 
