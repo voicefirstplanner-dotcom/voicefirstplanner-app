@@ -15027,6 +15027,10 @@ const VFP_DELETE_WORDS = {
   title: 'Delete your account?',
   sub: 'This deletes your account and everything in your planner: tasks, appointments, notes, projects, photos and files. '
      + 'It can’t be undone. Any plan you pay for stops renewing. We’ll delete it within 30 days and email you when it’s done.',
+  // Q2 (Management, 23 Dec 22:1x): the same words without "Any plan you pay for stops renewing.", for a plan bought
+  // through the App Store, in the iPhone app (Apple renews it; the line below the sheet's words says how to stop it).
+  subAppStore: 'This deletes your account and everything in your planner: tasks, appointments, notes, projects, photos and files. '
+     + 'It can’t be undone. We’ll delete it within 30 days and email you when it’s done.',
   go: 'Request deletion',
   close: 'Not now',
   sent: 'Request sent. We’ll email you when your account is deleted.',
@@ -15067,7 +15071,7 @@ const VFP_DELETE_ASKED = (function () { try { return new URLSearchParams(locatio
 function vfpDeleteOpen() {
   if (!sb || isDemo || !authUserId) { showToast(VFP_DELETE_WORDS.signIn); return; }
   document.getElementById('da-title').textContent = VFP_DELETE_WORDS.title;
-  document.getElementById('da-sub').textContent = VFP_DELETE_WORDS.sub;
+  document.getElementById('da-sub').textContent = (window.VFP_IOS && vfpDeleteAppStorePlan()) ? VFP_DELETE_WORDS.subAppStore : VFP_DELETE_WORDS.sub;
   const go = document.getElementById('da-go');
   go.textContent = VFP_DELETE_WORDS.go; go.disabled = false;
   document.getElementById('da-close').textContent = VFP_DELETE_WORDS.close;
