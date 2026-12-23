@@ -1,0 +1,4 @@
+# App Room, 23 Dec 2026 (iPhone cloud build v1): the iPhone app project and its cloud-build file are not part of the
+# website, so Vercel leaves them out of what it serves.
+/ios-app
+/codemagic.yaml

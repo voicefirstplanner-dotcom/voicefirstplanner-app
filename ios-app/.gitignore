@@ -1,0 +1,3 @@
+# App Room, 23 Dec 2026: made by npm ci and npx cap sync on the build machine, never kept in the repo.
+node_modules/
+ios/App/CapApp-SPM/symlinks/

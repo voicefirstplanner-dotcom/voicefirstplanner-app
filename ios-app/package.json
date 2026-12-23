@@ -1,0 +1,22 @@
+{
+  "name": "vfp-ios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VoiceFirstPlanner for iPhone and iPad: the Capacitor shell around app.voicefirstdayplanner.com (App Room, 23 Dec 2026).",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "sync": "cap sync ios",
+    "open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0",
+    "@capacitor/local-notifications": "9.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}

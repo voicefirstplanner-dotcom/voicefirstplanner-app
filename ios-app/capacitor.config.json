@@ -1,0 +1,22 @@
+{
+  "appId": "com.voicefirstdayplanner.app",
+  "appName": "VoiceFirstPlanner",
+  "webDir": "www",
+  "server": {
+    "url": "https://app.voicefirstdayplanner.com/",
+    "errorPath": "offline.html"
+  },
+  "ios": {
+    "scheme": "VoiceFirstPlanner",
+    "appendUserAgent": "VFP-iOS/1",
+    "limitsNavigationsToAppBoundDomains": true,
+    "backgroundColor": "#F0F5FB",
+    "contentInset": "never",
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "presentationOptions": ["banner", "sound", "list"]
+    }
+  }
+}

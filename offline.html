@@ -49,7 +49,8 @@ button:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 3px; }
 </main>
 <script>
 (function () {
-  function retry() { location.reload(); }
+  // 23 Dec 2026 (W7): opened at its own address by the app (no signal and no planner kept on this device): try the app.
+  function retry() { if (location.pathname === '/offline.html' && location.protocol !== 'capacitor:') location.replace('/'); else location.reload(); }
   document.getElementById('again').addEventListener('click', retry);
   window.addEventListener('online', retry);
 })();
