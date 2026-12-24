@@ -1,18 +1,19 @@
-# VoiceFirstPlanner iPhone and iPad app: build, sign and upload to App Store Connect for TestFlight INTERNAL testing.
-# App Room, 23 Dec 2026 (iPhone cloud build v1). Read by Codemagic from the branch it builds.
+# VoiceFirstPlanner iPhone and iPad app: build, sign and upload to App Store Connect (TestFlight and the App Store).
+# App Room, 23 Dec 2026 (iPhone cloud build v1); 24 Dec 2026 (App Store build 2). Read by Codemagic from the branch it builds.
 #
 # - Started by hand only (no triggering block): a push never starts a build, so no free minutes are spent by accident.
-# - TestFlight internal testing only: the .ipa is exported "TestFlight internal testing only", and nothing is
-#   submitted for beta review or for App Store review. A build for the App Store is a separate, later decision.
+# - 24 Dec 2026: exported for App Store distribution (TestFlight and the App Store), no longer "TestFlight internal
+#   testing only" (build 1 was, so it couldn't be chosen for version 1.0). Still nothing is submitted for beta review
+#   or for App Store review from here: Management chooses the build under version 1.0 and submits it in App Store Connect.
 # - The App Store Connect API key is the one Dave adds in Codemagic, named "VFP App Store Connect".
 # - Signing: Codemagic's own "Code signing identities" (an Apple Distribution certificate, and App Store profiles for
 #   the app, its share extension and its widget). The delivery note lists exactly what to set there.
-# - The build number is TestFlight's latest + 1, set here; nobody types it.
+# - The build number is App Store Connect's latest + 1, set here; nobody types it (build 2 after build 1).
 # - Lean on purpose (Codemagic's free plan is 250 macOS minutes a month): no tests run on the Mac; the App Room runs the
 #   server, app and regression tests before each delivery.
 workflows:
   ios-testflight:
-    name: iPhone app - TestFlight (internal)
+    name: iPhone app - App Store Connect (TestFlight and App Store)
     instance_type: mac_mini_m2
     max_build_duration: 45
     integrations:
@@ -37,19 +38,18 @@ workflows:
         script: |
           cd "$CM_BUILD_DIR/$IOS_DIR"
           npx cap sync ios
-      - name: Put the signing files on the project (TestFlight internal testing only)
+      - name: Put the signing files on the project (App Store distribution)
         script: |
           xcode-project use-profiles \
-            --project "$CM_BUILD_DIR/$IOS_DIR/$XCODE_PROJECT" \
-            --custom-export-options='{"testFlightInternalTestingOnly": true}'
+            --project "$CM_BUILD_DIR/$IOS_DIR/$XCODE_PROJECT"
       - name: Build number (TestFlight's latest + 1)
         script: |
           set -e
           LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null | tail -n 1 | tr -d '[:space:]' || true)
           case "$LATEST" in ''|*[!0-9]*) LATEST=0 ;; esac
           NEXT=$((LATEST + 1))
-          # Never lower than Codemagic's own count for this workflow, so a failed look-up can't reuse a number.
-          if [ -n "$BUILD_NUMBER" ] && [ "$BUILD_NUMBER" -gt "$NEXT" ] 2>/dev/null; then NEXT=$BUILD_NUMBER; fi
+          # Only if the look-up failed: Codemagic's own count for this workflow, so a number is never reused.
+          if [ "$LATEST" = 0 ] && [ -n "$BUILD_NUMBER" ] && [ "$BUILD_NUMBER" -gt "$NEXT" ] 2>/dev/null; then NEXT=$BUILD_NUMBER; fi
           # The app and both extensions must carry the same build number.
           sed -i '' -E "s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = $NEXT;/" \
             "$CM_BUILD_DIR/$IOS_DIR/$XCODE_PROJECT/project.pbxproj"
@@ -68,5 +68,5 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: false   # internal testers get the build once Apple has processed it; no beta review
+        submit_to_testflight: false   # no beta review is asked for; internal testers still get the build once processed
         submit_to_app_store: false    # never submitted for review from here
