@@ -40,7 +40,9 @@ const LOOKUP_PREFIX = 300;   // longer: by its opening words, then compared in f
 // The kinds as the feedback sheet names them (its three buttons).
 // 14 Dec 2026 (App Room, Google Play stage 1): Settings › Account › Delete account saves a feedback row of kind
 // account_delete (SQL 01 lets the table take it) and asks for this same email, so Dave sees the request.
-export const KINDS = { good: 'Good', bug: 'Problem', idea: 'Idea', account_delete: 'Account deletion request' };
+// 25 Dec 2026 (App Room, brief 0441 §1, Apple 1.2): a member's report of something another member sent or shared is saved
+// by the database (vfp_report, SQL 01) as a feedback row of kind report, and emailed here the same way.
+export const KINDS = { good: 'Good', bug: 'Problem', idea: 'Idea', account_delete: 'Account deletion request', report: 'Report' };
 
 // The app's sections, by the names on its own tab buttons.
 const TABS = {

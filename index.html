@@ -86,7 +86,7 @@ html.vfp-play:not(.vfp-play-billing) #set-plan-action, html.vfp-play #set-bf-row
 html.vfp-play #web-pill, html.vfp-play:not(.vfp-play-billing) #upgrade-plans, html.vfp-play #upgrade-course-btn, html.vfp-play #auth-buy-note,
 /* 23 Dec 2026 (iOS W3): in the iPhone and iPad app the buttons carry Apple's own price (displayPrice); the website's price lines,
    per-month figures and savings are not shown there. */
-html.vfp-ios #upgrade-plans .pro-price, html.vfp-ios #upgrade-plans .pro-price + div, html.vfp-ios #lifetime-offer-line,
+html.vfp-ios #upgrade-plans .pro-price, html.vfp-ios #upgrade-plans .pro-price + div, html.vfp-ios #lifetime-offer-line, html.vfp-ios #premium-save-line,
 html.vfp-ios #pro-modal-priceline { display: none !important; }
 html.vfp-play #auth-bf-note, html.vfp-play #set-cookie-row, html.vfp-play #vfp-consent, html.vfp-play:not(.vfp-play-billing) #pro-upgrade-modal,
 html.vfp-play:not(.vfp-play-billing) #lifetime-pro-ask-modal, html.vfp-play #set-web-row, html.vfp-play #gp-buy-modal, html.vfp-play #bf-note-modal { display: none !important; }
@@ -1408,7 +1408,7 @@ button.pm-box:hover { border-color: var(--orange); }
 .vfp-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; cursor: pointer; }
 #notes-list .note-card { cursor: pointer; }
 .task-details { font-size: 12px; color: var(--text-mid); line-height: 1.5; margin-top: 3px; white-space: pre-line; overflow-wrap: anywhere; }
-.note-read-date { font-size: 12px; color: var(--text-light); margin: -4px 0 10px; }
+.note-read-date { font-size: 12px; color: var(--text-light); margin: 0 0 10px; }   /* 24 Dec 2026 (brief 2320 §3): was -4px, cut its top */
 .note-read-body { font-size: 15px; color: var(--text); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 12px; }
 .note-read-cl .cl-hit { cursor: pointer; }   /* 22 Dec 2026: ticks in the reader */
 /* 22 Dec 2026 (App Room): note read marks. Unread notes are bold with a dot; Come back to shows its reason under the title. */
@@ -1808,6 +1808,20 @@ button.pm-box:hover { border-color: var(--orange); }
 .gu-detail { font-size: 12px; color: var(--text-mid); margin-top: 3px; white-space: pre-line; overflow-wrap: anywhere; }
 .gu-change { font-weight: 500; }
 .gu-acts { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+/* 25 Dec 2026 (brief 0441 §1, Apple 1.2): Report and Block */
+.vfp-report-link { font-family: var(--font); background: none; border: none; padding: 6px 0 0; margin: 0; color: var(--text-mid); font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; min-height: 28px; }
+.vfp-rep-choices { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
+.vfp-rep-choice { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; color: var(--text); cursor: pointer; background: var(--card); }
+.vfp-rep-choice input { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin: 0; flex-shrink: 0; border: 2px solid var(--text-light); border-radius: 50%; background: transparent; cursor: pointer; }
+.vfp-rep-choice input:checked { border-color: var(--orange); background: var(--orange); box-shadow: inset 0 0 0 3px var(--card); }
+.vfp-rep-choice input:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.vfp-rep-choice.on { border-color: var(--orange); }
+.vfp-rep-box-label { font-size: 12px; color: var(--text-mid); margin: 0 0 4px; }
+.vfp-rep-box { width: 100%; box-sizing: border-box; min-height: 70px; resize: vertical; margin-bottom: 12px; }
+.modal-cta:disabled, .modal-close-btn:disabled { opacity: .45; cursor: default; }
+.vfp-block-extra { font-size: 13px; color: var(--text-mid); line-height: 1.45; margin: -4px 0 12px; }
+.vfp-ai-text { font-size: 14px; line-height: 1.55; color: var(--text); margin: 0 0 10px; }
+.vfp-ai-link { display: inline-block; font-size: 13px; color: var(--mid-text); margin: 0 0 14px; }
 .gu-yes, .gu-no, .gu-gotit { font-family: var(--font); font-size: 12.5px; font-weight: 700; border-radius: 8px; cursor: pointer; padding: 7px 12px; }
 .gu-yes { border: 1px solid var(--orange); background: var(--orange); color: var(--on-accent); }
 .gu-yes:hover { background: var(--orange-hover); border-color: var(--orange-hover); }
@@ -1934,8 +1948,10 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
   border-radius: var(--radius);
   margin-bottom: 4px;
   border: 0.5px solid var(--border);
+  gap: 12px;   /* 24 Dec 2026 (brief 2252 §5): the label never touches the action */
 }
 .settings-row-label { font-size: 14px; color: var(--text); }
+.settings-row-action { flex-shrink: 0; white-space: nowrap; }   /* brief 2252 §5: "Download" keeps its width */
 .settings-row-value { font-size: 13px; color: var(--text-light); }
 .settings-row-action { font-size: 13px; color: var(--mid-text); cursor: pointer; font-weight: 500; }
 .signout-btn {
@@ -3116,6 +3132,21 @@ body.pv #offline-bar { position: relative; z-index: 3; }
   text-size-adjust: none;
 }
 
+/* 24 Dec 2026 (brief 2209 §2): the AI review sheet's cards never run wider than the sheet (360-390 px phones). */
+#ai-review-list { overflow-x: hidden; }
+#ai-review-list .card { min-width: 0; max-width: 100%; box-sizing: border-box; }
+#ai-review-list .card input, #ai-review-list .card select { min-width: 0; max-width: 100%; box-sizing: border-box; }
+/* 24 Dec 2026 (brief 2209 §3): the appointment blocks keep the TYPE SPEC (15 Aug) at every width. The desktop and
+   tablet type scale enlarges every inline "font-size:Npx" inside #app (+4px from 768px, +6px from 1024px); on a block
+   whose lines are sized for 12px and 11px that painted 18px type on a 14px line, so lines crowded, feet were cut and the
+   group name shrank to "Garcia f…". This was the "18px" the 15 Aug notes put down to font boosting. Higher specificity
+   than the scale's "#app [style*=…]" rules, so the declared size wins. */
+#app #schedule-grid .appt-seg [style*="font-size:10px"] { font-size: 10px !important; }
+#app #schedule-grid .appt-seg [style*="font-size:11px"] { font-size: 11px !important; }
+#app #schedule-grid .appt-seg [style*="font-size:12px"] { font-size: 12px !important; }
+#app #schedule-grid .appt-seg [style*="font-size:13px"] { font-size: 13px !important; }
+/* 24 Dec 2026 (brief 2320 §4): in Planner view a block's tint sits on the paper, as in Classic it sits on the card. */
+body.pv #schedule-grid .appt-seg { --appt-under: var(--pv-paper); }
 /* ---- CALENDAR IMPORT REVIEW (15 Aug) ---- */
 .cal-imp-row { display:flex; align-items:flex-start; gap:10px; padding:10px 4px; border-bottom:0.5px solid var(--border); }
 .cal-imp-row input[type=checkbox] { width:20px; height:20px; accent-color:var(--orange); flex-shrink:0; margin-top:1px; }
@@ -3997,12 +4028,13 @@ body.pv #offline-bar { position: relative; z-index: 3; }
       <div class="settings-section">
         <div class="settings-section-title">Legal</div>
         <a class="settings-row" href="https://voicefirstdayplanner.com/privacy-policy" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="settings-row-label">Privacy policy</span><i class="ti ti-external-link" style="font-size:14px;color:var(--text-light)"></i></a>
+        <div class="settings-row" id="set-ai-row" style="display:none"><span class="settings-row-label">Voice and AI (OpenAI)</span><span class="settings-row-value" id="set-ai-value">Off</span><input type="checkbox" id="set-ai" aria-label="Voice and AI (OpenAI)" onchange="vfpAiSetting(this.checked)" style="width:20px;height:20px;accent-color:var(--orange)"></div>
         <a class="settings-row" href="https://voicefirstdayplanner.com/terms-of-use" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="settings-row-label">Terms of service</span><i class="ti ti-external-link" style="font-size:14px;color:var(--text-light)"></i></a>
         <div class="settings-row" id="set-cookie-row" role="button" tabindex="0" style="cursor:pointer" onclick="vfpCookieSettings()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();vfpCookieSettings()}"><span class="settings-row-label">Cookie settings</span><i class="ti ti-chevron-right" aria-hidden="true" style="font-size:14px;color:var(--text-light)"></i></div>
       </div>
       <div class="settings-section">
         <div class="settings-section-title">Data</div>
-        <div class="settings-row" onclick="startFresh()"><span class="settings-row-label">Start fresh - clear sample data</span><span class="settings-row-action" style="color:var(--danger-text)">Clear</span></div>
+        <div class="settings-row" onclick="startFresh()"><span class="settings-row-label">Start fresh - clear everything</span><span class="settings-row-action" style="color:var(--danger-text)">Clear</span></div>
       </div>
       <button class="signout-btn" onclick="signOut()">Sign out</button>
     </div>
@@ -4180,14 +4212,15 @@ body.pv #offline-bar { position: relative; z-index: 3; }
     <div id="upgrade-plans">
     <div class="modal-sub">Voice-first planning, built around your values. Upgrade when you're ready.</div>
     <div style="font-weight:700;color:var(--navy);margin:14px 0 2px;font-size:15px">Premium <span style="font-weight:400;color:var(--text-light);font-size:13px">— available now</span></div>
-    <div class="pro-feat"><i class="ti ti-check"></i>Unlimited tasks, habits, and projects</div>
-    <div class="pro-feat"><i class="ti ti-check"></i>Voice planning — speak tasks, appointments, habits, notes</div>
-    <div class="pro-feat"><i class="ti ti-check"></i>Values, life roles, goals, and daily reflection</div>
-    <div class="pro-feat"><i class="ti ti-check"></i>Projects with voice capture and references</div>
-    <div class="pro-feat"><i class="ti ti-check"></i>Recurring appointments and full schedule</div>
+    <!-- 24 Dec 2026 (brief 1711): Premium lists only what it adds; the free plan already has the rest, within limits. -->
+    <div style="font-size:12px;color:var(--text-light);margin-bottom:4px">The free plan is a working planner, with limits. Premium takes every limit off.</div>
+    <div class="pro-feat"><i class="ti ti-check"></i>Unlimited tasks, habits, projects, goals and notes</div>
+    <div class="pro-feat"><i class="ti ti-check"></i>The Budget page</div>
+    <div class="pro-feat"><i class="ti ti-check"></i>Send a project's materials to your Hardware list</div>
     <div class="pro-feat"><i class="ti ti-check"></i>Use with Claude (connector)</div>
     <div class="pro-price">$3.99 <span>a month USD</span></div>
-    <div style="font-size:12px;color:var(--text-light);margin-bottom:4px">$3.99 a month billed annually at $47.88, or $7.99 month to month — save 50%</div>
+    <div style="font-size:12px;color:var(--text-light);margin-bottom:4px">$3.99 a month billed annually at $47.88, or $7.99 month to month</div>
+    <div id="premium-save-line" style="font-size:12px;color:var(--text-light);margin-bottom:4px">Annual saves 50%: $47.88 a year, against $95.88 if you paid monthly for a year.</div>
     <div id="lifetime-offer-line" style="font-size:12px;color:var(--text-light);margin-bottom:4px">Launch offer: $99 once for lifetime access — first 1,000 members</div>
     <button class="modal-cta" onclick="startCheckout(STRIPE_PRICES.monthly)">Get Premium — $7.99/mo</button>
     <button class="modal-cta" style="margin-top:8px" onclick="startCheckout(STRIPE_PRICES.annual)">Premium Annual — $3.99/mo, billed $47.88 · save 50%</button>
@@ -4426,6 +4459,36 @@ body.pv #offline-bar { position: relative; z-index: 3; }
     <button class="modal-cta" id="vg-yes" onclick="vfpGotAccept()">Accept</button>
     <button class="modal-close-btn" id="vg-no" onclick="vfpGotNoThanks()">No thanks</button>
     <button class="modal-close-btn" id="vg-done" onclick="closeGroupsSheet('vfp-got-modal')">Done</button>
+    <button type="button" class="vfp-report-link" id="vg-report" style="display:none" onclick="vfpReportLink()">Report</button>
+  </div>
+</div>
+<!-- 25 Dec 2026 (brief 0441 §1, Apple 1.2): Report, on anything another member put in front of you. Management's words. -->
+<div class="modal-overlay" id="vfp-report-modal" role="dialog" aria-labelledby="vr-title" aria-describedby="vr-sub" onclick="if(event.target===this)vfpReportClose()">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="vr-title">Report this</div>
+    <div class="modal-sub" id="vr-sub"></div>
+    <div class="vfp-rep-choices" role="radiogroup" aria-labelledby="vr-title">
+      <label class="vfp-rep-choice"><input type="radio" name="vr-reason" value="abusive" onchange="vfpReportPick()"> Offensive or abusive</label>
+      <label class="vfp-rep-choice"><input type="radio" name="vr-reason" value="spam" onchange="vfpReportPick()"> Spam</label>
+      <label class="vfp-rep-choice"><input type="radio" name="vr-reason" value="other" onchange="vfpReportPick()"> Something else</label>
+    </div>
+    <label class="vfp-rep-box-label" for="vr-note">Anything you&rsquo;d like to add (optional)</label>
+    <textarea class="task-inp vfp-rep-box" id="vr-note" maxlength="2000"></textarea>
+    <button class="modal-cta" id="vr-send" disabled onclick="vfpReportSend(false)">Send report</button>
+    <button class="modal-close-btn" id="vr-send-block" disabled onclick="vfpReportSend(true)"></button>
+    <button class="modal-close-btn" onclick="vfpReportClose()">Cancel</button>
+  </div>
+</div>
+<!-- 25 Dec 2026 (brief 0441 §3, Apple 5.1.2(i)): before anything goes to OpenAI, in the iPhone and iPad app only. Management's words. -->
+<div class="modal-overlay" id="vfp-ai-modal" role="dialog" aria-labelledby="vai-title" onclick="if(event.target===this)vfpAiAnswer(false)">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="vai-title">Before you talk to your planner</div>
+    <p class="vfp-ai-text">When you tap and speak, your recording goes to OpenAI, which turns it into text. We don&rsquo;t keep the recording. On Pro, the brain dump, goal setting and weekly breakdown also send OpenAI your words, with the goal, values and life roles they work from. You can always type your plan instead.</p>
+    <a class="vfp-ai-link" href="https://voicefirstdayplanner.com/privacy-policy" target="_blank" rel="noopener">Privacy policy</a>
+    <button class="modal-cta" id="vai-yes" onclick="vfpAiAnswer(true)">Yes, use my voice</button>
+    <button class="modal-close-btn" id="vai-no" onclick="vfpAiAnswer(false)">Not now</button>
   </div>
 </div>
 
@@ -5028,7 +5091,8 @@ const STATE_KEYS = ['tasks','appointments','habits','habitLog','goals','bucket',
                     'calImports',    // calendar import log — what each import added, for undo
                     'courseImports', // course import log (15 Oct 2026) — what each course added, for "already in" and Undo
                     'budgetCurrency','budgetOpenWeek'];   // budget: display currency; the open week (delivery two)
-STATE_KEYS.push('whatsNewSeen');   // date of the newest "What's new" entry this person has tapped (8 Oct 2026)
+STATE_KEYS.push('whatsNewSeen');
+STATE_KEYS.push('aiConsent');   // 25 Dec 2026 (brief 0441 §3): 'yes' once the member says OpenAI may have their voice and words (iPhone and iPad app)   // date of the newest "What's new" entry this person has tapped (8 Oct 2026)
 STATE_KEYS.push('calImportCleanedAt');   // when calendar rows brought in before the 3 Nov fix were cleaned (4 Nov 2026)
 STATE_KEYS.push('calImportRepeatsAt');   // when imported series were given their file's end and old extra repeats removed (7 Nov 2026)
 
@@ -6957,14 +7021,15 @@ async function budgetCloseIfDue() {
   const closedNow = [];
   try {
     budget.liveAll = budget.liveAll || {};
-    budget.liveAll[current] = Object.assign({}, budget.liveAll[current] || {}, budget.live || {});
-    // Live rows for the open week may not be in memory if it is not the current week.
+    // 25 Dec 2026 (brief 0111 §1): budget.live holds the rows of the week on screen, which is still the open week when
+    // the planner was left open past Sunday night. Each row goes under its own week, never under the new one (that
+    // made last week's Spent count again in the new week).
+    Object.entries(budget.live || {}).forEach(([id, r]) => { const ws = (r && r.week_start) || budget.weekStart; (budget.liveAll[ws] = budget.liveAll[ws] || {})[id] = r; });
+    // The database's rows from the open week up to and including the new one: spending already entered in the new
+    // week on another device is kept (brief 0111 §1; the read stopped before the new week).
     if (sb && authUserId) {
-      const { data } = await sb.from('budget_live').select('*').gte('week_start', open).lt('week_start', current);
+      const { data } = await sb.from('budget_live').select('*').gte('week_start', open).lte('week_start', current);
       (data || []).forEach(r => { (budget.liveAll[r.week_start] = budget.liveAll[r.week_start] || {})[r.line_id] = r; });
-    } else {
-      // No database: every live row already carries its own week_start.
-      Object.values(budget.live || {}).forEach(r => { if (r.week_start) (budget.liveAll[r.week_start] = budget.liveAll[r.week_start] || {})[r.line_id] = r; });
     }
     while (open < current) {
       const doc = budgetSnapshotFor(open);
@@ -7181,7 +7246,10 @@ function budgetParseAmount(text) {
   m = t.match(/\b(\d[\d,]*)\b/);
   if (m) return { amount: Number(m[1].replace(/,/g, '')), matched: m[0], moneyShape: false };
   // number words: take the longest run of number words in the text
-  const tokens = t.replace(/[^a-z0-9$.,' -]/g, ' ').split(/\s+/);
+  // 24 Dec 2026 (brief 2134, fault 1): speech-to-text writes "forty-two"; read it as forty two, not as the word after it.
+  // tn is t with those hyphens made spaces (same length), so the words matched can be found again in t.
+  const tn = t.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-(one|two|three|four|five|six|seven|eight|nine)\b/g, '$1 $2');
+  const tokens = tn.replace(/[^a-z0-9$.,' -]/g, ' ').split(/\s+/);
   let best = null, run = [], start = -1;
   const isNum = w => (w.replace(/[,.]$/, '') in BUD_NUM_WORDS) || /^(hundred|thousand|and|point|dollars?|cents?)$/.test(w.replace(/[,.]$/, ''));
   for (let i = 0; i <= tokens.length; i++) {
@@ -7197,7 +7265,9 @@ function budgetParseAmount(text) {
         && w !== undefined && /^[a-z]/.test(w) && !/^(bucks?|quid|nzd|usd|aud)\b/.test(w)
         && !/\b(?:spent|spend|paid|pay|bought|cost|costs)\b/.test(t);   // a spend sentence keeps today's reading
       if (core.length && !sizeNotMoney && !(core.length === 1 && /^(a|an)$/.test(core[0])) && !run.every(x => /^(a|an)$/.test(x.replace(/[,.]$/, '')))) {
-        if (!best || core.length > best.core.length) best = { core, run, start, end: i };
+        // 24 Dec 2026 (brief 2134): a run with dollars or cents said beats a longer one without ("thirty dollars at the twenty-four hour store").
+        const money = run.some(x => /^(?:dollars?|cents?)$/.test(x.replace(/[,.]$/, '')));
+        if (!best || (money && !best.money) || (money === best.money && core.length > best.core.length)) best = { core, run, start, end: i, money };
       }
       run = []; start = -1;
     }
@@ -7212,7 +7282,8 @@ function budgetParseAmount(text) {
   else if (groups.length >= 2 && groups[1] < 100) amount = groups[0] + groups[1] / 100;   // "twelve fifty", "40 dollars 50"
   else if (groups.length >= 2) amount = Number(groups.join(''));                          // unusual; the sheet shows it
   if (saidCents && groups.length === 1 && !saidDollars) amount = groups[0] / 100;
-  return { amount: Math.round(amount * 100) / 100, matched: best.run.join(' '), moneyShape: saidDollars || saidCents || (groups.length >= 2 && groups[1] < 100) };
+  const said = best.run.join(' '); const at = tn.indexOf(said);
+  return { amount: Math.round(amount * 100) / 100, matched: at >= 0 ? t.slice(at, at + said.length) : said, moneyShape: saidDollars || saidCents || (groups.length >= 2 && groups[1] < 100) };
 }
 
 // The line named in the utterance. Exactly one match -> that line; none or
@@ -7256,9 +7327,27 @@ function budgetCaptureIntent(t) {
 
 // ---- the sheet ----------------------------------------------------------------
 let budCapture = null;   // { amount, lineId, weekStart, reason }
+// 24 Dec 2026 (brief 2252 §2): the words people say for two of the starting lines. Only the sheet uses this, never
+// the router's test, so a shopping line such as "Groceries, 2 loaves" still reaches the list.
+function budgetAliasLine(text) {
+  const t = String(text || '').toLowerCase();
+  const norm = x => String(x).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const want = /\bpetrol\b/.test(t) ? 'gas' : /\bgrocer(?:y|ies)\b/.test(t) ? 'food' : '';
+  if (!want) return null;
+  const hits = budLines('expense').filter(l => norm(l.name) === want);
+  return hits.length === 1 ? hits[0] : null;
+}
 function budgetOpenCapture(text, source) {
   const amt = budgetParseAmount(text);
-  const match = amt ? budgetMatchLine(text, amt.matched) : { line: null, phrase: '', reason: 'no line named' };
+  let match = amt ? budgetMatchLine(text, amt.matched) : { line: null, phrase: '', reason: 'no line named' };
+  if (amt && !match.line) { const al = budgetAliasLine(text); if (al) match = { line: al, phrase: match.phrase, reason: '' }; }   // brief 2252 §2
+  // 25 Dec 2026 (brief 0243 §5): "gas" said with a spend is the car's, unless the words say a bill or the utilities.
+  if (amt && /\bgas\b/i.test(text) && !/\bgas\s+(?:bill|company|heat(?:ing|er)?|line|supply)\b|\butilit|\belectric|\bwater\b|\bpower\b/i.test(text)) {
+    const fuelRe = /^\s*(?:car\s+)?(?:gas|gasoline|fuel|petrol|diesel)\s*$|\b(?:fuel|gasoline|petrol|diesel)\b|\bgas\s*\(car\)|\bcar\s+gas\b/i;
+    const fuel = budLines('expense').find(l => fuelRe.test(String(l.name)));
+    if (fuel) match = { line: fuel, phrase: match.phrase, reason: '' };
+    else if (match.line) match = { line: null, phrase: match.phrase, reason: `"${match.phrase || 'gas'}" is not one of your budget lines` };
+  }
   budCapture = { amount: amt ? amt.amount : 0, lineId: match.line ? match.line.id : '', weekStart: budget.weekStart, reason: amt ? match.reason : 'no amount heard', source: source || 'voice', text };
   const m = document.getElementById('budget-capture-modal');
   const sel = document.getElementById('budcap-line');
@@ -7289,8 +7378,10 @@ async function confirmBudgetCapture() {
   if (!l) { showToast('That line is gone'); return; }
   closeBudgetCapture();
   const cur = budgetWeekStart(new Date());
+  // 25 Dec 2026 (brief 0111 §1): the new week's spend after midnight Sunday waits for last week to close first.
+  if (weekStart === cur && budget.weekStart !== cur) { try { await budgetCloseIfDue(); } catch (e) { console.warn('budget close', e); } }
   budget.liveAll = budget.liveAll || {};
-  const bag = weekStart === cur ? budget.live : (budget.liveAll[weekStart] = budget.liveAll[weekStart] || {});
+  const bag = weekStart === budget.weekStart ? budget.live : (budget.liveAll[weekStart] = budget.liveAll[weekStart] || {});
   const r = bag[lineId] || { user_id: authUserId, line_id: lineId, week_start: weekStart, carried: 0, spent: 0 };
   r.spent = Math.round(((Number(r.spent) || 0) + amount) * 100) / 100;
   bag[lineId] = r;
@@ -7587,6 +7678,9 @@ function cleanupVoiceStream() {
 //   onStop()      -> update UI when recording ends (before text comes back)
 async function startRecording(onText, onStart, onStop, onError) {
   if (voiceActive) { stopRecording(); return; }
+  // 25 Dec 2026 (brief 0441 §3, Apple 5.1.2(i)): in the iPhone and iPad app, nothing is recorded or sent until the member
+  // says yes to OpenAI hearing it. "Not now": nothing happens, typing works as before, and the next tap asks again.
+  if (vfpAiNeeded()) { vfpAiAsk().then(yes => { if (yes) startRecording(onText, onStart, onStop, onError); else if (onError) onError('consent'); }); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
     showToast('This browser can\'t record audio — try the latest Chrome or Safari'); if (onError) onError('unsupported'); return;
   }
@@ -7733,6 +7827,7 @@ function stopVoice() { stopRecording(); resetVoiceButton(); }
 let vfpMicStarting = false;
 function dictateInto(fieldId, btnEl) {
   if (voiceActive) { stopRecording(); return; }
+  if (vfpAiNeeded()) { vfpAiAsk().then(yes => { if (yes) dictateInto(fieldId, btnEl); }); return; }   // brief 0441 §3: asked before "Listening…" shows
   if (vfpMicStarting) return;                  // the mic is already starting from the first tap
   const field = document.getElementById(fieldId);
   if (!field) return;
@@ -7829,7 +7924,7 @@ const VT_STEPS = [
     say:'Appointment with the vet on Tuesday',
     expect:'An all-day appointment appears on Tuesday.' },
   { key:'recurring', sec:'daily', title:'Make something repeat',
-    what:'Add \u201cevery day\u201d, \u201cweekly\u201d, or a weekday name and it repeats automatically.',
+    what:'Add every day, weekly, or every and a weekday, and it repeats.',   // 24 Dec 2026 (brief 2252 §4)
     say:'Spin class every Thursday at 6:30pm',
     expect:'A repeating weekly appointment is created.' },
   { key:'task', sec:'daily', title:'Add a task',
@@ -7946,6 +8041,7 @@ function vtMic() {
 }
 
 function vtError(reason) {
+  if (reason === 'consent') { document.getElementById('vt-mic').classList.remove('listening'); vtMicText('Try it \u2014 tap and speak'); return; }   // brief 0441 §3: "Not now", no message
   document.getElementById('vt-mic').classList.remove('listening');
   vtMicText('Try it \u2014 tap and speak');
   const msgs = {
@@ -8178,7 +8274,7 @@ function vaVoiceTimes(s) {
   return String(s)
     .replace(/\bo\u2019\s*clock\b/gi, "o'clock")
     .replace(/\b(\d{1,2}(?:\s*[:.]\s*\d{2})?)\s*([ap])\s*\.?\s*m\b\.?/gi, (m, n, ap) => n.replace(/\s+/g, '') + ap.toLowerCase() + 'm')
-    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(oh\s+five|five|ten|fifteen|twenty|twenty[\s-]five|thirty|thirty[\s-]five|forty|forty[\s-]five|fifty|fifty[\s-]five)\s*([ap])\s*\.?\s*m\b\.?/gi,
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[\s-]+(oh[\s-]+five|five|ten|fifteen|twenty|twenty[\s-]five|thirty|thirty[\s-]five|forty|forty[\s-]five|fifty|fifty[\s-]five)\s*([ap])\s*\.?\s*m\b\.?/gi,   // 24 Dec 2026 (brief 2134): "four-thirty pm" too
       (m, w, mi, ap) => VA_HOURS[w.toLowerCase()] + ':' + String(VA_MINS[mi.toLowerCase().replace(/[\s-]+/g, ' ')]).padStart(2, '0') + ap.toLowerCase() + 'm')   // "eleven thirty a.m." = 11:30am
     .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*([ap])\s*\.?\s*m\b\.?/gi, (m, w, ap) => VA_HOURS[w.toLowerCase()] + ap.toLowerCase() + 'm')
     .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+o'?\s*clock\b/gi, (m, w) => VA_HOURS[w.toLowerCase()] + " o'clock");
@@ -8202,6 +8298,22 @@ function vaHasClock(t) {
   }
   return dotTime || /\b\d{1,2}\s*(?:am|pm)\b/i.test(t) || /\b(?:at|from)\s+\d{1,2}\b/i.test(t) || /\b\d{1,2}\s*o'?\s*clock\b/i.test(t) || /\b(?:at|from)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i.test(t) || /\b(noon|midday|midnight)\b/i.test(t);
 }
+
+// 25 Dec 2026 (brief 0400 §2): a command word at the front that is part of the name stays in the title.
+// "Book" + one of these words is a name ("Book club on Thursday at 7pm"); "Book the dentist", "Book dentist" stay commands.
+const VA_BOOK_NAMES = ['club', 'clubs', 'fair', 'fairs', 'group', 'signing', 'launch', 'reading', 'swap', 'sale', 'festival', 'talk', 'drive', 'exchange', 'market', 'circle', 'night', 'store', 'shop', 'study', 'week', 'discussion', 'chat'];
+const VA_BOOK_NAME_RE = new RegExp('^(?:' + VA_BOOK_NAMES.join('|') + ')\\b', 'i');
+// "Put" + out / away / back / up / down, with no calendar named, is a chore ("Put the trash out at 7pm");
+// "Put dinner at Rosa's on my calendar Friday at 6:30pm" stays a command.
+function vaKeepLead(word, rest, t) {
+  const w = String(word || '').toLowerCase();
+  if (w === 'book') return VA_BOOK_NAME_RE.test(String(rest || '').trim());
+  if (w === 'put') return /\b(?:out|away|back|up|down)\b/i.test(rest || '') && !/\b(?:calendar|schedule|diary|planner)\b/i.test(t || '');
+  return false;
+}
+// "Task force", "Note taking", "Bucket list party": the first word is part of the name, not a route.
+const VA_BUCKET_NAMES = ['party', 'parties', 'trip', 'night', 'dinner', 'lunch', 'brunch', 'meeting', 'meetup', 'talk', 'session', 'workshop', 'class', 'chat', 'planning', 'celebration', 'event', 'evening', 'club', 'group'];
+const VA_BUCKET_NAME_RE = new RegExp('^\\s*(?:add\\s+|schedule\\s+|book\\s+)?(?:(?:a|an|the|my|our)\\s+)?bucket[\\s-]*list\\s+(?:' + VA_BUCKET_NAMES.join('|') + ')\\b', 'i');
 
 function processVoice(text) {
   // Whisper often mishears the command word "Add" as "And", "Ad" or "Ed" at the
@@ -8238,7 +8350,7 @@ function processVoice(text) {
   // ends up in notes by mistake; it is still saved. Conservative variant set
   // (note / notes / noted / note to self); no recognizer near-misses were
   // captured in the device pass, so none are guessed at — log and extend.
-  const leadNote = /^\s*(?:note|notes|noted)\b/i.test(t) || /\b(?:make|take)\s+a\s+note\b/i.test(t);
+  const leadNote = /^\s*(?:note|notes|noted)\b(?![\s-]+taking\b)/i.test(t) || /\b(?:make|take)\s+a\s+note\b/i.test(t);   // brief 0400 §2: "Note taking class" is a name
   if (leadNote) {
     const clean = text
       .replace(/^\s*note\s+to\s+self\b[:,]?\s*/i, '')
@@ -8273,8 +8385,10 @@ function processVoice(text) {
   // Said together, the one said first wins ("add a task to book an appointment" is a task).
   // A named list, feedback, values, roles or a goal still take their own sentences ("add appointment cards to my
   // shopping list"). Notes, reminders, projects ("note for …"), search and the project page went before this.
-  const vaListRoute = /\b(?:shopping|grocery|groceries)\s+list\b/i.test(t) || /\bbucket\s*list\b/i.test(t);
-  const vaTaskAt = t.search(/\btasks?\b|\bto-do\b|\btodos?\b|\bto\s+do\s+list\b|^\s*to\s+do\b/i);
+  // brief 0400 §2: "Bucket list party …" names the party, and "task force" names a group: neither routes.
+  const vaBucketName = VA_BUCKET_NAME_RE.test(t);
+  const vaListRoute = /\b(?:shopping|grocery|groceries)\s+list\b/i.test(t) || (/\bbucket\s*list\b/i.test(t) && !vaBucketName);
+  const vaTaskAt = t.replace(/\btask([\s-]+forces?)\b/gi, 'tsk$1').search(/\btasks?\b|\bto-do\b|\btodos?\b|\bto\s+do\s+list\b|^\s*to\s+do\b/i);
   const vaApptAt = t.search(/\b(?:appointments?|appts?|meetings?)\b/i);
   // 24 Dec 2026 (E3): "… to my task list", "… to my tasks", "… to my to-do list" names the task list, so it is a task
   // whatever came before it ("add review the meeting notes to my task list" used to reach the shopping branch).
@@ -8289,7 +8403,7 @@ function processVoice(text) {
     && !/\bfeedback\b/i.test(t) && !/\breport\s+(?:a\s+)?(?:problem|bug|issue)\b/i.test(t)
     && !/\b(?:to|as|in|into)\s+(?:my\s+)?(?:life\s+)?(?:an?\s+)?(?:values?|roles?)\b/i.test(t)
     && !/^\s*(?:(?:add|set|create|make|new)\s+)?(?:(?:a|an|my|new)\s+)?(?:goal|values?|(?:life\s+)?roles?)\b/i.test(t);
-  const explicitRoute = /^\s*(?:task|todo|to-do)\b/i.test(t) || /\btask\s*:/i.test(t) || /\bas a task\b/i.test(t)
+  const explicitRoute = /^\s*(?:task(?![\s-]+forces?\b)|todo|to-do)\b/i.test(t) || /\btask\s*:/i.test(t) || /\bas a task\b/i.test(t)
     || vaListRoute || vaTaskWins;
   const hasClockTime = vaHasClock(vaVoiceTimes(t));
   // The old appointment-keyword list is superseded by FIX 1: the time IS the
@@ -8299,9 +8413,9 @@ function processVoice(text) {
   // Groups step 4: "… on our calendar" / "… to the <group name> calendar" → that group's shared calendar.
   // Only a member with a live shared calendar can match; anyone else's words go exactly as before.
   let vfpCalTo = null, vfpAllDay = false;
-  if (hasClockTime && !explicitRoute && typeof vfpCalVoiceTarget === 'function') { const r = vfpCalVoiceTarget(text); if (r) { vfpCalTo = r.g; text = r.text; } }
+  if (hasClockTime && !explicitRoute && typeof vfpCalVoiceTarget === 'function') { const r = vfpCalVoiceTarget(text); if (r) { if (r.g.status !== 'active') { showToast('This calendar is paused, so it can’t be changed.'); return; } vfpCalTo = r.g; text = r.text; } }   // 24 Dec 2026 (brief 2209 §4): paused
   // Groups 4b fix 6: no time said, but a shared calendar named → an all-day shared event (weekly for "every <day>").
-  if (!hasClockTime && !explicitRoute && typeof vfpCalVoiceTarget === 'function' && vfpGroupsOn()) { const r = vfpCalVoiceTarget(text); if (r) { vfpCalTo = r.g; text = r.text; vfpAllDay = true; } }
+  if (!hasClockTime && !explicitRoute && typeof vfpCalVoiceTarget === 'function' && vfpGroupsOn()) { const r = vfpCalVoiceTarget(text); if (r) { if (r.g.status !== 'active') { showToast('This calendar is paused, so it can’t be changed.'); return; } vfpCalTo = r.g; text = r.text; vfpAllDay = true; } }
   const apText = vtOrdinalDates(vfpPluralDays(vaVoiceTimes(text))), apT = vtOrdinalDates(vfpPluralDays(vaVoiceTimes(vfpCalTo ? text.toLowerCase() : t)));   // 4b: "on Thursdays" = every Thursday; 10 Dec: "11 a.m." = 11am
   if ((hasClockTime || vfpAllDay || vaApptWins) && !explicitRoute) {
     let text = apText, t = apT;   // this branch only; every other branch keeps the words as heard
@@ -8352,9 +8466,12 @@ function processVoice(text) {
     if (sc) { startMin = toMin(sc.h, sc.mins); timeStart = fromMin(startMin); }
 
     // Duration (most-specific first). "and a half" is handled before the generic "N hours" so "half" can't be read as 0.5h.
-    const numWordsD = { a:1, an:1, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, eleven:11, twelve:12, half:0.5, quarter:0.25 };
-    const dNum = w => { if (w == null) return null; const s = String(w).toLowerCase().trim(); return numWordsD[s] != null ? numWordsD[s] : (isNaN(+s) ? null : +s); };
-    const NT = '(\\d+(?:\\.\\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter)';
+    // 25 Dec 2026 (brief 0243 §1): number words up to fifty-nine ("fifteen", "twenty five", "forty-five"); the tens
+    // with a unit come first so "twenty five minutes" is read whole, never as "five minutes".
+    const numWordsD = { a:1, an:1, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, eleven:11, twelve:12, thirteen:13, fourteen:14, fifteen:15, sixteen:16, seventeen:17, eighteen:18, nineteen:19, twenty:20, thirty:30, forty:40, fifty:50, half:0.5, quarter:0.25 };
+    const dNum = w => { if (w == null) return null; const s = String(w).toLowerCase().trim(); if (numWordsD[s] != null) return numWordsD[s]; const pp = s.split(/[\s-]+/); if (pp.length === 2 && numWordsD[pp[0]] >= 20 && numWordsD[pp[1]] >= 1 && numWordsD[pp[1]] <= 9) return numWordsD[pp[0]] + numWordsD[pp[1]]; return isNaN(+s) ? null : +s; };
+    const NTW = '(?:twenty|thirty|forty|fifty)(?:[\\s-]+(?:one|two|three|four|five|six|seven|eight|nine))?|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen';
+    const NT = '(\\d+(?:\\.\\d+)?|' + NTW + '|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter)';
     let durMin = null, dm;
     if (dm = t.match(new RegExp('\\b'+NT+'\\s+and\\s+a\\s+half\\s*(?:hours?|hrs?)','i')))                  { durMin = Math.round((dNum(dm[1])||1)*60)+30; }
     else if (/\b(an?\s+)?hour\s+and\s+a\s+half\b/i.test(t))                                                 { durMin = 90; }
@@ -8368,7 +8485,22 @@ function processVoice(text) {
     const rangeMatch = t.match(/(?:to|until|till|through|–|-)\s*(\d{1,2}(?:\s*[:.;]\s*\d{2})?\s*(?:am|pm)?|noon|midday|midnight)\b/i);
     if (rangeMatch) {
       const ec = parseTimeToken(rangeMatch[1]);
-      if (ec) { let em = toMin(ec.h, ec.mins); if (!ec.ampm && em <= startMin) em += 720; endMin = em; }
+      if (ec) {
+        // 25 Dec 2026 (brief 0324 §2): "from 9 to midnight" is 9pm; an end past midnight is heard.
+        // 25 Dec 2026 (brief 0400 §1): a bare start 7 to 11 is the evening only when the morning reading would be over
+        // 12 hours long ("from 8 to 10pm" is 8pm; "from 10 to 9pm" and "from 9 to 9pm" stay morning). "midnight" is
+        // always allowed as the end ("8am to midnight", "noon to midnight"); any other end before the start goes past
+        // midnight when apEndOk allows it (4pm to 2am, 3pm to 12am, 10pm to 6am).
+        const vaMid = /midnight/i.test(rangeMatch[1]);
+        const vaAbsEnd = vaMid ? 24 * 60 : (ec.ampm === 'am' && ec.h <= 5) ? toMin(ec.h, ec.mins) + 24 * 60 : ec.ampm ? toMin(ec.h, ec.mins) : null;
+        if (sc && !sc.ampm && vaAbsEnd !== null && startMin >= 7 * 60 && startMin < 12 * 60 && vaAbsEnd > startMin + 12 * 60) { startMin += 720; timeStart = fromMin(startMin); }
+        let em = vaMid ? 24 * 60 : toMin(ec.h, ec.mins);
+        if (!vaMid) {
+          if (!ec.ampm && em <= startMin) em += 720;
+          if (em < startMin && apEndOk(fromMin(startMin), fromMin(em))) em += 24 * 60;   // past midnight, as apEndOk allows
+        }
+        endMin = em;
+      }
     } else if (durMin != null) { endMin = startMin + durMin; }
     if (endMin === null) endMin = startMin + 60;            // default 1 hour
     if (endMin <= startMin) endMin = startMin + 60;          // guard
@@ -8395,8 +8527,10 @@ function processVoice(text) {
     }
     // Weekday name: "tuesday", "next friday" -> next upcoming occurrence.
     const wdM = t.match(/\b(?:next\s+|this\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+    // 25 Dec 2026 (brief 0243 §3): with a weekday named, the weekday is the date (vaNwMode).
+    const vaNwMode = (wdM && /\bnext\s+week\b/i.test(t)) ? (/^\s*(?:(?:add|put|new|schedule|book)\s+)?(?:(?:a|an)\s+)?(?:(?:task|to-?do)\s+(?:to\s+)?)?(?:plan|review|prep|prepare|organi[sz]e|map\s+out|sort\s+out|outline|look\s+at|go\s+over|think\s+about|get\s+ready\s+for)\s+(?:for\s+)?next\s+week\b/i.test(t) ? 'title' : 'week') : null;
     if (t.includes('tomorrow')) { const d = new Date(today); d.setDate(today.getDate()+1); apptDate = dateKey(d); }
-    else if (t.includes('next week')) { const d = new Date(today); d.setDate(today.getDate()+7); apptDate = dateKey(d); }
+    else if (t.includes('next week') && !vaNwMode) { const d = new Date(today); d.setDate(today.getDate()+7); apptDate = dateKey(d); }
     else if (inDaysA) { const d = new Date(today); d.setDate(today.getDate()+toNumA(inDaysA[1])); apptDate = dateKey(d); }
     else if (inWeeksA) { const d = new Date(today); d.setDate(today.getDate()+toNumA(inWeeksA[1])*7); apptDate = dateKey(d); }
     else if (mnMon !== null && mnDay) {
@@ -8424,16 +8558,29 @@ function processVoice(text) {
       const d = new Date(today);
       let diff = (target - d.getDay() + 7) % 7;
       if (diff === 0) diff = 7; // a weekday name means the next one, never today
+      // 24 Dec 2026 (brief 2134, fault 2): "every Thursday at 6:30pm" said on a Thursday starts today while 6:30pm is
+      // still ahead (or with no time, all day). A plain "Thursday" still means next week.
+      if (diff === 7 && /\bevery\s+(?:sun|mon|tues?|wednes?|thurs?|fri|satur)(?:day)?s?\b/i.test(t)
+          && (vaAllDay || startMin > new Date().getHours() * 60 + new Date().getMinutes())) diff = 0;
       d.setDate(d.getDate() + diff);
+      if (vaNwMode === 'week') { d.setTime(new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7) + 7 + ((target + 6) % 7), 12).getTime()); }   // brief 0243 §3: that day of next week
       apptDate = dateKey(d);
     }
     else if (t.includes('today') || t.includes('tonight')) { apptDate = dateKey(today); }
     const vaMoney = [];   // 10 Dec: money is set aside while the time words come out, then put back
-    let clean = text.replace(/\$\s*\d+(?:[.,]\d{1,2})?/g, m => { vaMoney.push(m); return '\u00a7' + String.fromCharCode(97 + vaMoney.length - 1) + '\u00a7'; })
+    let clean = (vaNwMode === 'title' ? text.replace(/\bnext\s+week\b/i, 'NXWKQ') : text).replace(/\$\s*\d+(?:[.,]\d{1,2})?/g, m => { vaMoney.push(m); return '\u00a7' + String.fromCharCode(97 + vaMoney.length - 1) + '\u00a7'; })
       .replace(/\bfor\s+(?:\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+and\s+a\s+half\s+(?:hours?|hrs?)\b/gi,'')
       .replace(/\b(?:\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+and\s+a\s+half\s+(?:hours?|hrs?)\b/gi,'')
       .replace(/\bfor\s+(?:an?\s+)?hour\s+and\s+a\s+half\b/gi,'')
       .replace(/\b(?:an?\s+)?hour\s+and\s+a\s+half\b/gi,'')
+      // 25 Dec 2026 (brief 0243 §1): the same lengths in words come out of the title ("for an hour and fifteen
+      // minutes", "for eighteen minutes", "for twenty five minutes", "two hours and ten minutes").
+      .replace(new RegExp('\\b(?:for\\s+)?' + NT + '\\s*(?:hours?|hrs?)\\s+(?:and\\s+)?' + NT + '\\s*(?:minutes?|mins?)\\b', 'gi'), '')
+      .replace(new RegExp('\\bfor\\s+' + NT + '\\s*(?:minutes?|mins?)\\b', 'gi'), '')
+      .replace(new RegExp('\\b(?:' + NTW + ')\\s*(?:minutes?|mins?)\\b', 'gi'), '')
+      // 25 Dec 2026 (brief 0111 §3): "for an hour and 20 minutes", "for 1 hour and 15 minutes", "for an hour"
+      .replace(/\b(?:for\s+)?(?:\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(?:hours?|hrs?)\s+(?:and\s+)?(?:\d+|a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|forty-five|fifty)\s*(?:minutes?|mins?)\b/gi,'')
+      .replace(/\bfor\s+an?\s+hour\b/gi,'')
       .replace(/\bfor\s+half\s+an?\s+hour\b/gi,'')
       .replace(/\bhalf\s+an?\s+hour\b/gi,'')
       .replace(/\bfor\s+(?:a\s+)?quarter\s+(?:of\s+)?(?:an?\s+)?hour\b/gi,'')
@@ -8441,6 +8588,8 @@ function processVoice(text) {
       .replace(/\b\d+(?:\.\d+)?\s*(?:hours?|hrs?|minutes?|mins?)\b/gi,'')
       .replace(/\bfor\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:hours?|hrs?|minutes?|mins?)\b/gi,'')
       .replace(/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:hours?|hrs?|minutes?|mins?)\b/gi,'')
+      .replace(/(?:from\s+)?(?:noon|midday|midnight)\s*(?:to|until|till|through|-|–)\s*(?:noon|midday|midnight|\d{1,2}(?:[:.\s]\d{2})?\s*(?:am|pm)?)\b/gi,'')   // 25 Dec 2026 (brief 0400 §1): "from noon to midnight"
+      .replace(/(?:from\s+)?\d{1,2}(?:[:.\s]\d{2})?\s*(?:am|pm)?\s*(?:to|until|till|through|-|–)\s*(?:noon|midday|midnight)\b/gi,'')   // 25 Dec 2026 (brief 0324 §2): "from 9pm until midnight"
       .replace(/(?:from\s+)?\d{1,2}(?:[:.\s]\d{2})?\s*(?:am|pm)?\s*(?:to|until|till|through|-|–)\s*\d{1,2}(?:[:.\s]\d{2})?\s*(?:am|pm)?/gi,'')
       .replace(/\bat\s+\d{1,2}\s*[:.\s]\s*\d{2}\s*(?:am|pm)?\b/gi,'')
       .replace(/\bat\s+\d{1,2}\s*(?:am|pm)?\b/gi,'')
@@ -8460,7 +8609,7 @@ function processVoice(text) {
       .replace(new RegExp('in '+numTokA+' (?:days?|weeks?)','gi'),'')
       .replace(/\b(today|tonight|tomorrow|this evening|this morning|this afternoon|next week)\b/gi,'')
       .replace(/\b(into|in|on|to)\s+(my\s+|the\s+)?(daily\s+)?(schedule|calendar|diary)\b/gi,'')
-      .replace(/^(add|put|schedule|book|set up|set-up|create)\s+/i,'')
+      .replace(/^(add|put|schedule|book|set up|set-up|create)\s+/i, (m0, w0, o0, s0) => vaKeepLead(w0, s0.slice(m0.length), t) ? m0 : '')   // brief 0400 §2
       .replace(/^(make|set)\s+(an?\s+)?(appointment|meeting|reminder)\s*(for\s+|with\s+)?/i,'')
       .replace(/^(an?\s+)?(appointment|meeting)\s+(for|with)\s+/i,'')
       .replace(/\bfor\s+for\b/gi,'for')
@@ -8474,13 +8623,16 @@ function processVoice(text) {
       .replace(/^[\s,;:.]+/g,'')
       .replace(/\s{2,}/g,' ')
       .trim()
-      .replace(/\u00a7([a-z])\u00a7/g, (m, k) => vaMoney[k.charCodeAt(0) - 97] || '');
+      .replace(/\u00a7([a-z])\u00a7/g, (m, k) => vaMoney[k.charCodeAt(0) - 97] || '')
+      .replace('NXWKQ', 'next week');   // brief 0243 §3: "Plan next week" keeps its words
     // ---------- Recurring commands ----------
     // Detect a recurrence pattern and build a descriptor:
     //   { type: 'daily' | 'weekdays' | 'weekly', weekday: 0-6 | null }
     // weekday uses JS getDay(): 0=Sun ... 6=Sat.
     const dayNamesR = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
     let recurrence = null, recurLabel = '';
+    // 25 Dec 2026 (brief 0243 §2): "Weekly planning …", "Schedule weekly review …": the word opens the name.
+    const vaWeeklyName = /^\s*(?:(?:add|schedule|book|put|create|set\s+up|make)\s+)?weekly\s+(?!(?:on|at|every|from|in|for|starting|until|till|by|basis)\b)[a-z]/i.test(t);
     const namedDayR = t.match(/\bevery\s+(sun|mon|tues?|wednes?|thurs?|fri|satur)(?:day)?s?\b/i);
     if (/\bevery\s+week\s*days?\b/i.test(t) || /\bon\s+weekdays\b/i.test(t) || /\bevery\s+weekday\b/i.test(t)) {
       recurrence = { type: 'weekdays', weekday: null };
@@ -8493,14 +8645,19 @@ function processVoice(text) {
     } else if (/\bevery\s*day\b/i.test(t) || /\bdaily\b/i.test(t) || /\beach\s+day\b/i.test(t)) {
       recurrence = { type: 'daily', weekday: null };
       recurLabel = 'every day';
-    } else if (/\bweekly\b/i.test(t) || /\bevery\s+week\b/i.test(t)) {
-      recurrence = { type: 'weekly', weekday: null }; // weekday taken from the start date below
+    } else if (/\bweekly\b/i.test(t) || /\bevery\s+week\b/i.test(t)) {   // brief 0324 §3: "Weekly planning" repeats too
+      // brief 0243 §2: "weekly on Mondays" / "every week on Monday" repeat on that day, not on today's.
+      const wdW = t.match(/\b(sun|mon|tues|wednes|thurs|fri|satur)days?\b/i);
+      recurrence = { type: 'weekly', weekday: wdW ? dayNamesR.findIndex(n => n.startsWith(wdW[1].toLowerCase())) : null }; // else the start date's day, below
       recurLabel = 'weekly';
     }
 
     // Strip the recurrence phrase from the title so it reads cleanly.
+    const vaWeeklyWord = vaWeeklyName ? ((clean.match(/\bweekly\b/i) || ['Weekly'])[0]) : '';   // brief 0243 §2
     if (recurrence) {
+      if (vaWeeklyName) clean = clean.replace(/\bweekly\b/i, 'WKLYQ');
       clean = clean
+        .replace(/\b(?:on\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)days\b/gi,'')   // brief 0243 §2: "on Mondays"
         .replace(/\bevery\s+(?:sun|mon|tues?|wednes?|thurs?|fri|satur)(?:day)?s?\b/gi,'')
         .replace(/\bevery\s+week\s*days?\b/gi,'')
         .replace(/\bon\s+weekdays\b/gi,'')
@@ -8516,6 +8673,7 @@ function processVoice(text) {
         .replace(/^\s*(at|to|from|on)\s+/gi,'')
         .replace(/\s{2,}/g,' ')
         .trim();
+      if (vaWeeklyName) clean = clean.replace('WKLYQ', vaWeeklyWord);   // brief 0243 §2
     }
     const apptTitle = clean || text;
 
@@ -8581,7 +8739,14 @@ function processVoice(text) {
   } else if (vaTaskWins && !vaListRoute) {
     // 10 Dec: "task" said first → a task, before the budget sheet, lists or projects can take it.
     voiceCreateTask(text, t);
-  } else if (typeof budgetCaptureIntent === 'function' && (vaSpendLead || !/\b(?:appointments?|appts?|meetings?|tasks?)\b/.test(t)) && budgetCaptureIntent(vaNoDates(t))) {
+  } else if (/^\s*(?:add\s+)?pay\b/i.test(t)
+      && /\b(?:tomorrow|next\s+week|(?:next\s+|this\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|in\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\s+(?:days?|weeks?)|on\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?))\b/i.test(t)) {
+    // 25 Dec 2026 (brief 0400 §4): "Pay the movers $347.50 on Friday" is something to do on that day, so a task.
+    // "Paid …", "Spent …" and "Pay …" with no day still open the Budget box (below).
+    voiceCreateTask(text, t);
+  } else if (typeof budgetCaptureIntent === 'function' && (vaSpendLead || !/\b(?:appointments?|appts?|meetings?|tasks?)\b/.test(t))
+      && !/^\s*(?:(?:add|set|create|make|new)\s+(?:(?:a|an|my|new)\s+)?)?goal\b/.test(t)   // 24 Dec 2026 (brief 2134, fault 5): "Add goal save $5,000" is a goal
+      && budgetCaptureIntent(vaNoDates(t))) {
     // 10 Dec: never a sentence that says appointment, meeting or task.
     // Budget spend (delivery three, 7 Sep 2026): an amount plus a budget line
     // or a spending word. Sits before shopping so "Groceries, 145.50" is money,
@@ -8624,7 +8789,7 @@ function processVoice(text) {
     showTab('shopping', null);
     if (!n) showToast('Tell me what to add — e.g. "add milk to my shopping list"');
     return;
-  } else if (/\bbucket\s*list\b/.test(t) || /\bto\s+(?:my|the)\s+bucket\b/.test(t)) {
+  } else if ((/\bbucket\s*list\b/.test(t) && !VA_BUCKET_NAME_RE.test(t)) || /\bto\s+(?:my|the)\s+bucket\b/.test(t)) {   // brief 0400 §2: not Bucket list party
     // Bucket list capture — e.g. "add visit Japan to my bucket list"
     let item = text
       .replace(/^\s*(?:add|put|note)\s+/i, '')
@@ -8719,14 +8884,14 @@ function processVoice(text) {
     voiceCreateTask(text, t);
   } else if (logHabitByVoice(t)) {
     /* a habit was matched by name/synonym and ticked for today inside logHabitByVoice() */
-  } else if (/\b(?:notes?|noted|ideas?|capture|remember)\b/.test(t)) {   // 24 Dec 2026 (E1): whole words, not "notebook" or "keynote"
+  } else if (/\b(?:notes?|noted|ideas?|capture|remember)\b/.test(t) && !/^\s*note[\s-]+taking\b/i.test(t)) {   // 24 Dec 2026 (E1): whole words, not "notebook" or "keynote"; brief 0400 §2: not "Note taking …"
     const clean = text.replace(/^(?:notes?|noted|ideas?|capture|remember)\b[:\s]*/i,'').trim();
     if (vtNoteCapped(clean || text)) return;
     const vnTs = Date.now();   // one instant: id and created are the same value by design
     state.notes.unshift({ id: vnTs, created: vnTs, title: 'Voice capture', body: clean || text, tags: ['idea'], checklist: null });
     renderNotes();
     showToast('Saved to notes');
-  } else if (t.includes('focus')) {
+  } else if (/\bfocus\b/.test(t)) {   // 24 Dec 2026 (brief 1711): whole word, not "refocus" or "unfocused"
     const clean = text.replace(/^(?:set\s+(?:my\s+)?|my\s+)focus\s+(?:(?:for\s+)?today\s+)?(?:is|to)\b/i,'').replace(/focus on/i,'').trim();
     setFocusText(clean || text);
     showToast('Daily focus set');
@@ -8771,8 +8936,23 @@ function vtOrdinalDates(s) {
   return s;
 }
 
+// 24 Dec 2026 (brief 2209 §1): what the member said, in a message, up to 60 characters. When it's longer it is cut at
+// the end of the last whole word that fits, and "…" shows it was cut. One long word with no space is cut at 60.
+function vfpClip(str, max) {
+  const s = String(str == null ? '' : str).trim(); const n = max || 60;
+  if (s.length <= n) return s;
+  const head = s.slice(0, n + 1); const sp = head.lastIndexOf(' ');
+  return (sp > 0 ? head.slice(0, sp) : s.slice(0, n)).replace(/[\s,;:.\-–—]+$/, '') + '\u2026';
+}
 function voiceCreateTask(text, t) {
     text = vtOrdinalDates(text); t = vtOrdinalDates(t);
+    // 24 Dec 2026 (brief 2134, fault 3): "add a task to call the school on our calendar" is a task called "call the
+    // school": the shared-calendar words come off the title, as the appointment path takes them off. Only a member
+    // with a live shared calendar can match (vfpCalVoiceTarget); anyone else's words are as before.
+    if (typeof vfpCalVoiceTarget === 'function' && typeof vfpGroupsOn === 'function' && vfpGroupsOn()) {
+      const cr = vfpCalVoiceTarget(text);
+      if (cr) { text = cr.text; const cr2 = vfpCalVoiceTarget(t); if (cr2) t = cr2.text; }
+    }
     // Priority: match "<letter> priority" or "as a/an <letter>" — specific patterns, no false A matches.
     let p = 'C';
     const mPr = t.match(/\b(?:as an?\s+)?([abc])\s+priority\b/) || t.match(/\bas an?\s+([abc])\b/);
@@ -8843,6 +9023,7 @@ function voiceCreateTask(text, t) {
       if (tdM2) { tdDay = parseInt(tdM2[1]); tdMon = tdMonths[tdM2[2].slice(0,3).toLowerCase()]; }
     }
     const tdWd = t.match(/\b(?:next\s+|this\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+    const vaNwModeT = (tdWd && nextWeekMatch) ? (/^\s*(?:(?:add|put|new|schedule|book)\s+)?(?:(?:a|an)\s+)?(?:(?:task|to-?do)\s+(?:to\s+)?)?(?:plan|review|prep|prepare|organi[sz]e|map\s+out|sort\s+out|outline|look\s+at|go\s+over|think\s+about|get\s+ready\s+for)\s+(?:for\s+)?next\s+week\b/i.test(t) ? 'title' : 'week') : null;   // brief 0243 §3
     const stripTdDate = s => s
       .replace(new RegExp('\\b(?:on\\s+)?(?:the\\s+)?' + tdMonthRe + '\\s+\\d{1,2}(?:st|nd|rd|th)?\\b','gi'),'')
       .replace(new RegExp('\\b(?:on\\s+)?(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + tdMonthRe + '\\b','gi'),'')
@@ -8854,7 +9035,7 @@ function voiceCreateTask(text, t) {
       const d = new Date(today); d.setDate(today.getDate() + 1);
       taskDate = dateKey(d);
       clean = clean.replace(/tomorrow/i,'').trim();
-    } else if (nextWeekMatch) {
+    } else if (nextWeekMatch && !vaNwModeT) {
       const d = new Date(today); d.setDate(today.getDate() + 7);
       taskDate = dateKey(d);
       clean = clean.replace(/next week/i,'').trim();
@@ -8893,12 +9074,17 @@ function voiceCreateTask(text, t) {
       let diff = (target - d.getDay() + 7) % 7;
       if (diff === 0) diff = 7; // a weekday name means the next one, never today
       d.setDate(d.getDate() + diff);
+      if (vaNwModeT === 'week') d.setTime(new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7) + 7 + ((target + 6) % 7), 12).getTime());   // brief 0243 §3
       taskDate = dateKey(d);
       clean = stripTdDate(clean);
+      if (vaNwModeT === 'week') clean = clean.replace(/\bnext\s+week\b/i, '').replace(/\s{2,}/g, ' ').trim();
     }
     // 30 Sep ruling §4.3: when date words came out, a full stop left standing on its own at
     // the end ("call mum .") goes with them. Nothing else about the words changes.
     if (clean !== cleanBeforeDate) clean = clean.replace(/\s+\.+$/, '').replace(/\s+by\s*$/i, '');   // 10 Dec: "… by" Friday
+    // 24 Dec 2026 (brief 2320 §5): "call the roofer Wednesday, get the quote" → "call the roofer, get the quote", not
+    // "roofer , get". A comma left doubled, standing alone, or at either end where the date came out goes too.
+    if (clean !== cleanBeforeDate) clean = clean.replace(/\s*,(?:\s*,)+/g, ',').replace(/\s+,/g, ',').replace(/^\s*,\s*/, '').replace(/\s*,\s*$/, '');
 
     // Free plan: 5 tasks a day, the same check addTask() makes (Pricing v10.2.1 §5), on the
     // day the spoken task would land. Nothing captured is lost: the toast carries the words
@@ -8917,7 +9103,7 @@ function voiceCreateTask(text, t) {
     renderCalStrip();
     showTab('daily', null);
     const dateLabel = taskDate === dateKey(today) ? 'today' : formatDateNice(taskDate);
-    showToast(`Task added for ${dateLabel}: "${(clean || text).slice(0,25)}"`);
+    showToast(`Task added for ${dateLabel}: "${vfpClip(clean || text)}"`);   // 24 Dec 2026 (brief 2209 §1): was cut at 25
 }
 
 // ============================================================
@@ -9172,6 +9358,7 @@ function addAppointment() {
   if (!title) { showToast('Please enter an appointment title'); return; }
   const timeStart = document.getElementById('appt-time-start').value;
   const timeEnd = document.getElementById('appt-time-end').value;
+  if (!apEndOk(timeStart, timeEnd)) { showToast('The end is before the start \u2014 change one to save'); return; }   // 25 Dec 2026 (brief 0243 §4; 0324 §1: overnight allowed)
   const date = document.getElementById('appt-date').value || viewingDate;
   const location = document.getElementById('appt-location').value.trim();
   const repEl = document.getElementById('appt-repeat'), repWrap = document.getElementById('appt-repeat-wrap');
@@ -9399,10 +9586,41 @@ function apReadForm() {
   };
 }
 
+// 25 Dec 2026 (brief 0111 §2): when only the start changes, the end moves with it and the length stays (1:00–2:15
+// moved to 3:00 is 3:00–4:15; past midnight only as apEndOk allows (0324), else it stops at 11:59pm). A typed end is kept. An end
+// earlier than the start is not saved.
+// 25 Dec 2026 (brief 0324 §1): an end before the start is an overnight appointment when the start is 5:00pm or later
+// and the end is noon or earlier (10pm to 6am, 9pm to midnight). Any other end before its start (2pm to 1pm) is refused.
+// 25 Dec 2026 (brief 0400 §1): also when the end is 12 hours or less after the start, past midnight (4pm to 12am,
+// 4pm to 2am, 1pm to 1am). 3pm to 4am, 2pm to 1pm and 11am to 12am are still refused.
+function apEndOk(s, e) {
+  if (!s || !e) return true;
+  const m = v => { const p = String(v).split(':').map(Number); return p[0] * 60 + (p[1] || 0); };
+  return m(e) >= m(s) || (m(e) + 24 * 60 - m(s) <= 12 * 60) || (m(s) >= 17 * 60 && m(e) <= 12 * 60);
+}
+function apFixTimes(f, a) {
+  if (f.allDay || !f.timeStart || !f.timeEnd) return true;
+  if (a && f.timeStart === a.timeStart && f.timeEnd === a.timeEnd) return true;   // brief 0324 §1: times not touched always save
+  const m = v => { const p = String(v).split(':').map(Number); return p[0] * 60 + (p[1] || 0); };
+  const hm = e => String(Math.floor(e / 60)).padStart(2, '0') + ':' + String(e % 60).padStart(2, '0');
+  if (a && a.timeStart && a.timeEnd && f.timeStart !== a.timeStart && f.timeEnd === a.timeEnd) {
+    let len = m(a.timeEnd) - m(a.timeStart);
+    if (len <= 0 && apEndOk(a.timeStart, a.timeEnd)) len += 24 * 60;   // brief 0324 §1: an overnight one keeps its length
+    if (len > 0) {
+      let e = m(f.timeStart) + len;
+      if (e >= 24 * 60) e = apEndOk(f.timeStart, hm(e - 24 * 60)) ? e - 24 * 60 : 23 * 60 + 59;   // past midnight when it may be; else the day's end
+      f.timeEnd = hm(e);
+    }
+  }
+  if (!apEndOk(f.timeStart, f.timeEnd)) { showToast('The end is before the start \u2014 change one to save'); return false; }
+  return true;
+}
+
 function apSave() {
   if (!apCtx) return;
   const f = apReadForm();
   if (!f.title) { showToast('Appointment needs a title'); return; }
+  if (!apFixTimes(f, apCtx.mode === 'edit' ? (state.appointments || []).find(x => x.id === apCtx.id) : null)) return;   // brief 0111 §2
   if (apCtx.mode === 'new') {
     state.appointments.push({ id: Date.now(), title: f.title, timeStart: f.timeStart, timeEnd: f.timeEnd, date: f.date, location: f.location, with: f.with, notes: f.notes, allDay: f.allDay, done: false });
     closeApptPopup();
@@ -9434,6 +9652,7 @@ function apApplySave(scope) {
   if (!f.title) { showToast('Appointment needs a title'); return; }
   const a = (state.appointments || []).find(x => x.id === apCtx.id);
   if (!a) { closeApptPopup(); return; }
+  if (!apFixTimes(f, a)) return;   // brief 0111 §2: the same times apSave checked
   if (a.shared) {                                            // Groups step 4: the change goes to the group
     if (!vfpCalSave(a, f, scope)) return;
     closeApptPopup();
@@ -10055,6 +10274,7 @@ function openAiDump() {
     }
     return;
   }
+  if (vfpAiNeeded()) { vfpAiAsk().then(yes => { if (yes) openAiDump(); }); return; }   // brief 0441 §3
   document.getElementById('ai-dump-modal').classList.add('open');
 }
 function closeProUpgrade() { document.getElementById('pro-upgrade-modal').classList.remove('open'); }
@@ -10107,6 +10327,7 @@ function openProModal() {
 function closeAiDump() { document.getElementById('ai-dump-modal').classList.remove('open'); }
 
 async function submitAiDump() {
+  if (vfpAiNeeded() && !(await vfpAiAsk())) return;   // brief 0441 §3 (the answer was changed while the sheet was open)
   const ta = document.getElementById('ai-dump-text');
   const btn = document.getElementById('ai-dump-go');
   const text = (ta.value || '').trim();
@@ -10150,6 +10371,7 @@ function openAiGoal() {
     else aiAction('Help me set a meaningful long-term goal using values-based planning. Ask me about my values and life roles first, then help me define a goal with clear milestones.');
     return;
   }
+  if (vfpAiNeeded()) { vfpAiAsk().then(yes => { if (yes) openAiGoal(); }); return; }   // brief 0441 §3
   document.getElementById('ai-goal-modal').classList.add('open');
 }
 function closeAiGoal() { document.getElementById('ai-goal-modal').classList.remove('open'); }
@@ -10160,6 +10382,7 @@ function openAiBreakdown() {
     else aiAction('Help me break one of my long-term goals into specific weekly action steps I can add to my daily plan.');
     return;
   }
+  if (vfpAiNeeded()) { vfpAiAsk().then(yes => { if (yes) openAiBreakdown(); }); return; }   // brief 0441 §3
   const goals = state.goals || [];
   if (!goals.length) { showToast('Add a goal first — then the AI can break it down'); showTab('goals'); return; }
   const sel = document.getElementById('ai-breakdown-goal');
@@ -10181,6 +10404,7 @@ async function aiAuthHeaders() {
 }
 
 async function submitAiGoal() {
+  if (vfpAiNeeded() && !(await vfpAiAsk())) return;   // brief 0441 §3
   const ta = document.getElementById('ai-goal-text');
   const btn = document.getElementById('ai-goal-go');
   const text = (ta.value || '').trim();
@@ -10211,6 +10435,7 @@ async function submitAiGoal() {
 }
 
 async function submitAiBreakdown() {
+  if (vfpAiNeeded() && !(await vfpAiAsk())) return;   // brief 0441 §3
   const btn = document.getElementById('ai-breakdown-go');
   const sel = document.getElementById('ai-breakdown-goal');
   const g = (state.goals || [])[parseInt(sel.value, 10)];
@@ -10287,7 +10512,7 @@ function renderAiReview() {
       <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
         <span class="ap-label" style="margin:0">Target</span>
         <input type="number" min="1" class="ap-time" style="width:90px" value="${parseInt(g.tot,10) >= 1 ? parseInt(g.tot,10) : 1}" onchange="aiEditField(${g.cid},'tot',this.value)">
-        <select class="task-inp" style="flex:1" onchange="aiEditField(${g.cid},'role',this.value)">${roleOpts}</select>
+        <select class="task-inp" style="flex:1;min-width:0" onchange="aiEditField(${g.cid},'role',this.value)">${roleOpts}</select>
       </div>
       ${g.why ? `<div style="font-size:12px;color:var(--text-mid);font-style:italic">${esc(g.why)}</div>` : ''}
     </div>`;
@@ -10305,7 +10530,7 @@ function renderAiReview() {
       </div>
       <div style="display:flex;gap:6px;align-items:center">
         <span class="ap-label" style="margin:0">Day</span>
-        <input type="date" class="ap-time" style="width:auto;flex:1" value="${esc(t.date || '')}" onchange="aiEditField(${t.cid},'date',this.value)">
+        <input type="date" class="ap-time" style="width:auto;flex:1;min-width:0" value="${esc(t.date || '')}" onchange="aiEditField(${t.cid},'date',this.value)">
         <span style="font-size:10px;color:var(--text-mid)">blank = today</span>
       </div>
     </div>`;
@@ -10320,10 +10545,10 @@ function renderAiReview() {
         <input class="task-inp" id="ai-ra-${a.cid}" value="${esc(a.title)}" oninput="aiEditField(${a.cid},'title',this.value)" style="flex:1">
         <button class="field-mic" onclick="dictateInto('ai-ra-${a.cid}',this)" title="Speak" style="flex-shrink:0"><i class="ti ti-microphone"></i></button>
       </div>
-      <div style="display:flex;gap:6px;margin-bottom:6px">
-        <input type="date" class="ap-time" value="${esc(a.date)}" onchange="aiEditField(${a.cid},'date',this.value)" style="flex:1.4">
-        ${a.allDay ? '' : `<input type="time" class="ap-time" value="${esc(a.timeStart)}" onchange="aiEditField(${a.cid},'timeStart',this.value)" style="flex:1">
-        <input type="time" class="ap-time" value="${esc(a.timeEnd)}" onchange="aiEditField(${a.cid},'timeEnd',this.value)" style="flex:1">`}
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+        <input type="date" class="ap-time" value="${esc(a.date)}" onchange="aiEditField(${a.cid},'date',this.value)" style="flex:1 1 100%;min-width:0">
+        ${a.allDay ? '' : `<input type="time" class="ap-time" value="${esc(a.timeStart)}" onchange="aiEditField(${a.cid},'timeStart',this.value)" style="flex:1 1 0;min-width:0">
+        <input type="time" class="ap-time" value="${esc(a.timeEnd)}" onchange="aiEditField(${a.cid},'timeEnd',this.value)" style="flex:1 1 0;min-width:0">`}
       </div>
       <div style="display:flex;gap:6px;align-items:center">
         <span class="ap-label" style="margin:0">With</span>
@@ -10346,7 +10571,18 @@ function aiFind(cid) {
 }
 function aiEditField(cid, field, value) {
   const item = aiFind(cid);
-  if (item) item[field] = value;
+  if (!item) return;
+  // 25 Dec 2026 (brief 0243 §4): on an appointment, moving only the start keeps the length, as the editor does.
+  if (field === 'timeStart' && value && item.timeStart && item.timeEnd && !item.allDay && typeof apFixTimes === 'function') {
+    const f = { allDay: false, timeStart: value, timeEnd: item.timeEnd };
+    const was = { timeStart: item.timeStart, timeEnd: item.timeEnd };
+    const sv = window.showToast; window.showToast = () => {};
+    try { apFixTimes(f, was); } finally { window.showToast = sv; }
+    item.timeStart = value; item.timeEnd = f.timeEnd;
+    renderAiReview();
+    return;
+  }
+  item[field] = value;
 }
 function aiCyclePriority(cid) {
   const item = aiFind(cid);
@@ -10374,6 +10610,8 @@ function aiRemoveItem(cid) {
 // boundary cannot allow.
 async function commitAiReview() {
   if (!aiProposal || !aiReviewCount()) return;
+  // 25 Dec 2026 (brief 0243 §4): an appointment whose end is before its start isn't added; the sheet stays open.
+  if (aiProposal.appointments.some(a => !a.allDay && !apEndOk(a.timeStart, a.timeEnd))) { showToast('The end is before the start \u2014 change one to save'); return; }   // 0324 §1: overnight allowed
   const addBtn = document.getElementById('ai-review-add');
   addBtn.disabled = true; const btnLabel = addBtn.textContent; addBtn.textContent = 'Adding…';
   try {
@@ -10536,6 +10774,39 @@ function renderAppointments() {
 // block's real clientHeight and steps the layout down until nothing overflows.
 // Every step keeps BOTH the title and the time — only the layout and the size
 // give. No-ops harmlessly where there is no layout engine (heights read 0).
+// 24 Dec 2026 (brief 2252 §6): bigger type where a block has room, from 768 px up (Classic and Planner view).
+// Tries 15/14, 14/13 and 13/12 (title/time, on 18/16, 17/15 and 16/14 px lines) and keeps the first that fits the
+// block's height, keeps the time and the group name whole, and doesn't cut a title that was whole at 12 px.
+// Nothing fits: the type spec's 12/11 stays. Sizes are set through the style object, so the page-wide type scale's
+// [style*="font-size:…"] rules never reach them.
+const APPT_GROW_PAIRS = [[15, 18, 14, 16], [14, 17, 13, 15], [13, 16, 12, 14]];
+function growApptLabel(apptEl) {
+  try { if (!window.matchMedia || !window.matchMedia('(min-width: 768px)').matches) return; } catch (e) { return; }
+  const wrap = apptEl.firstElementChild;
+  if (!wrap || getComputedStyle(wrap).display === 'flex') return;          // one-line blocks keep 12/11
+  const title = wrap.querySelector('.appt-seg-title'), time = wrap.querySelector('.appt-seg-time'), grp = wrap.querySelector('.appt-seg-group');
+  const flexRow = time && time.parentElement !== wrap ? time.parentElement : null;
+  if (!title || !time) return;
+  const cut = e => !!e && e.scrollWidth > e.clientWidth + 1;
+  const inner = () => apptEl.clientHeight - (parseFloat(getComputedStyle(apptEl).paddingTop) || 0) * 2;
+  const titleCut0 = cut(title), grpCut0 = cut(grp);
+  const set = p => {
+    wrap.style.fontSize = p[0] + 'px'; wrap.style.lineHeight = p[1] + 'px';
+    title.style.fontSize = p[0] + 'px'; title.style.lineHeight = p[1] + 'px';
+    [time, grp].forEach(e => { if (e) { e.style.fontSize = p[2] + 'px'; e.style.lineHeight = p[3] + 'px'; } });
+  };
+  const ok = () => {
+    if (!inner() || wrap.scrollHeight > inner() + 0.5) return false;
+    const br = apptEl.getBoundingClientRect(), tr = time.getBoundingClientRect();
+    if (tr.right > br.right - 6 + 0.5) return false;                         // the time stays whole, clear of the edge
+    if (flexRow && flexRow.scrollWidth > flexRow.clientWidth + 12) return false;
+    if (cut(grp) && !grpCut0) return false;
+    if (cut(title) && !titleCut0) return false;
+    return true;
+  };
+  for (const p of APPT_GROW_PAIRS) { set(p); if (ok()) return; }
+  set([APPT_TITLE_PX, APPT_TITLE_LH, APPT_TIME_PX, APPT_TIME_LH]);
+}
 function fitApptLabel(apptEl, wasTwoLine) {
   const wrap = apptEl.firstElementChild;
   if (!wrap) return;
@@ -10737,7 +11008,8 @@ function renderScheduleGrid() {
       const pvGrp = !!(a.shared && a.shared.name && typeof pvDailyActive === 'function' && pvDailyActive());
       const threeLine = pvGrp && (titleBox + timeBox * 2) <= (segPx - APPT_PAD_Y * 2);
       const apptEl = document.createElement('div');
-      apptEl.style.cssText = `${NO_BOOST}position:absolute;left:0;right:0;top:${(segTop*100).toFixed(1)}%;bottom:${((1-segBot)*100).toFixed(1)}%;background:color-mix(in srgb, var(--appt) 18%, transparent);border-left:3px solid var(--appt);${isStart?'border-top-right-radius:6px;':''}${isEnd?'border-bottom-right-radius:6px;':''}padding:${APPT_PAD_Y}px 8px;box-sizing:border-box;overflow:hidden;cursor:pointer;z-index:1`;
+      apptEl.className = 'appt-seg';   // 24 Dec 2026 (brief 2209 §3): lets the rule below keep the type spec's sizes
+      apptEl.style.cssText = `${NO_BOOST}position:absolute;left:0;right:0;top:${(segTop*100).toFixed(1)}%;bottom:${((1-segBot)*100).toFixed(1)}%;background-color:var(--appt-under, var(--card));background-image:linear-gradient(color-mix(in srgb, var(--appt) 18%, transparent), color-mix(in srgb, var(--appt) 18%, transparent));border-left:3px solid var(--appt);${isStart?'border-top-right-radius:6px;':''}${isEnd?'border-bottom-right-radius:6px;':''}padding:${APPT_PAD_Y}px 8px;box-sizing:border-box;overflow:hidden;cursor:pointer;z-index:1`;
       if (isStart) {
         const rangeTxt = `${fmt12(a.timeStart)}${a.timeEnd ? '\u2013'+fmt12(a.timeEnd) : ''}`;
         // Content adapts, type does not: on its own line the time has room for
@@ -10788,7 +11060,7 @@ function renderScheduleGrid() {
   // and step any overflowing label down until it genuinely fits. This is the
   // guard that does not care WHY a label is too tall — our own arithmetic, a
   // font substitution, a zoom level, or the browser inflating the text itself.
-  pendingLabelFits.forEach(([el, wasTwoLine]) => fitApptLabel(el, wasTwoLine));
+  pendingLabelFits.forEach(([el, wasTwoLine]) => { fitApptLabel(el, wasTwoLine); if (wasTwoLine) growApptLabel(el); });   // brief 2252 §6
   pendingLabelFits = [];
 
   // Show unscheduled tasks below the grid
@@ -10926,7 +11198,7 @@ function editNote(id) {
   ], { size: 'full', extra: wrap => {
     if (n.created) {
       const dl = document.createElement('div');
-      dl.style.cssText = 'font-size:12px;color:var(--text-light);margin:-4px 0 10px';
+      dl.style.cssText = 'font-size:12px;color:var(--text-light);margin:0 0 10px';   // brief 2320 §3: was -4px
       dl.textContent = 'Captured ' + capDayLabel(n.created);
       wrap.insertBefore(dl, wrap.firstChild);
     }
@@ -11732,13 +12004,23 @@ function habitKeywords(h) {
   if (lib) lib.syn.forEach(s => kws.push(s));
   return kws;
 }
+// 24 Dec 2026 (brief 2134, fault 6): a habit's words count only as whole words, with an ending allowed ("walked",
+// "running", "swims"), never as letters inside another word ("read" in "already" or "bread", "run" in "brunch").
+function habitSaid(t, k) {
+  const e = String(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  return new RegExp('(?:^|[^a-z0-9])' + e + '(?:s|es|d|ed|ing|[bdglmnprt]ing)?(?![a-z0-9])', 'i').test(String(t));
+}
 function logHabitByVoice(t) {
   // let note / idea / focus phrasings fall through to their own handlers
-  if (/\bnote\b|\bidea\b|\bcapture\b|\bremember\b|\bfocus\b/.test(t)) return false;
+  if (/\b(?:notes?|noted|ideas?|capture|remember|focus)\b/.test(t)) return false;   // 24 Dec 2026 (brief 1711): E1's forms
   let best = null, bestLen = 0;
   (state.habits || []).forEach(h => {
     habitKeywords(h).forEach(k => {
-      if (k && t.includes(k) && k.length > bestLen) { best = h; bestLen = k.length; }
+      // 24 Dec 2026 (brief 2134, fault 6): whole words only; and a word that is the member's own habit name (or that name
+      // with an ending, "journaled" for Journal) beats the same word reached through another habit's synonyms.
+      const nm = String(h.name || '').toLowerCase().trim();
+      const rank = k ? k.length + ((k === nm || (nm.length > 3 && k.startsWith(nm))) ? 1000 : 0) : 0;
+      if (k && rank > bestLen && habitSaid(t, k)) { best = h; bestLen = rank; }
     });
   });
   if (!best) return false;
@@ -11807,14 +12089,17 @@ async function deleteHappened(date) {
   renderHappened(); showToast('Entry deleted');
 }
 async function startFresh() {
-  if (!(await vfpAsk({ title: 'Clear all sample tasks, appointments, goals, projects, notes, habits, shopping and bucket items so you can start with a clean slate?',
-    sub: 'Your values, roles and account stay. This cannot be undone.', ok: 'Clear' }))) return;
+  // 24 Dec 2026 (brief 2252 §1): the words say what it does. It clears what the member added too, not only samples.
+  if (!(await vfpAsk({ title: 'Clear everything in your planner?',
+    sub: 'All your tasks, appointments, goals, projects, notes, habits, shopping lists, bucket list, reflections, What actually happened and daily focus go, including the ones you added. Your values, roles, reminders, Budget and account stay. This can\'t be undone.', ok: 'Clear everything' }))) return;
   state.tasks = []; state.appointments = []; state.goals = []; state.projects = [];
   if (typeof vfpCalInject === 'function') vfpCalInject();   // Groups step 4: shared events aren't the member's to clear
   state.notes = []; state.habits = []; state.habitLog = {}; state.bucket = [];
   state.shoppingLists = [{ id: 'list_' + Date.now(), name: 'Shopping', items: [] }]; state.activeShopId = state.shoppingLists[0].id; state.reflections = []; state.happenedLog = []; state.focus = '';
   currentProject = null; try { closeDetail(); } catch (e) {}
   state.focusByDate = {}; state.focus = '';
+  // 24 Dec 2026 (brief 2320 §2): reminders on cleared tasks, notes and the member's own appointments and series go too.
+  removeRemindersFor(l => l.type === 'task' || l.type === 'note' || (l.type === 'appt' && !(l.id < 0)) || (l.type === 'series' && !(l.seriesId < 0)));
   renderFocus();
   try { renderAll(); } catch (e) {}
   try { renderAppointments(); } catch (e) {}
@@ -12249,7 +12534,7 @@ function projPutStepOnDay(p, s, dk) {
   }
   renderTasks(); renderCalStrip();
   if (currentProject === p) renderProjectDetail();
-  showToast('On ' + (dk === dateKey(today) ? 'today' : projDayLabel(dk)) + ': "' + s.text.slice(0, 30) + '"');
+  showToast('On ' + (dk === dateKey(today) ? 'today' : projDayLabel(dk)) + ': "' + vfpClip(s.text) + '"');   // 24 Dec 2026 (brief 2209 §1): was cut at 30
   try { persistNow(); } catch (e) {}
   return true;
 }
@@ -12472,13 +12757,35 @@ let projPickCtx = null;
 function projAsk(kind, words, cands, heard) {
   projPickCtx = { kind, words, heard };
   const list = state.projects || [];
+  // 25 Dec 2026 (brief 0324 §4): a note with no projects at all goes to Notes, no sheet.
+  if (!list.length && (kind === 'note' || kind === 'idea')) { projPickCtx = null; if (projKeepNote(heard, words)) showToast('No projects yet. Saved in Notes.'); return; }
   const order = cands.concat(list.filter(p => !cands.includes(p)));
   document.getElementById('proj-pick-heard').textContent = 'Heard: "' + heard + '"';
   const wrap = document.getElementById('proj-pick-list');
   wrap.innerHTML = order.length
     ? order.map(p => `<button type="button" class="proj-pick-btn" onclick="projPicked(${p.id})">${projEsc(p.icon || '')} ${projEsc(p.name)}</button>`).join('')
     : '<div class="pempty">No projects yet.</div>';
+  // brief 0324 §4: the words are never lost here: a note can stay a note, a next step can be a task.
+  if (kind === 'note' || kind === 'idea') wrap.innerHTML += '<button type="button" class="proj-pick-btn" onclick="projPickKeep()">Keep it in Notes</button>';
+  else if (kind === 'step') wrap.innerHTML += '<button type="button" class="proj-pick-btn" onclick="projPickKeep()">Add it as a task</button>';
   document.getElementById('proj-pick-modal').classList.add('open');
+}
+// brief 0324 §4: the sentence as said, less its "Note for" / "Idea for" lead, as an ordinary note (the voice note's shape).
+function projKeepNote(heard, words) {
+  const body = String(heard || words || '').replace(/^\s*(?:add\s+(?:an?\s+)?)?(?:notes?|idea)\s+(?:for|to|in|into|on)\s+/i, '').trim() || String(words || '').trim();
+  if (!body) return false;
+  if (vtNoteCapped(body)) return false;
+  const ts = Date.now();
+  state.notes.unshift({ id: ts, created: ts, title: 'Voice capture', body, tags: ['idea'], checklist: null });
+  renderNotes();
+  return true;
+}
+function projPickKeep() {
+  const ctx = projPickCtx;
+  closeProjPick();
+  if (!ctx) return;
+  if (ctx.kind === 'step') { const w = String(ctx.words || '').trim(); if (w) voiceCreateTask(w, w.toLowerCase()); return; }
+  if (projKeepNote(ctx.heard, ctx.words)) showToast('Saved to notes');
 }
 function closeProjPick() { document.getElementById('proj-pick-modal').classList.remove('open'); projPickCtx = null; }
 function projPicked(id) {
@@ -12539,6 +12846,16 @@ function projVoiceEarly(text) {
   // the weekly Budget's own voice check, so a spend for a project never opens the
   // Budget sheet; a sentence that names no project goes on to it exactly as before.
   if (projVoiceMoney(text)) return true;
+  // 25 Dec 2026 (brief 0243 §6): "Next step: order the cabinets", no project named.
+  const mNs = text.match(/^\s*(?:(?:add|new)\s+(?:a\s+)?)?next\s+step\s*(?:is\b\s*(?:to\b)?\s*:?\s*|[:;,\-\u2013\u2014]\s*|\s+(?!(?:for|to|in|into|on)\b))(.+)$/i);   // 0324 §4: "is", "is to", "is:" go too
+  if (mNs) {
+    const words = mNs[1].trim();
+    if (!(state.projects || []).length) { voiceCreateTask(words, words.toLowerCase()); return true; }
+    const r0 = projResolve(words);
+    if (r0.cands.length === 1 && r0.said) { projFile(r0.cands[0], 'step', r0.words); return true; }
+    projAsk('step', words, [], text);
+    return true;
+  }
   let kind = null, rest = null;
   const m = text.match(/^\s*(next\s+step|step|notes?|idea|add(?:\s+(?:an?\s+)?(?:note|idea|step|next\s+step))?)\s+(?:for|to|in|into|on)\s+(.+)$/i);
   if (m) {
@@ -12556,10 +12873,12 @@ function projVoiceEarly(text) {
     return true;
   }
   const r = projResolve(rest);
+  if (kind === 'step') r.words = String(r.words || '').replace(/^\s*is\b\s*(?:to\b)?\s*:?\s*/i, '');   // 0324 §4: "… project is to order the cabinets"
   if (r.cands.length === 1) { projFile(r.cands[0], kind, r.words); return true; }
   // No project named and "project" not said: the sentence is not about a project
   // ("Note for my wife: …", "Add to my shopping list: …"), so it goes on as before.
   if (!r.cands.length && !r.said && kind !== 'step') return false;
+  if (kind === 'step' && !r.cands.length && !(state.projects || []).length) { const w = r.words || rest; voiceCreateTask(w, w.toLowerCase()); return true; }   // brief 0243 §6: no projects at all
   projAsk(kind, r.words, r.cands, text);
   return true;
 }
@@ -13910,7 +14229,7 @@ function parseShoppingItems(raw) {
   return String(raw || '')
     .replace(/\band\b/gi, ',')
     .split(/[,&\n]|\bplus\b/i)
-    .map(s => s.replace(/\s{2,}/g, ' ').trim())
+    .map(s => s.replace(/\s{2,}/g, ' ').trim().replace(/[.,!?]+$/, '').trim())   // 24 Dec 2026 (brief 1711): "eggs." -> "eggs"
     .filter(Boolean)
     .map(s => s.charAt(0).toUpperCase() + s.slice(1));
 }
@@ -14282,6 +14601,7 @@ function addRole() {
   else showToast('Already in your roles');
 }
 function renderValues() {
+  if (typeof populateGoalRoleSel === 'function') populateGoalRoleSel();   // 24 Dec 2026 (brief 2252 §3): the Goals role list follows the roles
   const el = document.getElementById('values-chips');
   el.innerHTML = '';
   if (!state.inactiveValues) state.inactiveValues = new Set();
@@ -14359,7 +14679,7 @@ function registerAiInterest() {
 // SETTINGS
 // ============================================================
 function openSettings() {
-  try { renderCalImportHistory(); } catch (e) {} try { renderCourseImportHistory(); } catch (e) {} document.getElementById('settings-overlay').classList.add('open'); const sr = document.getElementById('set-rem-sound'); if (sr) sr.checked = state.reminderSound !== false; renderLibrary(); }
+  try { renderCalImportHistory(); } catch (e) {} try { renderCourseImportHistory(); } catch (e) {} document.getElementById('settings-overlay').classList.add('open'); const sr = document.getElementById('set-rem-sound'); if (sr) sr.checked = state.reminderSound !== false; vfpAiRow(); renderLibrary(); }
 function closeSettings() { document.getElementById('settings-overlay').classList.remove('open'); }
 
 // ============================================================
@@ -16811,6 +17131,39 @@ function playReminderBell() {
   } catch (e) {}
 }
 
+// ---- 25 Dec 2026 (brief 0441 §3, Apple 5.1.2(i)): VOICE AND AI (OpenAI), the iPhone and iPad app only ----
+// The first tap of any microphone, and the first time a Pro AI feature opens, show one sheet naming OpenAI. Nothing goes to
+// OpenAI until the member says yes ("Yes, use my voice"), which is kept with their planner (aiConsent). "Not now" keeps
+// nothing: typing works everywhere, and the next tap asks again. Settings › Legal › Voice and AI (OpenAI) changes the answer.
+// The web app and the Google Play app never ask (window.VFP_IOS is set only in the iPhone and iPad app).
+let vfpAiRes = null;
+function vfpAiNeeded() { return !!window.VFP_IOS && state.aiConsent !== 'yes'; }
+function vfpAiAsk() {
+  return new Promise(res => {
+    if (vfpAiRes) vfpAiRes(false);
+    vfpAiRes = res;
+    document.getElementById('vfp-ai-modal').classList.add('open');
+  });
+}
+function vfpAiAnswer(yes) {
+  document.getElementById('vfp-ai-modal').classList.remove('open');
+  if (yes) { state.aiConsent = 'yes'; try { persistNow(); } catch (e) {} vfpAiRow(); }
+  const r = vfpAiRes; vfpAiRes = null;
+  if (r) r(!!yes);
+}
+function vfpAiRow() {
+  const row = document.getElementById('set-ai-row'); if (!row) return;
+  row.style.display = window.VFP_IOS ? '' : 'none';
+  const on = state.aiConsent === 'yes';
+  const cb = document.getElementById('set-ai'); if (cb) cb.checked = on;
+  const v = document.getElementById('set-ai-value'); if (v) v.textContent = on ? 'On' : 'Off';
+}
+function vfpAiSetting(on) {
+  state.aiConsent = on ? 'yes' : 'no';
+  try { persistNow(); } catch (e) {}
+  vfpAiRow();
+}
+
 function toggleReminderSound(on) {
   state.reminderSound = !!on;
   try { persistNow(); } catch (e) {}
@@ -16833,9 +17186,14 @@ function sweepMissedReminders() {
   showMissedNotice(missed);
 }
 
+let missedNoticeItems = [];   // 24 Dec 2026 (brief 2320 §6): the reminders on the card now showing
 function showMissedNotice(missed) {
   const el = document.getElementById('missed-alert');
   if (!el) return;
+  if (!el.classList.contains('show')) missedNoticeItems = [];
+  (missed || []).forEach(function(r) { if (!missedNoticeItems.some(function(x) { return x.id === r.id; })) missedNoticeItems.push(r); });
+  missed = missedNoticeItems;
+  if (!missed.length) return;
   const items = missed.slice().sort(function(a, b) { return a.whenMs - b.whenMs; }).map(function(r) {
     return '<div class="rem-alert-item"><div class="rem-alert-text">' + remRowInfo(r).line1 +
            ' <span style="opacity:0.7;font-size:12px">— missed · was due ' + remWhenLabel(r.whenMs) + '</span></div></div>';
@@ -16849,6 +17207,7 @@ function showMissedNotice(missed) {
 }
 function dismissMissedNotice() {
   const el = document.getElementById('missed-alert');
+  missedNoticeItems = [];
   if (el) { el.classList.remove('show'); el.innerHTML = ''; }
 }
 
@@ -17257,16 +17616,17 @@ function checkDueReminders() {
   if (!state.reminders || !state.reminders.length) return;
   const now = Date.now();
   let changed = false;
+  const lateMissed = [];   // 24 Dec 2026 (brief 2320 §6)
   state.reminders.forEach(r => {
     if (!r.fired && r.whenMs <= now) {
-      // Missed by more than 2 hours (app was closed) → mark quietly so
-      // reopening doesn't spam a pile of old reminders at once.
-      if (now - r.whenMs > 2 * 60 * 60 * 1000) { r.fired = true; r.acked = true; }
+      // Missed by more than 2 hours (the planner was asleep) → no bell; it goes in the "missed" card, once.
+      if (now - r.whenMs > 2 * 60 * 60 * 1000) { r.fired = true; r.acked = true; lateMissed.push(r); }
       else { fireReminder(r); }
       regenSeriesReminder(r);   // series reminders repeat with the series
       changed = true;
     }
   });
+  if (lateMissed.length) showMissedNotice(lateMissed);   // brief 2320 §6
   if (changed) {
     try { persistNow(); } catch (e) {}
     const modal = document.getElementById('reminders-modal');
@@ -17740,11 +18100,117 @@ function vfpGroupError(e) {
     groups_not_open: 'Duo, Family and Team plans aren\u2019t open yet.',
     lifetime_annual_only: 'For Lifetime members, these plans are yearly only.',
     payment_failed: 'Your card was declined, so nothing changed.',
-    not_stripe: 'This plan can\u2019t be changed from here.'
+    not_stripe: 'This plan can\u2019t be changed from here.',
+    vfp_filter: VFP_FILTER_WORDS   // 25 Dec 2026 (brief 0441 §2): the server's word filter
   };
   for (const k in words) if (m.indexOf(k) !== -1) return words[k];
   return 'That didn\u2019t work — please try again.';
 }
+// ---- 25 Dec 2026 (brief 0441 §1–2, Apple 1.2): REPORT, BLOCK and the word filter's message ----
+// Report: on each "Sent to you" row, the sheet a share link opens, someone else's shared list item, someone else's shared
+// calendar entry and another person's row in a group. The database works out who sent it from the row (vfp_report) and
+// keeps the report with the feedback; the app then asks for the email as Send feedback does (feedbackEmail, kind report).
+// Block: from the report sheet and from a person's row. The database enforces it (SQL 01): they can't send you anything,
+// invite you, or reach you with a share link, and they aren't told. Unblock: Settings › Groups › Blocked people.
+// Words: Management's, exactly (brief 0441). "That didn't work — please try again." is the app's own, as elsewhere.
+const VFP_FILTER_WORDS = 'That can\u2019t be sent. Please change the wording.';
+let vfpReportCtx = null, vfpBlocks = [], vfpCalPopupShared = null;
+function vfpMyName() { return String((state.user && state.user.name) || '').trim(); }
+function vfpOthers(by) { const b = String(by || '').trim(); return !!b && b !== vfpMyName(); }
+async function vfpRpcSafe(name, fallback, args) {
+  try { return await vfpRpc(name, args); }
+  catch (e) {
+    const m = String((e && ((e.code || '') + ' ' + (e.message || ''))) || '');
+    if (/PGRST202|Could not find the function|does not exist/i.test(m)) return await vfpRpc(fallback, args);   // until SQL 01 runs
+    throw e;
+  }
+}
+function vfpReportOpen(ctx) {
+  if (!sb || !authUserId || isDemo) return;
+  vfpReportCtx = ctx;
+  const name = ctx.name || 'Member';
+  document.getElementById('vr-sub').textContent = 'Tell us what\u2019s wrong. We look at reports every day. ' + name + ' isn\u2019t told.';
+  document.querySelectorAll('input[name="vr-reason"]').forEach(r => { r.checked = false; });
+  document.getElementById('vr-note').value = '';
+  document.getElementById('vr-send-block').textContent = 'Send report and block ' + name;
+  vfpReportPick();
+  document.getElementById('vfp-report-modal').classList.add('open');
+}
+function vfpReportClose() { document.getElementById('vfp-report-modal').classList.remove('open'); vfpReportCtx = null; }
+function vfpReportPick() {
+  const picked = !!document.querySelector('input[name="vr-reason"]:checked');
+  document.querySelectorAll('.vfp-rep-choice').forEach(l => l.classList.toggle('on', !!l.querySelector('input:checked')));
+  document.getElementById('vr-send').disabled = !picked;
+  document.getElementById('vr-send-block').disabled = !picked;
+}
+async function vfpReportSend(andBlock) {
+  const ctx = vfpReportCtx, pick = document.querySelector('input[name="vr-reason"]:checked');
+  if (!ctx || !pick) return;
+  const b1 = document.getElementById('vr-send'), b2 = document.getElementById('vr-send-block');
+  b1.disabled = b2.disabled = true;
+  let r;
+  try { r = await vfpRpc('vfp_report', { p_source: ctx.source, p_id: ctx.id, p_reason: pick.value, p_note: document.getElementById('vr-note').value.trim() || null }); }
+  catch (e) { vfpReportPick(); showToast('That didn\u2019t work \u2014 please try again.'); return; }
+  vfpReportClose();
+  if (r && r.message) feedbackEmail('report', r.message);
+  showToast('Report sent. Thank you.');
+  if (andBlock && r && r.from_user) {
+    if (r.blocked) { showToast((ctx.name || r.from_name || 'Member') + ' is blocked'); return; }
+    await vfpBlockAsk({ user_id: r.from_user, name: ctx.name || r.from_name || 'Member', group: r.shared_group || '', after: ctx.after });
+  }
+}
+function vfpReportSent(id) {
+  for (const g of vfpUpdates) { const s = (g.sent || []).find(x => x.id === id); if (s) { vfpReportOpen({ source: 'sent', id, name: s.from_name || 'Member' }); return; } }
+}
+function vfpReportLink() {
+  const s = vfpGot; if (!s) return;
+  vfpReportOpen({ source: 'link', id: s.link_id, name: s.from_name || 'Member',
+    after: () => { vfpGot = null; vfpClearShare(); closeGroupsSheet('vfp-got-modal'); } });   // blocked: the link is put away, unanswered
+}
+function vfpReportList(gid, id) {
+  const g = vfpSharedGroup(gid), it = g && (g.items || []).find(i => i.id === id); if (!it) return;
+  vfpReportOpen({ source: 'list', id, name: it.added_by || 'Member' });
+}
+function vfpReportEvent() {
+  const s = vfpCalPopupShared; if (!s || !s.ev) return;
+  vfpReportOpen({ source: 'event', id: s.ev, name: s.by || 'Member' });
+}
+function vfpPersonActs(p, groupName) {
+  if (!p || !p.user_id) return '';
+  // Brief 0628 §2: the name and the group exactly as they are (O'Brien, Dave's walkers). They sit in data-… attributes, escaped,
+  // and are only ever read back as text, so a name written as code stays a name.
+  const d = ' data-id="' + calEsc(p.user_id) + '" data-name="' + calEsc(p.name || 'Member') + '" data-group="' + calEsc(groupName || '') + '"';
+  return '<span class="grp-act"' + d + ' onclick="vfpPersonReport(this)">Report</span>'
+    + '<span class="grp-act"' + d + ' onclick="vfpPersonBlock(this)">Block</span>';
+}
+function vfpPersonReport(el) { const d = el.dataset; vfpReportOpen({ source: 'person', id: d.id, name: d.name }); }
+function vfpPersonBlock(el) { const d = el.dataset; vfpBlockAsk({ user_id: d.id, name: d.name, group: d.group }); }
+async function vfpBlockAsk(p) {
+  if (!p || !p.user_id) return;
+  const name = p.name || 'Member';
+  const wait = vfpAsk({ title: 'Block ' + name + '?', sub: 'They won\u2019t be able to send you anything or invite you to a group. They aren\u2019t told.', ok: 'Block' });
+  if (p.group) document.getElementById('va-more').innerHTML = '<div class="vfp-block-extra">' + calEsc('You\u2019re still in ' + p.group + ' together. To stop sharing its list and calendar, leave the group.') + '</div>';
+  if (!(await wait)) return;
+  try { await vfpRpc('vfp_block', { p_user: p.user_id }); }
+  catch (e) { showToast('That didn\u2019t work \u2014 please try again.'); return; }
+  showToast(name + ' is blocked');
+  if (typeof p.after === 'function') { try { p.after(); } catch (e) {} }
+  await vfpBlocksLoad(); renderGroups(); loadGroupUpdates();
+}
+async function vfpBlocksLoad() {
+  if (!sb || !authUserId || isDemo) { vfpBlocks = []; return; }
+  try { const d = await vfpRpc('vfp_my_blocks'); vfpBlocks = Array.isArray(d) ? d : []; } catch (e) { /* before SQL 01, or no signal: as it was */ }
+}
+function vfpBlocksHtml() {
+  if (!vfpBlocks.length) return '';
+  return '<div class="grp-card"><div class="grp-sub">Blocked people</div>' + vfpBlocks.map(b =>
+    '<div class="grp-row"><span class="grp-name">' + grpEsc(b.name || 'Member') + '</span><span class="grp-acts"><span class="grp-act" onclick="vfpUnblock(\'' + b.user_id + '\')">Unblock</span></span></div>').join('') + '</div>';
+}
+async function vfpUnblock(userId) {
+  try { await vfpRpc('vfp_unblock', { p_user: userId }); } catch (e) { showToast('That didn\u2019t work \u2014 please try again.'); return; }
+  await vfpBlocksLoad(); renderGroups(); loadGroupUpdates();
+}
+
 async function vfpRpc(name, args) {
   if (!sb || !authUserId || isDemo) throw new Error('not_signed_in');
   const { data, error } = await sb.rpc(name, args || {});
@@ -17758,6 +18224,7 @@ async function loadGroups() {
     try { const d = await vfpRpc('vfp_my_groups'); if (Array.isArray(d)) { vfpGroups = d; vfpGroupsOk = true; } } catch (e) { /* no Groups yet: nothing shown */ }
     try { const w = await vfpRpc('vfp_groups_switch'); if (w === 'off' || w === 'friends' || w === 'all') vfpSwitch = w; } catch (e) { /* before 4b: off */ }
     try { const sh = await vfpRpc('vfp_plan_shop'); vfpShop = sh && typeof sh === 'object' ? sh : null; } catch (e) { vfpShop = null; }   // step 6 (before 6a: none)
+    await vfpBlocksLoad();   // brief 0441 §1
   }
   renderGroups();
   loadGroupUpdates();   // Groups step 3: the orange button (nothing for a member with no group)
@@ -17825,12 +18292,12 @@ function renderGroups() {
     ? '<div class="settings-row"><span class="grp-act" onclick="vfpPlanSheet()"><i class="ti ti-users-group"></i> Start a Duo, Family or Team plan</span></div>' : '';
   if (!vfpGroups.length) {
     const show = vfpFriendsOpen() || !!shopRow;
-    sec.style.display = show ? '' : 'none';
-    box.innerHTML = show ? '<div class="settings-row"><span class="settings-row-label" style="color:var(--text-mid)">You\u2019re not in a group.</span></div>' + newFriends + shopRow + (vfpFriendsOpen() ? vfpShareLinksHtml() : '') : '';
+    sec.style.display = show || vfpBlocks.length ? '' : 'none';
+    box.innerHTML = (show ? '<div class="settings-row"><span class="settings-row-label" style="color:var(--text-mid)">You\u2019re not in a group.</span></div>' + newFriends + shopRow + (vfpFriendsOpen() ? vfpShareLinksHtml() : '') : '') + vfpBlocksHtml();
     return;
   }
   sec.style.display = '';
-  box.innerHTML = vfpGroups.map(renderGroupPlan).join('') + newFriends + shopRow + vfpShareLinksHtml();
+  box.innerHTML = vfpGroups.map(renderGroupPlan).join('') + newFriends + shopRow + vfpShareLinksHtml() + vfpBlocksHtml();
 }
 function renderGroupPlan(pl) {
   const own = pl.i_own;
@@ -17871,6 +18338,7 @@ function renderGroupPlan(pl) {
         if (team && p.seat === 'pro') acts += '<span class="grp-act" onclick="vfpSetSeat(\'' + pl.plan_id + '\',\'' + p.user_id + '\',\'premium\')">Move back to Premium</span>';
         acts += '<span class="grp-act grp-danger" onclick="vfpRemovePerson(\'' + pl.plan_id + '\',\'' + p.user_id + '\')">Remove</span>';
       }
+      if (!p.is_me) acts += vfpPersonActs(p, fName || GRP_KIND[pl.kind] || '');   // brief 0441 §1
       return '<div class="grp-row"><span class="grp-name">' + grpEsc(p.name || 'Member') + (p.is_me ? ' (you)' : '') + '</span>'
         + '<span class="grp-seat">' + (friends ? (p.is_owner ? 'Started it' : '') : (p.is_owner ? 'Pays \u00b7 ' : '') + grpEsc(GRP_SEAT[p.seat] || '')) + '</span>' + (acts ? '<span class="grp-acts">' + acts + '</span>' : '') + '</div>';
     }).join('');
@@ -17889,8 +18357,10 @@ function renderGroupPlan(pl) {
       h += '</div>';
     }
     h += (g.members || []).map(m => {
-      const out = team && canRun && !m.is_runner && !m.is_me
-        ? '<span class="grp-acts"><span class="grp-act" onclick="vfpTakeOut(\'' + g.group_id + '\',\'' + m.user_id + '\')">Take out</span></span>' : '';
+      let out = team && canRun && !m.is_runner && !m.is_me
+        ? '<span class="grp-act" onclick="vfpTakeOut(\'' + g.group_id + '\',\'' + m.user_id + '\')">Take out</span>' : '';
+      if (!m.is_me && !Array.isArray(pl.people)) out += vfpPersonActs(m, g.name);   // brief 0441 §1 (a plan that lists no people: on the group's rows)
+      out = out ? '<span class="grp-acts">' + out + '</span>' : '';
       return '<div class="grp-row"><span class="grp-name">' + grpEsc(m.name || 'Member') + (m.is_me ? ' (you)' : '') + '</span>'
         + (m.is_runner && team ? '<span class="grp-seat">Runs it</span>' : '') + out + '</div>';
     }).join('');
@@ -18224,7 +18694,7 @@ async function openJoinSheet() {
   if (!code || !sb || !authUserId || isDemo) return;
   const t = document.getElementById('gj-title'), s = document.getElementById('gj-sub'), b = document.getElementById('gj-join');
   let r;
-  try { r = await vfpRpc('vfp_invite_peek', { p_code: code }); } catch (e) { return; }   // try again next time the app opens
+  try { r = await vfpRpcSafe('vfp_invite_peek_safe', 'vfp_invite_peek', { p_code: code }); } catch (e) { return; }   // try again next time the app opens (brief 0441: blocked: can't be used)
   vfpJoinPeek = r;
   b.style.display = 'none';
   b.textContent = 'Join';
@@ -18253,7 +18723,7 @@ async function openJoinSheet() {
     const mine = r.my_plan;
     let seat;
     if (r.already_in) seat = 'You\u2019re already on this plan. This adds you to the group.';
-    else if (r.kind === 'friends') seat = 'Everyone in it pays for their own plan, so yours stays as it is.';
+    else if (r.kind === 'friends') seat = 'Everyone in it has their own plan, so yours stays as it is.';   // 25 Dec 2026 (brief 0400 §3)
     else if (r.seat_offered === 'none') seat = 'You keep your own Lifetime plan.';
     // 26 Nov 2026 (Groups step 6; Pricing §2B.9): a member paying for their own plan is told what happens to it before joining.
     else if (vfpShop && vfpShop.switch_over && vfpShop.own_plan === 'pro') {
@@ -18540,6 +19010,7 @@ function renderSharedShopping(g) {
     [...items].sort((a, b) => (a.done === b.done) ? 0 : (a.done ? 1 : -1)).forEach(it => {
       h += '<div class="task-row' + (it.done ? ' done' : '') + '"' + (paused ? '' : ' onclick="vfpSharedToggle(\'' + g.group_id + '\',\'' + it.id + '\')"') + '>'
         + '<div class="task-text">' + grpEsc(it.text) + (it.pending ? ' <span class="shared-wait"><i class="ti ti-clock"></i> waiting to send</span>' : '') + '</div>'
+        + (vfpOthers(it.added_by) && !it.pending ? '<button class="row-edit" title="Report" aria-label="Report" onclick="event.stopPropagation();vfpReportList(\'' + g.group_id + '\',\'' + it.id + '\')"><i class="ti ti-flag"></i></button>' : '')   // brief 0441 §1
         + (paused ? '' : '<button class="row-edit" title="Edit" onclick="event.stopPropagation();vfpSharedEdit(\'' + g.group_id + '\',\'' + it.id + '\')"><i class="ti ti-pencil"></i></button>'
                        + '<button class="row-edit" title="Remove" onclick="event.stopPropagation();vfpSharedRemove(\'' + g.group_id + '\',\'' + it.id + '\')"><i class="ti ti-trash"></i></button>')
         + '<div class="task-check' + (it.done ? ' done' : '') + '"></div></div>';
@@ -18603,9 +19074,12 @@ function vfpKeepCopy(gid) {
 // ---- voice: "add milk to our shopping list", "add bread to the Rees family list" ----
 // Only for a member with a shared list; everyone else keeps today's behaviour exactly.
 function vfpSharedVoiceTarget(t) {
-  const live = vfpShared.filter(g => g.status === 'active');
+  // 24 Dec 2026 (brief 2209 §4): a paused group's list is still found by its words (active groups first), so the line is
+  // answered "paused" by vfpSharedVoiceAdd, not saved as a task or as a new list of the member's own.
+  const live = vfpShared.filter(g => g.status === 'active').concat(vfpShared.filter(g => g.status !== 'active'));
   if (!live.length) return null;
-  const dflt = () => live.find(g => g.group_id === vfpLastShared) || live.find(g => g.group_id === vfpActiveShared) || live[0];
+  const pool = live.some(g => g.status === 'active') ? live.filter(g => g.status === 'active') : live;
+  const dflt = () => pool.find(g => g.group_id === vfpLastShared) || pool.find(g => g.group_id === vfpActiveShared) || pool[0];
   const m = t.match(/(?:to|on|onto|in)\s+(?:our|the|my)\s+([a-z0-9'][a-z0-9' ]*?)\s+list\b/i);
   // Groups 4b fix 2 (Dave, 3 Nov): "my Family list" → the shared Family list, unless the member has an own list of that name.
   if (m && /\bmy\s/i.test(m[0])) {
@@ -18647,6 +19121,7 @@ function vfpVoiceTidy(text) {
     .replace(/\b(?:thurs|thur)\b\.?/gi, 'Thursday').replace(/\btues\b\.?/gi, 'Tuesday').replace(/\bweds\b\.?/gi, 'Wednesday');
 }
 function vfpSharedVoiceAdd(g, text) {
+  if (vfpSharedPausedToast(g)) return;   // 24 Dec 2026 (brief 2209 §4): a paused list: nothing saved, the app's own words
   const raw = text.replace(/^\s*(?:add|put)\s+/i, '')
     .replace(/\b(?:to|on|in|onto)\s+(?:our|the|my)\s+[a-z0-9'][a-z0-9' ]*?\s+list\b/gi, '')
     .replace(/\b(?:to|on|in|onto)\s+our\s+(?:list|shopping|groceries)\b/gi, '')
@@ -18833,6 +19308,7 @@ function renderGroupUpdates() {
             '<div class="cal-imp-title">' + vfpLinkHtml(vfpSentTitle(s)) + '</div>' +   // 21 Dec 2026: tappable
             '<div class="cal-imp-meta">' + calEsc(vfpSentMeta(s)) + '</div>' +
             (d ? '<div class="gu-detail">' + vfpLinkHtml(d) + '</div>' : '') +
+            '<button type="button" class="vfp-report-link" onclick="vfpReportSent(\'' + s.id + '\')">Report</button>' +   // brief 0441 §1
           '</div>' +
           '<div class="gu-acts">' +
             '<button class="gu-yes" onclick="vfpAccept(\'' + g.group_id + '\',\'' + s.id + '\')">Accept</button>' +
@@ -19119,6 +19595,7 @@ async function vfpShareByLink() {
     if (!res.error.code) showToast('Couldn’t send — check your signal and try again.');
     else if (/too_many_links/.test(m)) showToast('You have 20 links waiting. Cancel one, or wait for them to be opened.');
     else if (/bad_item/.test(m)) showToast('That can’t be sent.');
+    else if (/vfp_filter/.test(m)) showToast(VFP_FILTER_WORDS);   // 25 Dec 2026 (brief 0441 §2)
     else showToast('That didn’t work — please try again.');
     d.busy = false; picks.forEach(b => { b.disabled = false; b.classList.remove('on'); });
     return;
@@ -19172,12 +19649,13 @@ async function openShareSheet() {
   const code = vfpPendingShare();
   if (!code || !sb || !authUserId || isDemo) return;
   let r;
-  try { r = await vfpRpc('vfp_share_open', { p_code: code }); } catch (e) { return; }   // try again next time the app opens
+  try { r = await vfpRpcSafe('vfp_share_open_safe', 'vfp_share_open', { p_code: code }); } catch (e) { return; }   // try again next time the app opens (brief 0441: a link from someone blocked: "doesn't work")
   const t = document.getElementById('vg-title'), sub = document.getElementById('vg-sub'), box = document.getElementById('vg-item');
   const show = (yes) => {
     document.getElementById('vg-yes').style.display = yes ? '' : 'none';
     document.getElementById('vg-no').style.display = yes ? '' : 'none';
     document.getElementById('vg-done').style.display = yes ? 'none' : '';
+    document.getElementById('vg-report').style.display = yes ? '' : 'none';   // brief 0441 §1
     document.getElementById('vfp-got-modal').classList.add('open');
   };
   sub.textContent = ''; box.style.display = 'none'; box.innerHTML = '';
@@ -19560,11 +20038,14 @@ function vfpCalFormAdd(f) {
 // Voice: "… on our calendar", "… to the family calendar", "… on the Rees family calendar".
 // Only for a member with a live shared calendar; anyone else's words go exactly as before.
 function vfpCalVoiceTarget(text) {
-  const live = vfpCalLive();
+  // 24 Dec 2026 (brief 2209 §4): a paused group's calendar is still found by its words (active ones first); processVoice
+  // answers it "paused" and saves nothing. Signed-in members only, as vfpCalLive.
+  const live = (sb && authUserId && !isDemo) ? vfpCal.filter(g => g.status === 'active').concat(vfpCal.filter(g => g.status !== 'active')) : [];
   if (!live.length) return null;
   const m = String(text).match(/\b(?:to|on|onto|in|into)\s+(our|the)\s+(?:([a-z0-9'][a-z0-9' ]*?)\s+)?calendar\b/i);
   if (!m) return null;
-  const dflt = live.find(g => g.group_id === vfpCalLast) || live[0];
+  const calPool = live.some(g => g.status === 'active') ? live.filter(g => g.status === 'active') : live;
+  const dflt = calPool.find(g => g.group_id === vfpCalLast) || calPool[0];
   const nm = (m[2] || '').replace(/\bshared\b/gi, '').replace(/\s{2,}/g, ' ').trim().toLowerCase();
   let g = null;
   if (nm) {
@@ -19602,6 +20083,8 @@ function vfpCalPopup(a) {
   document.getElementById('ap-remind').style.display = s.paused ? 'none' : '';
   vfpApSendShow(false);
   let h = '<i class="ti ti-users"></i> Shared with everyone in ' + calEsc(s.name) + (s.by ? ' · added by ' + calEsc(s.by) : '');
+  vfpCalPopupShared = s;
+  if (s.ev && !s.pending && vfpOthers(s.by)) h += ' · <span class="grp-act" role="button" tabindex="0" onclick="vfpReportEvent()">Report</span>';   // brief 0441 §1
   if (s.paused) {
     const until = s.keep_until ? new Date(s.keep_until).toLocaleDateString(VFP_DATE_LOCALE, { day: 'numeric', month: 'long' }) : '';
     h += '<div class="grp-paused">This calendar is paused, so it can’t be changed. It’s kept until ' + calEsc(until) + '.'
