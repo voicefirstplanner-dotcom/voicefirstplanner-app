@@ -91,6 +91,11 @@ html.vfp-ios #pro-modal-priceline { display: none !important; }
 html.vfp-play #auth-bf-note, html.vfp-play #set-cookie-row, html.vfp-play #vfp-consent, html.vfp-play:not(.vfp-play-billing) #pro-upgrade-modal,
 html.vfp-play:not(.vfp-play-billing) #lifetime-pro-ask-modal, html.vfp-play #set-web-row, html.vfp-play #gp-buy-modal, html.vfp-play #bf-note-modal { display: none !important; }
 .vfp-play-only { display: none; }
+/* 24 Dec 2026 (brief 1150, Apple 3.1.1): Restore purchases, in the iPhone and iPad app's plans sheet only. */
+/* its own class, not .modal-close-btn: the sheet code finds its close button as the first .modal-close-btn in the sheet */
+.vfp-restore-btn { width: 100%; padding: 12px; border-radius: var(--radius); border: 1px solid var(--border); background: none; font-family: var(--font); font-size: 14px; color: var(--text-mid); cursor: pointer; }
+#ios-restore-btn { display: none; margin-top: 14px; }
+html.vfp-ios.vfp-play-billing #ios-restore-btn { display: block; }
 html.vfp-play .vfp-play-only { display: block; }
 /* ============================================================
    VOICEFIRSTPLANNER — WEB APP v1.0
@@ -3471,7 +3476,7 @@ body.pv #offline-bar { position: relative; z-index: 3; }
           </button>
         </div>
         <div id="new-proj-form" class="hidden" style="margin-bottom:10px">
-          <input class="task-inp" id="np-name" placeholder="Project name (e.g. Boat Refit)" style="width:100%;margin-bottom:6px">
+          <input class="task-inp" id="np-name" placeholder="Project name (e.g. Boat Refit)" style="width:100%;margin-bottom:7px">
           <input class="task-inp" id="np-desc" placeholder="What done looks like (optional)" style="width:100%;margin-bottom:6px">
           <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
             <span style="font-size:13px;color:var(--text-mid)">Target date:</span>
@@ -3498,7 +3503,7 @@ body.pv #offline-bar { position: relative; z-index: 3; }
     <div class="sec" id="sec-notes">
       <div class="card" id="notes-capture-card">
         <div class="card-label">Quick capture</div>
-        <input class="task-inp" id="note-title-inp" placeholder="Title (optional)" style="width:100%;margin-bottom:6px">
+        <input class="task-inp" id="note-title-inp" placeholder="Title (optional)" style="width:100%;margin-bottom:7px">
         <textarea class="quick-cap-ta" id="note-body-inp" rows="3" placeholder="Type or speak your thought…"></textarea>
         <div class="tag-pills" id="tag-pills"></div>
         <div id="note-cl-draft"></div>
@@ -4180,21 +4185,38 @@ body.pv #offline-bar { position: relative; z-index: 3; }
     <div class="pro-feat"><i class="ti ti-check"></i>Values, life roles, goals, and daily reflection</div>
     <div class="pro-feat"><i class="ti ti-check"></i>Projects with voice capture and references</div>
     <div class="pro-feat"><i class="ti ti-check"></i>Recurring appointments and full schedule</div>
+    <div class="pro-feat"><i class="ti ti-check"></i>Use with Claude (connector)</div>
     <div class="pro-price">$3.99 <span>a month USD</span></div>
     <div style="font-size:12px;color:var(--text-light);margin-bottom:4px">$3.99 a month billed annually at $47.88, or $7.99 month to month — save 50%</div>
     <div id="lifetime-offer-line" style="font-size:12px;color:var(--text-light);margin-bottom:4px">Launch offer: $99 once for lifetime access — first 1,000 members</div>
     <button class="modal-cta" onclick="startCheckout(STRIPE_PRICES.monthly)">Get Premium — $7.99/mo</button>
     <button class="modal-cta" style="margin-top:8px" onclick="startCheckout(STRIPE_PRICES.annual)">Premium Annual — $3.99/mo, billed $47.88 · save 50%</button>
+    <!-- 24 Dec 2026 (brief 1150): Lifetime says what you get, as Premium and Pro do. Shown and hidden with its button. -->
+    <div id="lifetime-feats">
+    <div style="font-weight:700;color:var(--navy);margin:22px 0 2px;font-size:15px">Lifetime <span style="font-weight:400;color:var(--text-light);font-size:13px">— First 1,000 founding members</span></div>
+    <div style="font-size:12px;color:var(--text-light);margin-bottom:4px">Premium for life — not Pro. One payment, yours forever.</div>
+    <div class="pro-feat"><i class="ti ti-check"></i><span class="pro-feat-text">The Voice First Life Planning System — Starter Workbook</span></div>
+    <div class="pro-feat"><i class="ti ti-check"></i>Research paper</div>
+    <div class="pro-feat"><i class="ti ti-check"></i>All 8 Value Series workbooks</div>
+    <div class="pro-feat"><i class="ti ti-check"></i>Premium membership for life</div>
+    <div class="pro-feat"><i class="ti ti-check"></i>Up to 75% off future products</div>
+    <div class="pro-feat"><i class="ti ti-check"></i><span class="pro-feat-text">Plus The Voice-First Life — the book, being written now. Free for founding members when it publishes</span></div>
+    <div class="pro-feat"><i class="ti ti-check"></i>The Budget page</div>
+    <div class="pro-feat"><i class="ti ti-check"></i>First access to everything coming</div>
+    <div class="pro-feat"><i class="ti ti-check"></i>Use with Claude (connector)</div>
+    </div>
     <button id="lifetime-buy-btn" class="modal-cta" style="margin-top:8px;background:var(--navy);color:var(--on-navy)" onclick="startCheckout(STRIPE_PRICES.lifetime)">Lifetime — $99 once</button>
     <div style="font-weight:700;color:var(--navy);margin:22px 0 2px;font-size:15px">Pro <span style="font-weight:400;color:var(--accent-on-light);font-size:13px">— Premium, plus AI</span></div>
     <div class="pro-feat"><i class="ti ti-sparkles"></i>AI brain-dump — speak the mess, it sorts it</div>
     <div class="pro-feat"><i class="ti ti-sparkles"></i>AI goal setting and weekly action breakdown</div>
     <div class="pro-feat"><i class="ti ti-sparkles"></i><span class="pro-feat-text">Four Voice-First Life workbooks + the research paper <span style="color:var(--text-light)">(annual)</span></span></div>
     <div class="pro-feat"><i class="ti ti-sparkles"></i><span class="pro-feat-text">First access to Book 2 and Series 2, <em>A Definite Purpose</em> — Pro only</span></div>
+    <div class="pro-feat"><i class="ti ti-sparkles"></i>Use with Claude (connector)</div>
     <div class="pro-price">$7.42 <span>a month USD</span></div>
     <div style="font-size:12px;color:var(--text-light);margin-bottom:4px">$7.42 a month billed annually at $89, or $12.99 month to month — save 43%</div>
     <button class="modal-cta" onclick="startCheckout(STRIPE_PRICES.pro_monthly)">Pro — $12.99/mo</button>
     <button class="modal-cta" style="margin-top:8px" onclick="startCheckout(STRIPE_PRICES.pro_annual)">Pro Annual — $7.42/mo, billed $89 · save 43%</button>
+    <button type="button" class="vfp-restore-btn" id="ios-restore-btn" onclick="vfpIosRestoreTap(this)">Restore purchases</button>
     </div>
     <button class="modal-close-btn" onclick="closeUpgrade()">Maybe later</button>
   </div>
@@ -4865,7 +4887,15 @@ function vfpSignInEndedError(error) {
 if (sb) {
   // Supabase says the sign-in is over (a refresh refused, the session missing).
   // Do nothing heavy in here: just show the sheet.
-  sb.auth.onAuthStateChange((event) => {
+  sb.auth.onAuthStateChange((event, session) => {
+    // 24 Dec 2026 (brief 1150): back from Sign in with Apple on the website: Apple's token, once, for revoking at deletion
+    // (not awaited here: Supabase asks that nothing waits inside this callback)
+    try {
+      if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session && sessionStorage.getItem('vfp-oauth-via') === 'apple') {
+        sessionStorage.removeItem('vfp-oauth-via');
+        if (session.provider_refresh_token) setTimeout(() => vfpAppleKeepToken(session.provider_refresh_token, session.access_token), 0);
+      }
+    } catch (e) {}
     if (event === 'PASSWORD_RECOVERY') { vfpPwRecovery = true; if (authUserId) setTimeout(vfpOpenNewPw, 0); }   // 25 Nov: the reset link
     if (event === 'SIGNED_OUT' && authUserId && !vfpSigningOut && !isDemo) setTimeout(vfpSessionEnded, 0);
   });
@@ -6211,6 +6241,7 @@ async function signInApple() {
   // Sign in with Apple through Supabase's Apple provider (1 Oct). The browser goes to Apple and
   // comes back to this page; restoreSession() picks the session up from the address.
   authMsg('Signing in…');
+  try { sessionStorage.setItem('vfp-oauth-via', 'apple'); } catch (e) {}   // 24 Dec 2026 (brief 1150): see vfpAppleKeepToken
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'apple',
     options: { redirectTo: location.origin + location.pathname },
@@ -6247,6 +6278,21 @@ const VFP_IOS_AUTH_WORDS = { failed: 'Sign-in didn’t finish. Please try again.
 function vfpIosNative() {
   try { return (window.VFP_IOS && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.VFPNative) || null; } catch (e) { return null; }
 }
+// 24 Dec 2026 (brief 1150): Apple's refresh token, straight after a Sign in with Apple, to vfp-apple-revoke, which
+// keeps it (encrypted) until the account is deleted and Management revokes it at Apple. Silent: any failure is ignored
+// (that account then takes the manual route at deletion, as the delete sheet already says).
+const VFP_APPLE_REVOKE_FN = '/functions/v1/vfp-apple-revoke/store';
+async function vfpAppleKeepToken(refreshToken, accessToken) {
+  try {
+    if (!refreshToken || !accessToken || typeof fetch !== 'function') return;
+    const send = fetch(SUPABASE_URL + VFP_APPLE_REVOKE_FN, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken, apikey: SUPABASE_ANON_KEY },
+      body: JSON.stringify({ refresh_token: String(refreshToken) }),
+    }).catch(() => null);
+    await Promise.race([send, new Promise(res => setTimeout(res, 4000))]);
+  } catch (e) {}
+}
 async function vfpIosOAuth(provider) {
   const nat = vfpIosNative();
   authMsg('Signing in…');
@@ -6270,6 +6316,10 @@ async function vfpIosOAuth(provider) {
       ? await sb.auth.setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token') })
       : p.get('code') ? await sb.auth.exchangeCodeForSession(p.get('code')) : null;
     if (!r || r.error) { authMsg((r && r.error && r.error.message) || VFP_IOS_AUTH_WORDS.failed, true); return; }
+    if (provider === 'apple') {   // 24 Dec 2026 (brief 1150): Apple's token, for revoking at deletion
+      const ses = (r.data && r.data.session) || {};
+      await vfpAppleKeepToken(p.get('provider_refresh_token') || ses.provider_refresh_token, ses.access_token || p.get('access_token'));
+    }
   } catch (e) { authMsg(VFP_IOS_AUTH_WORDS.failed, true); return; }
   location.replace(location.origin + location.pathname);   // a fresh start, signed in: restoreSession() takes it from here
 }
@@ -14967,6 +15017,8 @@ const VFP_IOS_WORDS = {
   refusedSub: 'You can ask Apple for a refund.',
   refundBtn: 'Ask Apple for a refund',
   sandboxRefused: 'This test purchase can’t be added to this account. Nobody was charged.',
+  restored: 'Your plan is restored.',                                  // Management's words (brief 1150 v3)
+  restoreNone: 'No past purchases were found for this Apple ID.',      // Management's words (brief 1150 v3)
   lifetimeAsk: 'Lifetime is Premium for life. Pro is the AI layer: say the mess and approve the plan, and a goal broken into a week of tasks. Founding members add it at the founding rate.',
   buy: {
     monthly: 'Get Premium — {price} a month', annual: 'Premium Annual — {price} a year', lifetime: 'Lifetime — {price} once',
@@ -15010,6 +15062,7 @@ function vfpIosRenderPrices() {
     if (key === 'lifetime' && !LIFETIME_LIVE) { b.style.display = 'none'; return; }
     if (label) { b.textContent = label; b.style.display = ''; any = true; } else b.style.display = 'none';
   });
+  vfpLifetimeFeatsSync();   // 24 Dec 2026 (brief 1150)
   return any;
 }
 function vfpIosSheet(kind) {
@@ -15136,6 +15189,35 @@ async function vfpIosRestore() {
   catch (e) { return; }
   if (items.length) await vfpIosSend(items);
 }
+// 24 Dec 2026 (brief 1150, Apple 3.1.1): Restore purchases, as a button. The purchases Apple holds for this Apple ID
+// (StoreKit's current entitlements, as on start) go to the server, which gives the plan with the usual rules, and the
+// member is told what happened. A purchase for another account, or a sandbox one not on the tester list, gets the words
+// the purchase itself would get. With no answer from the server, the start-of-app check adds it next time.
+async function vfpIosRestoreTap(btn) {
+  const nat = vfpIosNative();
+  if (!window.VFP_IOS_BILLING || !nat || typeof nat.storeCurrent !== 'function') return;
+  if (btn) btn.disabled = true;
+  try {
+    let items = [];
+    try { const r = await nat.storeCurrent(); items = ((r && r.items) || []).filter(x => x && x.jws && VFP_IOS_PRODUCTS.includes(x.productId)); }
+    catch (e) { items = []; }
+    if (!items.length) { showToast(VFP_IOS_WORDS.restoreNone); return; }
+    if (!sb || isDemo || !authUserId) { showToast(VFP_PLAY_WORDS.notYet); return; }
+    const v = await vfpIosVerify(items.map(x => x.jws));
+    if (!v) { showToast(VFP_PLAY_WORDS.notYet); return; }
+    for (const res of (v.results || [])) if (vfpIosFinishable(res)) await vfpIosFinish(res.transactionId);
+    if (v.ok) {   // a refused result can still carry the account's plan, so success is "some result ok"
+      await loadEntitlement();
+      closeUpgrade();
+      showToast(VFP_IOS_WORDS.restored);
+      return;
+    }
+    const why = (v.results || []).map(r => r && r.reason);
+    showToast(why.includes('sandbox_not_tester') ? VFP_IOS_WORDS.sandboxRefused : VFP_IOS_WORDS.refusedTitle);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 async function vfpIosOnUpdate(d) {
   if (!d || !d.jws || !VFP_IOS_PRODUCTS.includes(d.productId)) return;
   if (!sb || isDemo || !authUserId) return;   // not finished: Apple offers it again once someone is signed in
@@ -15239,6 +15321,7 @@ function showUpgrade(reason) {
   const upSheet = document.querySelector('#upgrade-modal .modal-sheet');
   if (upSheet) upSheet.scrollTop = 0;   // it opens at "Choose your plan", whatever was scrolled last time
   if (window.VFP_PLAY) vfpPlaySheet('premium');   // 14 Dec 2026: Google Play app, no prices
+  vfpLifetimeFeatsSync();   // 24 Dec 2026 (brief 1150)
   // The reason shows in two places: on the sheet and at the top of the screen (Management 14:37).
   if (r) showToast(r);
 }
@@ -15251,6 +15334,14 @@ function applyLifetimeVisibility() {
   const line = document.getElementById('lifetime-offer-line');
   if (btn) btn.style.display = show;
   if (line) line.style.display = show;
+  vfpLifetimeFeatsSync();
+}
+// 24 Dec 2026 (brief 1150): Lifetime's list goes with its button: shown when the button shows, hidden when it doesn't
+// (not live, not offered by the store in the app, or a plan the member can't buy here).
+function vfpLifetimeFeatsSync() {
+  const btn = document.getElementById('lifetime-buy-btn'), feats = document.getElementById('lifetime-feats');
+  if (!btn || !feats) return;
+  feats.style.display = (btn.style.display !== 'none' && getComputedStyle(btn).display !== 'none') ? '' : 'none';
 }
 function closeUpgrade() { document.getElementById('upgrade-modal').classList.remove('open'); }
 
