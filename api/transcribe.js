@@ -18,11 +18,9 @@
 // which is the whole product.
 
 import { createClient } from '@supabase/supabase-js';
+import { askVoice, answeredBy, isTester } from './_lib/openai-models.js';   // 25 Dec 2026 (brief 0514): the models, and which one answers
 
-export const config = { api: { bodyParser: { sizeLimit: '6mb' } } };
-
-// ---- Model. Keep it on this one line so any future swap stays a one-line change. ----
-const MODEL = 'gpt-4o-mini-transcribe';
+export const config = { api: { bodyParser: { sizeLimit: '6mb' } }, maxDuration: 60 };   // two models can be asked, one after the other
 
 // ---- Ceilings ------------------------------------------------------------------
 // Signed-in: generous enough that no real person on a heavy planning day will ever
@@ -121,7 +119,8 @@ export default async function handler(req, res) {
     }
 
     // ---- 2. Are they over the ceiling? ---------------------------------------
-    const gate = await checkAndRecord(who.actor, who.kind);
+    // (the tester look-up runs beside it, so nobody waits for it)
+    const [gate, tester] = await Promise.all([checkAndRecord(who.actor, who.kind), isTester(admin, who.kind === 'user' ? who.actor : null, 'voice')]);
     if (!gate.allowed) {
       console.warn(`transcribe rate-limited actor=${who.actor} kind=${who.kind} used=${gate.used}/${gate.limit} per ${gate.window}`);
       res.setHeader('Retry-After', gate.window === 'day' ? '3600' : '600');
@@ -133,7 +132,7 @@ export default async function handler(req, res) {
     }
 
     // ---- 3. Transcribe --------------------------------------------------------
-    const { audio, mime } = req.body || {};
+    const { audio, mime, test } = req.body || {};
     if (!audio) return res.status(400).json({ error: 'No audio provided' });
     if (!process.env.OPENAI_API_KEY) {
       return res.status(500).json({ error: 'Server is missing OPENAI_API_KEY' });
@@ -150,35 +149,24 @@ export default async function handler(req, res) {
       type.includes('mpeg') || type.includes('mp3') ? 'mp3' :
       'webm';
 
-    const form = new FormData();
-    form.append('file', new Blob([buffer], { type }), `audio.${ext}`);
-    form.append('model', MODEL);
-    form.append('language', 'en'); // remove this line if you want auto language detection
-
-    const r = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-      body: form
-    });
-
-    if (!r.ok) {
-      const detail = await r.text().catch(() => '');
+    const a = await askVoice({ route: 'transcribe', actor: who.actor, tester, test, buffer, type, ext });
+    const extra = a.test ? { test: a.test } : {};
+    if (!a.ok) {
       // 11 Oct 2026: the speech service's own reason goes in the log, so the next
       // failure names itself (it used to log the status only).
-      console.error(`transcribe upstream fail actor=${who.actor} status=${r.status} mime=${type} bytes=${buffer.length} detail=${detail.slice(0, 300).replace(/\s+/g, ' ')}`);
+      console.error(`transcribe upstream fail actor=${who.actor} status=${a.status} mime=${type} bytes=${buffer.length} ${answeredBy(a)} reason=${a.reason} detail=${a.detail.slice(0, 300).replace(/\s+/g, ' ')}`);
       // The service refused the recording itself (too short, silent, unreadable —
       // e.g. a Mac recording from an iPhone microphone over Continuity). That is
       // not an outage: the app says, in its existing words, to try again.
-      if (r.status >= 400 && r.status < 500 && ![401, 403, 429].includes(r.status)) {
-        return res.status(422).json({ error: "Couldn't make out any words — try again", reason: 'audio_refused' });
+      if (a.status >= 400 && a.status < 500 && ![401, 403, 404, 429].includes(a.status)) {
+        return res.status(422).json({ error: "Couldn't make out any words — try again", reason: 'audio_refused', ...extra });
       }
-      return res.status(502).json({ error: 'Transcription failed', detail: detail.slice(0, 300) });
+      return res.status(502).json({ error: 'Transcription failed', detail: a.detail.slice(0, 300), ...extra });
     }
 
-    const data = await r.json();
     // Attribution: every call is traceable to a user id (or a demo IP).
-    console.log(`transcribe ok actor=${who.actor} kind=${who.kind} bytes=${buffer.length} model=${MODEL}`);
-    return res.status(200).json({ text: (data.text || '').trim() });
+    console.log(`transcribe ok actor=${who.actor} kind=${who.kind} bytes=${buffer.length} ${answeredBy(a)}`);
+    return res.status(200).json({ text: a.text, ...extra });
   } catch (e) {
     return res.status(500).json({ error: 'Server error', detail: String((e && e.message) || e).slice(0, 300) });
   }

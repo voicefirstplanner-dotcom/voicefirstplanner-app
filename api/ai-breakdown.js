@@ -25,11 +25,9 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { effectivePlan } from './_lib/plan.js';   // 31 Oct 2026: Groups step 0
+import { askText, answeredBy, isTester } from './_lib/openai-models.js';   // 25 Dec 2026 (brief 0514): the models, and which one answers
 
-export const config = { api: { bodyParser: { sizeLimit: '1mb' } } };
-
-// ---- Model. One line, so a future swap stays a one-line change. ----
-const MODEL = 'gpt-4o-mini';
+export const config = { api: { bodyParser: { sizeLimit: '1mb' } }, maxDuration: 60 };   // two models can be asked, one after the other
 
 // ---- Ceilings — the same shared 'ai' bucket as ai-structure ----
 const USER_PER_HOUR = 30;
@@ -237,47 +235,24 @@ export default async function handler(req, res) {
     const guidance = clean(notes, MAX_INPUT);
     if (!process.env.OPENAI_API_KEY) return res.status(500).json({ error: 'Server is missing OPENAI_API_KEY' });
 
-    // 5. One breakdown call
-    const r = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 900,
-        temperature: 0,
-        response_format: { type: 'json_schema', json_schema: RESPONSE_SCHEMA },
-        messages: [
-          { role: 'system', content: systemPrompt(todayKey, gName, clean(goalProgress, 40), clean(role, 80)) },
-          { role: 'user', content: guidance || 'No extra guidance — spread the steps sensibly across the week.' },
-        ],
-      }),
+    // 5. One breakdown call: one model, and the other if it refuses, fails or answers with something unusable (openai-models.js).
+    //    6. Each answer is validated there with this route's own validator, so nothing malformed gets through.
+    const a = await askText({
+      route: 'ai-breakdown', actor: userId, tester: await isTester(admin, userId, 'text'), test: req.body.test,
+      system: systemPrompt(todayKey, gName, clean(goalProgress, 40), clean(role, 80)), user: guidance || 'No extra guidance — spread the steps sensibly across the week.',
+      schema: RESPONSE_SCHEMA, maxTokens: 900, validate: (p) => validateBreakdown(p, todayKey),
     });
-
-    if (!r.ok) {
-      const detail = await r.text().catch(() => '');
-      console.error(`ai-breakdown upstream fail actor=${userId} status=${r.status}`);
-      return res.status(502).json({ error: 'Could not break this down — try again', detail: detail.slice(0, 300) });
+    if (!a.ok) {
+      if (a.status === 200) console.error(`ai-breakdown invalid-output actor=${userId} ${answeredBy(a)} reason=${a.reason}`);
+      else console.error(`ai-breakdown upstream fail actor=${userId} status=${a.status} ${answeredBy(a)} reason=${a.reason}`);
+      return res.status(502).json({ error: 'Could not break this down — try again', ...(a.test ? { test: a.test } : {}) });
     }
-
-    const data = await r.json();
-    let parsed = null;
-    try { parsed = JSON.parse(data?.choices?.[0]?.message?.content || ''); } catch (e) { parsed = null; }
-
-    // 6. Validate — malformed output fails LOUD, never a silent write.
-    const proposal = validateBreakdown(parsed, todayKey);
-    if (!proposal) {
-      console.error(`ai-breakdown invalid-output actor=${userId}`);
-      return res.status(502).json({ error: 'Could not break this down — try again' });
-    }
+    const proposal = a.proposal;
 
     // 7. Cost logging (same priced band as ai-structure)
-    const u = data.usage || {};
-    console.log(`ai-breakdown ok actor=${userId} model=${MODEL} in=${u.prompt_tokens || 0} out=${u.completion_tokens || 0} tasks=${proposal.tasks.length}`);
+    console.log(`ai-breakdown ok actor=${userId} ${answeredBy(a)} in=${a.usage.in} out=${a.usage.out} tasks=${proposal.tasks.length}`);
 
-    return res.status(200).json(proposal);
+    return res.status(200).json(a.test ? { ...proposal, test: a.test } : proposal);
   } catch (e) {
     return res.status(500).json({ error: 'Server error', detail: String((e && e.message) || e).slice(0, 300) });
   }
