@@ -995,6 +995,20 @@ html, body {
 .pB { background: var(--orange); color: var(--on-accent); }
 .pC { background: var(--pale); color: var(--mid-text); }
 .task-text { flex: 1; font-size: 13px; color: var(--text); line-height: 1.5; }
+/* 25 Dec 2026 (brief 0933): a task that carries a project's name. Its buttons sit at the top right with the words round and under
+   them: a name that doesn't fit beside them goes below, whole, and takes a second line only when it has to. */
+.task-text.in-proj { min-width: 0; overflow-wrap: break-word; }
+.in-proj .task-btns, .tight .task-btns { float: right; display: flex; align-items: flex-start; gap: 8px; height: calc(1.5em - 0.6px); margin-left: 8px; }   /* just under one line high: the second line has the whole row */
+.in-proj .proj-chip { max-width: 100%; box-sizing: border-box; white-space: normal; }
+.in-proj .carry-tag, .tight .carry-tag { white-space: normal; }
+/* 25 Dec 2026 (after 1125): the same for a task with no project, only in Planner view and only while something in it (the carried tag,
+   "see note", a longer word) would push the tick out: fitTaskRows() marks it. A first word that doesn't fit beside the buttons goes below
+   them, whole. "below": one word is wider than the whole row, so the buttons have the first line and that word is broken. */
+.task-text.tight { min-width: 0; }
+.tight.below { overflow-wrap: break-word; }
+.tight.below .task-btns { width: 100%; justify-content: flex-end; margin-left: 0; }
+body.pv #bucket-list .task-text { min-width: 0; overflow-wrap: break-word; }   /* the same on the bucket list: only a word wider than its line */
+@media (min-width: 1025px) { .in-proj .proj-chip { margin-top: 2px; } }   /* a name on two lines stays clear of the buttons */
 .task-check {
   width: 18px;
   height: 18px;
@@ -3147,6 +3161,22 @@ body.pv #offline-bar { position: relative; z-index: 3; }
 #app #schedule-grid .appt-seg [style*="font-size:13px"] { font-size: 13px !important; }
 /* 24 Dec 2026 (brief 2320 §4): in Planner view a block's tint sits on the paper, as in Classic it sits on the card. */
 body.pv #schedule-grid .appt-seg { --appt-under: var(--pv-paper); }
+/* 25 Dec 2026 (brief 0731): all-day appointments, a line each above the hours (Planner view only: Classic has its list). */
+.sched-allday { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.sched-allday-when { width: 38px; flex-shrink: 0; font-size: 10px; line-height: 12px; font-weight: 500; color: var(--text-mid); }
+@media (min-width: 768px) { .sched-allday-when { font-size: 12px; line-height: 13px; } }
+.sched-allday-item { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 28px; box-sizing: border-box; padding: 4px 6px 4px 8px; cursor: pointer;
+  background: color-mix(in srgb, var(--appt) 18%, var(--pv-paper)); border-left: 3px solid var(--appt); border-radius: 0 6px 6px 0; }
+.sched-allday-title { min-width: 0; font-size: 13px; line-height: 16px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sched-allday-group { min-width: 24px; flex: 0 1 auto; font-size: 12px; line-height: 14px; font-weight: 500; color: var(--text-mid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sched-allday-group .ti { font-size: 11px; }
+.sched-allday-until { flex-shrink: 0; font-size: 12px; line-height: 14px; font-weight: 500; color: var(--text-mid); white-space: nowrap; }
+.sched-allday-go { margin-left: auto; font-size: 13px; line-height: 15px; color: var(--appt-text); }
+/* 25 Dec 2026 (brief 0837): the same line at the top of Classic's list, for an appointment that began the evening before. */
+.appt-until { display: flex; align-items: center; gap: 6px; min-height: 36px; box-sizing: border-box; padding: 7px 10px; margin-bottom: 6px; cursor: pointer;
+  background: color-mix(in srgb, var(--appt) 12%, transparent); border: 1px solid color-mix(in srgb, var(--appt) 40%, transparent); border-left: 3px solid var(--appt); border-radius: 9px; }
+.appt-until .sched-allday-title, .appt-until .sched-allday-until, .appt-until .sched-allday-group, .appt-until .sched-allday-go { line-height: 1.3; }
+.sched-allday-until + .sched-allday-group { flex-shrink: 1000; }   /* no room: the group's name goes before the appointment's */
 /* ---- CALENDAR IMPORT REVIEW (15 Aug) ---- */
 .cal-imp-row { display:flex; align-items:flex-start; gap:10px; padding:10px 4px; border-bottom:0.5px solid var(--border); }
 .cal-imp-row input[type=checkbox] { width:20px; height:20px; accent-color:var(--orange); flex-shrink:0; margin-top:1px; }
@@ -9261,7 +9291,11 @@ function topUpRecurringSeries() {
   let added = 0;
   Object.keys(series).forEach(sid => {
     const list = series[sid].slice().sort((a, b) => (a.date < b.date ? -1 : 1));
-    const last = list[list.length - 1];
+    // 25 Dec 2026 (brief 0928 §1): count on from the last day still on the pattern, with the series' own words and times, not
+    // from a last day that was moved or renamed on its own; and never bring back a day that was moved or removed.
+    const rule = (state.recurRules || {})[sid];
+    const last = (rule && list.filter(a => !a.detached).pop()) || list[list.length - 1];
+    const words = rule || last;
     if (last.date < todayK) return;    // series ended or was ended by the user — stays ended
     // L14: the user explicitly ended this series at a date. Never generate past it —
     // this is what stops "this and all future" from being undone on the next app open
@@ -9275,9 +9309,10 @@ function topUpRecurringSeries() {
     start.setDate(start.getDate() + (type === 'weekly' ? 7 : 1));
     let newDates = collectRecurDates(type, start, 1).filter(dk => dk > last.date);
     if (endAt) newDates = newDates.filter(dk => dk <= endAt);
+    if (rule && rule.exdates) newDates = newDates.filter(dk => !rule.exdates.includes(dk));
     if (!newDates.length) return;
     newDates.forEach((dk, i) => {
-      state.appointments.push({ id: Date.now() + added + i, title: last.title, timeStart: last.timeStart, timeEnd: last.timeEnd, date: dk, location: last.location || '', with: last.with || '', notes: last.notes || '', allDay: !!last.allDay, done: false, recurring: true, seriesId: last.seriesId, recurType: type });
+      state.appointments.push({ id: Date.now() + added + i, title: words.title, timeStart: words.timeStart, timeEnd: words.timeEnd, date: dk, location: words.location || '', with: words.with || '', notes: words.notes || '', allDay: !!words.allDay, done: false, recurring: true, seriesId: last.seriesId, recurType: type });
     });
     added += newDates.length;
   });
@@ -9457,6 +9492,7 @@ function confirmRecurDelete(mode) {
   const rule = (state.recurRules || {})[seriesId];   // may be absent (backfill skipped) — rows behave as now either way
   let removed = 0;
   const before = (state.appointments || []).length;
+  const moved = !!((state.appointments || []).find(x => x.id === id) || {}).detached;
 
   if (mode === 'one') {
     // Must not end the series and must not resurrect it. Top-up only ever
@@ -9464,7 +9500,7 @@ function confirmRecurDelete(mode) {
     state.appointments = state.appointments.filter(x => x.id !== id);
     if (rule) {
       rule.exdates = rule.exdates || [];
-      if (!rule.exdates.includes(date)) rule.exdates.push(date);
+      if (!moved && !rule.exdates.includes(date)) rule.exdates.push(date);   // brief 0928: a day that was moved isn't one of the pattern's
     }
     syncSeriesReminders(seriesId);   // reminder stays; re-aim if it pointed at the removed day
   } else if (mode === 'future') {
@@ -9536,6 +9572,7 @@ function openApptPopup(id) {
   vfpApSendShow(true);   // Groups step 3
   if (typeof vfpCalPopup === 'function') vfpCalPopup(a);   // Groups step 4
   apAllDayToggle();
+  apCtx.was = apReadForm();   // brief 0928 §1: what the card showed, so "Whole series" sends only what the member changed
   document.getElementById('appt-popup').classList.add('open');
 }
 
@@ -9598,9 +9635,41 @@ function apEndOk(s, e) {
   const m = v => { const p = String(v).split(':').map(Number); return p[0] * 60 + (p[1] || 0); };
   return m(e) >= m(s) || (m(e) + 24 * 60 - m(s) <= 12 * 60) || (m(s) >= 17 * 60 && m(e) <= 12 * 60);
 }
+// 25 Dec 2026 (brief 0928 §1): what the member changed on the card, for "Whole series": the words, all day, and the times (only
+// the ones that were touched). The date isn't here: a new date is always that one day's.
+function apChanged(f, was) {
+  const ch = {};
+  ['title', 'with', 'location', 'notes', 'allDay'].forEach(k => { if (f[k] !== was[k]) ch[k] = f[k]; });
+  if (!f.allDay) {
+    if (f.timeStart && f.timeStart !== was.timeStart) ch.timeStart = f.timeStart;
+    if (f.timeEnd !== was.timeEnd) ch.timeEnd = f.timeEnd;
+  }
+  return ch;
+}
+// One day (or the series itself) with that change made to it: everything else stays its own. A new start on its own keeps each
+// day's own length. `card` is the card's times once checked, for a day that has none of its own, or had ones that can't be right.
+// A day whose own start can't take the new end (it is at 3pm, the series now ends at 11:45am) keeps its own times.
+function apSeriesFields(r, ch, card) {
+  const o = { title: r.title || '', with: r.with || '', location: r.location || '', notes: r.notes || '', allDay: !!r.allDay, timeStart: r.timeStart || '', timeEnd: r.timeEnd || '' };
+  ['title', 'with', 'location', 'notes'].forEach(k => { if (k in ch) o[k] = ch[k]; });
+  if (!('allDay' in ch) && !('timeStart' in ch) && !('timeEnd' in ch)) return o;
+  if ('allDay' in ch) o.allDay = ch.allDay;
+  else if (ch.timeStart) o.allDay = false;
+  if (o.allDay) return o;
+  const own = !r.allDay && o.timeStart && apEndOk(o.timeStart, o.timeEnd);
+  const t = own ? { timeStart: ch.timeStart || o.timeStart, timeEnd: 'timeEnd' in ch ? ch.timeEnd : o.timeEnd } : { timeStart: card.timeStart, timeEnd: card.timeEnd };
+  if (own && !('timeEnd' in ch)) apKeepLength(t, o);
+  if (apEndOk(t.timeStart, t.timeEnd)) { o.timeStart = t.timeStart; o.timeEnd = t.timeEnd; }
+  return o;
+}
 function apFixTimes(f, a) {
   if (f.allDay || !f.timeStart || !f.timeEnd) return true;
   if (a && f.timeStart === a.timeStart && f.timeEnd === a.timeEnd) return true;   // brief 0324 §1: times not touched always save
+  apKeepLength(f, a);
+  if (!apEndOk(f.timeStart, f.timeEnd)) { showToast('The end is before the start \u2014 change one to save'); return false; }
+  return true;
+}
+function apKeepLength(f, a) {                                          // brief 0111 §2, as it was in apFixTimes (0928: used for each day of a series too)
   const m = v => { const p = String(v).split(':').map(Number); return p[0] * 60 + (p[1] || 0); };
   const hm = e => String(Math.floor(e / 60)).padStart(2, '0') + ':' + String(e % 60).padStart(2, '0');
   if (a && a.timeStart && a.timeEnd && f.timeStart !== a.timeStart && f.timeEnd === a.timeEnd) {
@@ -9612,8 +9681,6 @@ function apFixTimes(f, a) {
       f.timeEnd = hm(e);
     }
   }
-  if (!apEndOk(f.timeStart, f.timeEnd)) { showToast('The end is before the start \u2014 change one to save'); return false; }
-  return true;
 }
 
 function apSave() {
@@ -9637,13 +9704,16 @@ function apSave() {
   // reusing the same seriesMembers machinery as recurring delete.
   const members = (a.recurring && a.seriesId) ? seriesMembers(a.seriesId) : [];
   if (members.length > 1) {
+    if (f.date === apCtx.was.date && !Object.keys(apChanged(f, apCtx.was)).length) {   // brief 0928 §1: nothing was changed, so there is nothing to ask or send
+      closeApptPopup(); showToast(`Saved: "${f.title}"`); return;
+    }
     document.getElementById('ap-series-choice').style.display = 'block';
     return;
   }
   apApplySave('one');
 }
 
-// scope: 'one' | 'series'. Whole-series applies everything EXCEPT the date —
+// scope: 'one' | 'series'. Whole-series applies what the member changed (brief 0928 §1) EXCEPT the date —
 // each occurrence keeps its own day (that is what makes it a series); a date
 // change is inherently per-occurrence and applies to this one.
 function apApplySave(scope) {
@@ -9652,9 +9722,10 @@ function apApplySave(scope) {
   if (!f.title) { showToast('Appointment needs a title'); return; }
   const a = (state.appointments || []).find(x => x.id === apCtx.id);
   if (!a) { closeApptPopup(); return; }
+  const ch = scope === 'series' ? apChanged(f, apCtx.was) : null;   // before the end moves with the start: each day moves its own
   if (!apFixTimes(f, a)) return;   // brief 0111 §2: the same times apSave checked
   if (a.shared) {                                            // Groups step 4: the change goes to the group
-    if (!vfpCalSave(a, f, scope)) return;
+    if (!vfpCalSave(a, f, scope, ch)) return;
     closeApptPopup();
     viewingDate = f.date;
     calViewMonth = new Date(f.date + 'T12:00:00'); calViewMonth.setDate(1);
@@ -9663,9 +9734,9 @@ function apApplySave(scope) {
     showToast(scope === 'series' ? `Series updated: "${f.title}"` : `Saved: "${f.title}"`);
     return;
   }
-  const targets = scope === 'series' ? seriesMembers(a.seriesId) : [a];
   const origDate = a.date;   // before the move lands (rule maintenance below)
-  targets.forEach(t => {
+  if (ch) seriesMembers(a.seriesId).forEach(t => Object.assign(t, apSeriesFields(t, ch, f)));   // each day keeps what is its own
+  else [a].forEach(t => {
     t.title = f.title;
     t.with = f.with;
     t.location = f.location;
@@ -9680,14 +9751,8 @@ function apApplySave(scope) {
   const rule = (a.recurring && a.seriesId) ? (state.recurRules || {})[a.seriesId] : null;
   if (rule) {
     if (scope === 'series') {
-      // Whole-series edit: the template itself changed, so the rule follows it.
-      rule.title = a.title;
-      rule.with = a.with;
-      rule.location = a.location;
-      rule.notes = a.notes;
-      rule.allDay = a.allDay;
-      rule.timeStart = a.timeStart;
-      rule.timeEnd = a.timeEnd;
+      // Whole-series edit: the template takes the same change (brief 0928 §1: never this day's own name or times).
+      Object.assign(rule, apSeriesFields(rule, ch, f));
     }
     // Diff this occurrence against the template — pinned set only
     // (title · date · timeStart · timeEnd · allDay · location · with · notes).
@@ -9703,7 +9768,7 @@ function apApplySave(scope) {
       (a.notes || '') !== (rule.notes || '');
     if (differs) {
       rule.exdates = rule.exdates || [];
-      if (!rule.exdates.includes(origDate)) rule.exdates.push(origDate);
+      if (!a.detached && !rule.exdates.includes(origDate)) rule.exdates.push(origDate);   // (0928: a day already moved has left the pattern)
       // A moved occurrence must survive export on its own: keep seriesId (the app
       // still groups it), flag it detached — Stage 3 emits it as a standalone VEVENT.
       if (a.date !== origDate) a.detached = true;
@@ -10049,7 +10114,7 @@ function pvFocusOut(e) {
     try {
       document.getElementById('appt-title').value = title;
       document.getElementById('appt-time-start').value = p2(h) + ':00';
-      document.getElementById('appt-time-end').value = p2(h + 1) + ':00';
+      document.getElementById('appt-time-end').value = p2((h + 1) % 24) + ':00';   // 11pm ends at midnight
       document.getElementById('appt-date').value = viewingDate;
       addAppointment();
     } catch (err) {}
@@ -10727,7 +10792,28 @@ function fmt12(m) {
   let h12 = hh % 12; if (h12 === 0) h12 = 12;
   return `${h12}:${String(mm).padStart(2,'0')}${ap}`;
 }
+// 25 Dec 2026 (brief 0837 §1): the appointments that began the evening before `dk` and run into its morning, as apEndOk allows
+// them. One that ends at midnight exactly isn't in the morning at all. The same row, so the same card opens.
+function apFromNightBefore(dk) {
+  const d = new Date(dk + 'T12:00:00'); d.setDate(d.getDate() - 1);
+  const before = dateKey(d);
+  return state.appointments.filter(a => a.date === before && a.timeEnd && a.timeEnd !== '00:00' && (schedSpan(a) || {}).late)
+    .sort((x, y) => x.timeEnd.localeCompare(y.timeEnd));
+}
+// "Night shift · until 6am": one line, for Planner view (above the hours) and Classic's list, where it takes the cards' type
+// sizes (written into the markup, so the page's larger type on a wide screen reaches it as it does them).
+function apUntilLine(a, inList) {
+  const px = (n, c) => inList ? ` style="font-size:${n}px${c || ''}"` : '';
+  const [h, m] = a.timeEnd.split(':').map(Number);
+  const grp = a.shared && a.shared.name;
+  const item = document.createElement('div');
+  item.innerHTML = `<span class="sched-allday-title"${px(13)}>${vfpText(a.title)}</span><span class="sched-allday-until"${px(11, ';color:var(--appt-text)')}>\u00b7 until ${m ? fmt12(a.timeEnd) : schedHourName(h)}</span>${grp ? `<span class="sched-allday-group"${px(11)}><i class="ti ti-users"></i> ${calEsc(grp)}</span>` : ''}<span class="sched-allday-go"${px(16)}>\u203a</span>`;
+  item.title = a.title + (grp ? ' \u00b7 ' + grp : '');
+  item.onclick = () => openApptPopup(a.id);
+  return item;
+}
 function renderAppointments() {
+  renderOverloadNotice();   // brief 0928 §2: booked, changed or removed, it is right at once
   const el = document.getElementById('appt-list');
   const empty = document.getElementById('appt-empty');
   // One-time popup hint — shown until dismissed; the dismissal persists
@@ -10737,13 +10823,15 @@ function renderAppointments() {
   const appts = state.appointments
     .filter(a => a.date === viewingDate)
     .sort((a,b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
-  if (appts.length === 0) {
+  const night = apFromNightBefore(viewingDate);
+  if (appts.length === 0 && night.length === 0) {
     el.innerHTML = '';
     empty.style.display = 'block';
     return;
   }
   empty.style.display = 'none';
   el.innerHTML = '';
+  night.forEach(a => { const line = apUntilLine(a, true); line.className = 'appt-until'; el.appendChild(line); });
   appts.forEach(a => {
     const d = document.createElement('div');
     // Tappable card: raised border + chevron so it reads as "this opens".
@@ -10877,6 +10965,56 @@ const APPT_PAD_Y = 1;
 // label sizing below reasons about it: a 15-minute block is a quarter of this.
 const SCHED_HOUR_PX = 72;
 let pendingLabelFits = [];
+const schedHourName = h => (h % 12 || 12) + (h < 12 ? 'am' : 'pm');
+// 25 Dec 2026 (brief 0731): the part of its own day an appointment is drawn over, in minutes, or null when it has no time.
+// An end past midnight (as apEndOk allows it) is drawn to midnight. No end, or an end before the start that isn't
+// overnight (one saved wrong): an hour. The end the same as the start: a quarter of an hour.
+function schedSpan(a) {
+  if (a.allDay || !a.timeStart) return null;
+  const m = v => { const p = String(v).split(':').map(Number); return p[0] * 60 + (p[1] || 0); };
+  const s = m(a.timeStart);
+  let e = a.timeEnd ? m(a.timeEnd) : s + 60, late = false;
+  if (e < s) { late = apEndOk(a.timeStart, a.timeEnd); e = late ? 24 * 60 : s + 60; }
+  else if (e === s) e = s + 15;
+  return { s, e: Math.min(e, 24 * 60), late };
+}
+// Appointments at the same time sit side by side, so none is drawn over another. Returns Map(appointment -> its span, with
+// lane and lanes). One on its own has lanes 1 and is drawn exactly as before.
+function schedLanes(appts) {
+  const out = new Map(), items = appts.map(a => ({ a, sp: schedSpan(a) })).filter(x => x.sp)
+    .sort((x, y) => x.sp.s - y.sp.s || y.sp.e - x.sp.e);
+  let group = [], ends = [], groupEnd = -1;
+  const close = () => { group.forEach(x => { x.sp.lanes = ends.length; }); group = []; ends = []; };
+  items.forEach(x => {
+    if (x.sp.s >= groupEnd) { close(); groupEnd = -1; }
+    let lane = ends.findIndex(e => e <= x.sp.s);
+    if (lane < 0) lane = ends.length;
+    ends[lane] = x.sp.e; x.sp.lane = lane; groupEnd = Math.max(groupEnd, x.sp.e);
+    group.push(x); out.set(x.a, x.sp);
+  });
+  close();
+  return out;
+}
+// Planner view has no appointment list, so all-day ones (and any with no time at all) get a line each above the hours.
+function schedAllDayRows(grid, appts) {
+  const list = appts.filter(a => !schedSpan(a)).sort((x, y) => (y.allDay ? 1 : 0) - (x.allDay ? 1 : 0));
+  list.forEach((a, i) => {
+    const row = document.createElement('div');
+    row.className = 'sched-allday';
+    row.innerHTML = `<div class="sched-allday-when">${a.allDay && i === 0 ? 'All day' : ''}</div><div class="sched-allday-item"><span class="sched-allday-title">${vfpText(a.title)}</span>${a.shared && a.shared.name ? `<span class="sched-allday-group"><i class="ti ti-users"></i> ${calEsc(a.shared.name)}</span>` : ''}<span class="sched-allday-go">\u203a</span></div>`;
+    const item = row.lastElementChild;
+    item.title = a.title + (a.shared && a.shared.name ? ' \u00b7 ' + a.shared.name : '');
+    item.onclick = () => openApptPopup(a.id);
+    grid.appendChild(row);
+  });
+  apFromNightBefore(viewingDate).forEach(a => {              // brief 0837 §1: last, so it is right above the hours
+    const row = document.createElement('div'), item = apUntilLine(a);
+    row.className = 'sched-allday'; item.className = 'sched-allday-item';
+    row.innerHTML = '<div class="sched-allday-when"></div>';
+    row.appendChild(item);
+    grid.appendChild(row);
+  });
+}
 function renderScheduleGrid() {
   const grid = document.getElementById('schedule-grid');
   if (!grid) return;
@@ -10891,11 +11029,15 @@ function renderScheduleGrid() {
     dateEl.innerHTML = full + (isToday ? ' <span style="font-size:11px;font-weight:700;color:var(--accent-on-tint);background:rgba(var(--orange-rgb),0.12);padding:2px 7px;border-radius:10px;vertical-align:middle;margin-left:4px">TODAY</span>' : '');
   }
   grid.innerHTML = '';
-  const hours = [];
-  for (let h = 6; h <= 21; h++) hours.push(h);
-
   // Get appointments and tasks for this day
   const appts = state.appointments.filter(a => a.date === viewingDate);
+  // 25 Dec 2026 (brief 0731): 6am to 9pm, and earlier or later only on a day that has something there.
+  const spans = schedLanes(appts);
+  let firstH = 6, lastH = 21;
+  spans.forEach(sp => { firstH = Math.min(firstH, Math.floor(sp.s / 60)); lastH = Math.max(lastH, Math.ceil(sp.e / 60) - 1); });
+  const hours = [];
+  for (let h = firstH; h <= lastH; h++) hours.push(h);
+  if (typeof pvDailyActive === 'function' && pvDailyActive()) schedAllDayRows(grid, appts);
   const tasks = state.tasks.filter(t => (t.date || dateKey(today)) === viewingDate && !t.done);
 
   // Current time marker
@@ -10905,14 +11047,8 @@ function renderScheduleGrid() {
 
   hours.forEach(h => {
     const slotAppts = appts.filter(a => {
-      if (a.allDay) return false;          // all-day appointments live in the list, not the timed grid
-      if (!a.timeStart) return false;
-      const [sh, sm] = a.timeStart.split(':').map(Number);
-      const startM = sh * 60 + (sm || 0);
-      let endM;
-      if (a.timeEnd) { const [eh, em] = a.timeEnd.split(':').map(Number); endM = eh * 60 + (em || 0); }
-      else endM = startM + 60;
-      return startM < (h + 1) * 60 && endM > h * 60;   // overlaps this hour
+      const sp = spans.get(a);             // all-day ones live in Classic's list and above the hours in Planner view
+      return !!sp && sp.s < (h + 1) * 60 && sp.e > h * 60;   // overlaps this hour
     });
 
     const row = document.createElement('div');
@@ -10926,7 +11062,7 @@ function renderScheduleGrid() {
 
     const timeLabel = document.createElement('div');
     timeLabel.style.cssText = 'width:38px;font-size:10px;color:var(--text-mid);padding-top:4px;flex-shrink:0;font-weight:500';
-    timeLabel.textContent = h === 12 ? '12pm' : h < 12 ? h + 'am' : (h-12) + 'pm';
+    timeLabel.textContent = schedHourName(h);
 
     const slotContent = document.createElement('div');
     slotContent.style.cssText = `flex:1;border-top:1px solid var(--border);padding:4px 0;min-height:${SCHED_HOUR_PX}px;position:relative`;
@@ -10960,13 +11096,9 @@ function renderScheduleGrid() {
     // Appointments overlapping this hour — render a blue segment per slot so a
     // multi-hour appointment fills every hour it spans (not just its start hour).
     slotAppts.forEach(a => {
-      const [sh, sm] = a.timeStart.split(':').map(Number);
-      const startM = sh * 60 + (sm || 0);
-      let endM;
-      if (a.timeEnd) { const [eh, em] = a.timeEnd.split(':').map(Number); endM = eh * 60 + (em || 0); }
-      else endM = startM + 60;
+      const sp = spans.get(a), startM = sp.s, endM = sp.e, lanes = sp.lanes;
       const isStart = Math.floor(startM / 60) === h;
-      const isEnd = endM <= (h + 1) * 60;
+      const isEnd = endM <= (h + 1) * 60 && !sp.late;   // one that runs past midnight stays open at the foot of the day
       const segTop = (Math.max(startM, h * 60) - h * 60) / 60;      // 0..1 within this hour
       const segBot = (Math.min(endM, (h + 1) * 60) - h * 60) / 60;  // 0..1 within this hour
       // SHORT BLOCKS (15 Aug): the block's height is honest to its time span —
@@ -11009,7 +11141,7 @@ function renderScheduleGrid() {
       const threeLine = pvGrp && (titleBox + timeBox * 2) <= (segPx - APPT_PAD_Y * 2);
       const apptEl = document.createElement('div');
       apptEl.className = 'appt-seg';   // 24 Dec 2026 (brief 2209 §3): lets the rule below keep the type spec's sizes
-      apptEl.style.cssText = `${NO_BOOST}position:absolute;left:0;right:0;top:${(segTop*100).toFixed(1)}%;bottom:${((1-segBot)*100).toFixed(1)}%;background-color:var(--appt-under, var(--card));background-image:linear-gradient(color-mix(in srgb, var(--appt) 18%, transparent), color-mix(in srgb, var(--appt) 18%, transparent));border-left:3px solid var(--appt);${isStart?'border-top-right-radius:6px;':''}${isEnd?'border-bottom-right-radius:6px;':''}padding:${APPT_PAD_Y}px 8px;box-sizing:border-box;overflow:hidden;cursor:pointer;z-index:1`;
+      apptEl.style.cssText = `${NO_BOOST}position:absolute;${lanes > 1 ? `left:${(sp.lane * 100 / lanes).toFixed(2)}%;width:calc(${(100 / lanes).toFixed(2)}% - 2px)` : 'left:0;right:0'};top:${(segTop*100).toFixed(1)}%;bottom:${((1-segBot)*100).toFixed(1)}%;background-color:var(--appt-under, var(--card));background-image:linear-gradient(color-mix(in srgb, var(--appt) 18%, transparent), color-mix(in srgb, var(--appt) 18%, transparent));border-left:3px solid var(--appt);${isStart?'border-top-right-radius:6px;':''}${isEnd?'border-bottom-right-radius:6px;':''}padding:${APPT_PAD_Y}px 8px;box-sizing:border-box;overflow:hidden;cursor:pointer;z-index:1`;
       if (isStart) {
         const rangeTxt = `${fmt12(a.timeStart)}${a.timeEnd ? '\u2013'+fmt12(a.timeEnd) : ''}`;
         // Content adapts, type does not: on its own line the time has room for
@@ -11034,11 +11166,21 @@ function renderScheduleGrid() {
             : `<div style="padding-right:16px;min-width:0;font-size:${APPT_TITLE_PX}px;line-height:${APPT_TITLE_LH}px">${titleSpan}${timeSpan}</div>`)
           // One line: the time keeps its slot, the title takes the ellipsis (Planner view, shared: the group icon after the time).
           : `<div style="display:flex;align-items:baseline;gap:6px;padding-right:14px;min-width:0;font-size:${APPT_TITLE_PX}px;line-height:${APPT_TITLE_LH}px">${titleSpan}${timeSpan}${pvGrp ? `<span class="appt-seg-group" style="${NO_BOOST}font-size:${APPT_TIME_PX}px;color:var(--text-mid);line-height:${APPT_TIME_LH}px;flex-shrink:0;display:block" aria-label="${calEsc(a.shared.name)}"><i class="ti ti-users" style="display:block;font-size:11px;line-height:${APPT_TIME_LH}px"></i></span>` : ''}</div>`;
+        // Side by side: the title takes as many lines as the block has room for, then the start time. No arrow: the room is the title's.
+        if (lanes > 1) {
+          const lines = Math.max(1, Math.floor((segPx - APPT_PAD_Y * 2 - (twoLine ? timeBox : 0)) / titleBox));
+          const clamp = lines > 1 ? `white-space:normal;overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${lines}` : 'white-space:nowrap;text-overflow:ellipsis;display:block';
+          apptEl.classList.add('appt-seg-lane');
+          apptEl.style.paddingLeft = '5px'; apptEl.style.paddingRight = '3px';
+          apptEl.innerHTML = `<div style="min-width:0;font-size:${APPT_TITLE_PX}px;line-height:${APPT_TITLE_LH}px"><span class="appt-seg-title" style="${NO_BOOST}font-size:${APPT_TITLE_PX}px;font-weight:${APPT_TITLE_WEIGHT};color:var(--text);line-height:${APPT_TITLE_LH}px;overflow:hidden;${clamp}">${vfpText(a.title)}</span>`
+            + (twoLine ? `<span class="appt-seg-time" style="${NO_BOOST}font-size:${APPT_TIME_PX}px;font-weight:${APPT_TIME_WEIGHT};color:var(--appt-text);line-height:${APPT_TIME_LH}px;white-space:nowrap;overflow:hidden;display:block">${fmt12(a.timeStart).replace(':00', '')}${pvGrp ? ` <i class="ti ti-users" style="font-size:11px;line-height:1;vertical-align:-1px" aria-label="${calEsc(a.shared.name)}"></i>` : ''}</span>` : '') + '</div>';
+        } else {
         apptEl.innerHTML += `<div style="position:absolute;top:${APPT_PAD_Y}px;right:6px;font-size:13px;line-height:15px;color:var(--appt-text);pointer-events:none">\u203a</div>`;
         // Measured after the whole grid is in the document (amend 4), where
         // clientHeight is a real number. It only ever changes LAYOUT now —
         // never type — because type is the thing this spec fixes.
         pendingLabelFits.push([apptEl, twoLine || threeLine]);
+        }
       }
       apptEl.onclick = (e) => {
         e.stopPropagation();
@@ -11060,6 +11202,8 @@ function renderScheduleGrid() {
   // and step any overflowing label down until it genuinely fits. This is the
   // guard that does not care WHY a label is too tall — our own arithmetic, a
   // font substitution, a zoom level, or the browser inflating the text itself.
+  // Side by side and too narrow for its time: the time goes rather than being cut (the hour is beside it, and the card has it).
+  grid.querySelectorAll('.appt-seg-lane .appt-seg-time').forEach(t => { if (t.scrollWidth > t.clientWidth + 1) t.style.display = 'none'; });
   pendingLabelFits.forEach(([el, wasTwoLine]) => { fitApptLabel(el, wasTwoLine); if (wasTwoLine) growApptLabel(el); });   // brief 2252 §6
   pendingLabelFits = [];
 
@@ -11077,14 +11221,14 @@ function renderScheduleGrid() {
 
 function quickAddAppt(hour) {
   const h = String(hour).padStart(2,'0');
-  const h2 = String(hour + 1).padStart(2,'0');
+  const h2 = String((hour + 1) % 24).padStart(2,'0');   // 11pm ends at midnight
   document.getElementById('appt-time-start').value = `${h}:00`;
   document.getElementById('appt-time-end').value = `${h2}:00`;
   document.getElementById('appt-date').value = viewingDate;
   document.getElementById('appt-form').classList.remove('hidden');
   if (typeof vfpCalFormShow === 'function') vfpCalFormShow();   // Groups 4b fix 3: the Calendar choice here too
   document.getElementById('appt-title').focus();
-  showToast(`Adding appointment at ${hour < 12 ? hour+'am' : hour === 12 ? '12pm' : (hour-12)+'pm'}`);
+  showToast(`Adding appointment at ${schedHourName(hour)}`);
 }
 function setFocus() {
   const inp = document.getElementById('focus-input');
@@ -11617,15 +11761,51 @@ function renderTasks() {
       const label = days === 1 ? 'carried · day 1' : `carried · ${days} days`;
       carryTag = `<span class="carry-tag${strong ? ' carry-strong' : ''}" title="Persistent Task \u2014 carries forward every day until you check it off">${label}</span>`;
     }
-    d.innerHTML = `
-      <div class="priority-badge p${t.p}">${t.p}</div>
-      <div class="task-text">${projTaskChip(t)}${vfpLinkHtml(t.text)}${noteSeeBtnHtml(t)}${carryTag}${courseLinkIcon(courseTaskLink(t))}${t.details ? '<div class="task-details">' + vfpLinkHtml(t.details) + '</div>' : ''}</div>
+    const chip = projTaskChip(t), btns = `
       <button class="row-edit" title="Set reminder" onclick="event.stopPropagation();remindForItem('task',${t.id})"><i class="ti ti-bell"></i></button>
       <button class="row-edit" title="Edit" onclick="event.stopPropagation();editTask(${t.id})"><i class="ti ti-pencil"></i></button>
       <div class="task-check${t.done ? ' done' : ''}"></div>`;
+    d.innerHTML = `
+      <div class="priority-badge p${t.p}">${t.p}</div>
+      <div class="task-text${chip ? ' in-proj' : ''}">${chip ? `<div class="task-btns">${btns}</div>${chip}` : ''}${vfpLinkHtml(t.text)}${noteSeeBtnHtml(t)}${carryTag}${courseLinkIcon(courseTaskLink(t))}${t.details ? '<div class="task-details">' + vfpLinkHtml(t.details) + '</div>' : ''}</div>${chip ? '' : btns}`;
     d.onclick = () => toggleTask(t.id);
     el.appendChild(d);
   });
+  fitTaskRows();
+}
+// 25 Dec 2026 (after 1125): in Planner view, a task with no project whose bell, pencil and tick would sit outside its row takes the
+// layout a project's task has: the buttons at the top right, the words round and under them. A row with room is left exactly as it was.
+// Run after each redraw, and again when the list's width changes (turning the iPad, resizing, changing view) or the fonts arrive.
+let taskFitObs = null, taskFitWidth = -1;
+function fitTaskRows() {
+  const list = document.getElementById('task-list');
+  if (!list) return;
+  if (!taskFitObs && typeof ResizeObserver === 'function') {
+    taskFitObs = new ResizeObserver(() => { if (list.clientWidth !== taskFitWidth) fitTaskRows(); });
+    taskFitObs.observe(list);
+    try { document.fonts.addEventListener('loadingdone', fitTaskRows); } catch (e) {}
+  }
+  list.querySelectorAll('.task-text.tight').forEach(tx => {           // back to the usual layout, then look again
+    const btns = tx.firstElementChild;
+    tx.parentNode.append(...btns.children);
+    btns.remove();
+    tx.classList.remove('tight', 'below');
+  });
+  if (!document.body.classList.contains('pv')) { taskFitWidth = -1; return; }   // Classic: nothing to measure
+  taskFitWidth = list.clientWidth;
+  if (!taskFitWidth) return;
+  const out = [...list.querySelectorAll('.task-row')].filter(row => {
+    const tick = row.querySelector(':scope > .task-check');            // a project's task has its buttons inside already
+    return tick && tick.getBoundingClientRect().right > row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight) + 0.5;
+  });
+  out.forEach(row => {
+    const tx = row.querySelector('.task-text'), btns = document.createElement('div');
+    btns.className = 'task-btns';
+    btns.append(...row.querySelectorAll(':scope > .row-edit, :scope > .task-check'));
+    tx.prepend(btns);
+    tx.classList.add('tight');
+  });
+  out.map(row => row.querySelector('.task-text')).filter(tx => tx.scrollWidth > tx.clientWidth + 1).forEach(tx => tx.classList.add('below'));
 }
 
 // Gentle "don't overload your day" guidance — quality over quantity
@@ -11640,7 +11820,8 @@ function renderOverloadNotice() {
     if (a.timeStart && a.timeEnd) {
       const [sh, sm] = a.timeStart.split(':').map(Number);
       const [eh, em] = a.timeEnd.split(':').map(Number);
-      apptHours += Math.max(0, ((eh * 60 + em) - (sh * 60 + sm)) / 60);
+      const night = (schedSpan(a) || {}).late;   // brief 0837 §2: past midnight, the hours it takes on this day
+      apptHours += Math.max(0, ((night ? 24 * 60 : eh * 60 + em) - (sh * 60 + sm)) / 60);
     } else { apptHours += 1; }
   });
   const aCount = dayTasks.filter(t => t.p === 'A').length;
@@ -16371,9 +16552,13 @@ function parseIcsToPreview(text, opts) {
       if (ev.end && ev.end.time && ev.end.utcMs > ev.start.utcMs) {
         // Multi-day timed events: the planner has one date per row, so the end
         // time is clamped to the start day rather than inventing extra rows.
-        timeEnd = (ev.end.date === ev.start.date) ? ev.end.time : '23:59';
+        // 25 Dec 2026 (brief 0837 §4): one that ends the next morning keeps its real end, when apEndOk allows it.
+        timeEnd = (ev.end.date === ev.start.date) ? ev.end.time : icsNightEnd(ev.start, ev.end.date, ev.end.time) || '23:59';
       } else if (ev.duration) {
-        timeEnd = addMinutes(ev.start.time, durationToMinutes(ev.duration) || defaultMinutes);
+        const mins = durationToMinutes(ev.duration), [sh, sm] = ev.start.time.split(':').map(Number);
+        const over = mins ? sh * 60 + sm + mins - 24 * 60 : -1;   // minutes past midnight (brief 0837 §4), else the clamp below
+        timeEnd = (over >= 0 && over < 24 * 60 && icsNightEnd(ev.start, icsNextDayKey(ev.start.date), addMinutes('00:00', over)))
+          || addMinutes(ev.start.time, mins || defaultMinutes);
       } else {
         timeEnd = addMinutes(ev.start.time, defaultMinutes);
       }
@@ -16402,6 +16587,12 @@ function parseIcsToPreview(text, opts) {
   return { ok: true, error: null, groups, counts, windowTo: toKey };
 }
 
+// The end of an event that runs past midnight: its real time when it is on the very next day, before the start's time of day,
+// and apEndOk allows it. Anything longer is null, and stops at the end of its first day as before.
+function icsNextDayKey(dk) { const d = new Date(dk + 'T12:00:00'); d.setDate(d.getDate() + 1); return fmtKey(d); }
+function icsNightEnd(start, endDate, endTime) {
+  return endDate === icsNextDayKey(start.date) && endTime < start.time && apEndOk(start.time, endTime) ? endTime : null;
+}
 function durationToMinutes(v) {
   const m = String(v || '').match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/i);
   if (!m) return null;
@@ -16954,6 +17145,13 @@ function icsDescription(a) {
   if (a.with) d += (d ? '\n' : '') + 'With: ' + a.with;
   return d;
 }
+// 25 Dec 2026 (brief 0837 §3): the day an appointment's end falls on, as YYYYMMDD: its own day, or the next for one that runs
+// past midnight as apEndOk allows. null = no end to write (none, the same as the start, or saved before it).
+function icsEndDate(dateKeyStr, s, e) {
+  if (!e) return null;
+  if (e > (s || '')) return icsDate(dateKeyStr);
+  return s && e < s && apEndOk(s, e) ? icsNextDay(dateKeyStr) : null;
+}
 // One VEVENT for a concrete appointment row (single, detached, or ruleless-series member).
 function icsEventFromRow(a, stamp) {
   const L = ['BEGIN:VEVENT',
@@ -16964,7 +17162,8 @@ function icsEventFromRow(a, stamp) {
     L.push('DTEND;VALUE=DATE:' + icsNextDay(a.date));      // exclusive end = next day → shows on ONE day
   } else {
     L.push('DTSTART:' + icsDT(a.date, a.timeStart));
-    if (a.timeEnd && a.timeEnd > (a.timeStart || '')) L.push('DTEND:' + icsDT(a.date, a.timeEnd));
+    const endDay = icsEndDate(a.date, a.timeStart, a.timeEnd);
+    if (endDay) L.push('DTEND:' + icsDT(endDay, a.timeEnd));
   }
   L.push('SUMMARY:' + icsEscape(a.title || 'Appointment'));
   if (a.location) L.push('LOCATION:' + icsEscape(a.location));
@@ -17021,7 +17220,8 @@ function icsEventFromRule(rule, stamp) {
     (rule.exdates || []).forEach(dk => L.push('EXDATE;VALUE=DATE:' + icsDate(dk)));
   } else {
     L.push('DTSTART:' + icsDT(rule.startDate, rule.timeStart));
-    if (rule.timeEnd && rule.timeEnd > (rule.timeStart || '')) L.push('DTEND:' + icsDT(rule.startDate, rule.timeEnd));
+    const endDay = icsEndDate(rule.startDate, rule.timeStart, rule.timeEnd);
+    if (endDay) L.push('DTEND:' + icsDT(endDay, rule.timeEnd));
     // UNTIL = the LAST VALID OCCURRENCE'S OWN START — inclusive per spec,
     // and a ±12h client misreading cannot reach the next occurrence.
     if (lastOcc) rr += ';UNTIL=' + icsDT(lastOcc, rule.timeStart);
@@ -17051,7 +17251,7 @@ function buildICS() {
     if (a.shared) return;                                    // Groups step 4: shared events aren't the member's to export
     if (!a.recurring || !a.seriesId) {                       // plain single
       lines = lines.concat(icsEventFromRow(a, stamp)); counts.singles++;
-    } else if (a.detached) {                                 // moved occurrence → its own standalone VEVENT
+    } else if (a.detached || (rules[a.seriesId] && (rules[a.seriesId].exdates || []).includes(a.date))) {   // moved, or (brief 0928) changed on its own, which the series leaves out → its own standalone VEVENT
       lines = lines.concat(icsEventFromRow(a, stamp)); counts.detached++;
     } else if (!rules[a.seriesId]) {                         // ruleless series → honest individual events
       lines = lines.concat(icsEventFromRow(a, stamp));
@@ -19826,7 +20026,9 @@ function vfpCalApply(ev, o) {
   }
   const e = ev.find(x => x.id === o.id);
   if (!e) return o.op === 'remove' ? ev.filter(x => x.series_id !== o.id) : ev;
-  if (o.op === 'edit') {
+  if (o.op === 'series') {                                             // brief 0928 §1: what was changed, on the series and on each day changed on its own
+    [e].concat(ev.filter(x => x.series_id === e.id)).forEach(x => { const d = x.date; Object.assign(x, vfpCalEvent(Object.assign({}, x, apSeriesFields(x, o.change, o.card)))); x.date = d; x.pending = true; });
+  } else if (o.op === 'edit') {
     if (e.repeat) { put(e); ev.forEach(x => { if (x.series_id === e.id) { const d = x.date; put(x); x.date = d; } }); }
     else { put(e); e.date = f.date || e.date; }
   } else if (o.op === 'day') {
@@ -19955,12 +20157,31 @@ function vfpCalSyncReminders() {
 }
 
 // ---- writing: the queue ----
+// 25 Dec 2026 (brief 0928 §1): the database's whole-series change writes the series' details over every day that was changed on
+// its own. So one is kept in the queue as what the member changed, and when its turn comes it becomes: the series' change, then
+// each of those days with its own details and the same change. The days are read from the database just before, so one another
+// member changed meanwhile keeps its own too. The list is saved before the first is sent, so a lost signal can't lose a day.
+async function vfpCalSeriesOps(o) {
+  const res = await sb.rpc('vfp_shared_calendars');
+  if (res.error || !Array.isArray(res.data)) return res.error && res.error.code ? { error: res.error } : null;
+  const g = res.data.find(x => x.group_id === o.group_id), e = g && (g.events || []).find(x => x.id === o.id);
+  if (!e) return [];                                                   // gone meanwhile: nothing to change
+  const put = x => Object.assign(vfpCalEvent(Object.assign({}, x, apSeriesFields(x, o.change, o.card))), { repeat: undefined });
+  const same = (p, q) => ['title', 'allDay', 'timeStart', 'timeEnd', 'location', 'with', 'notes'].every(k => p[k] === q[k]);
+  const all = put(e), ops = [{ op: 'edit', group_id: o.group_id, id: e.id, event: all, qid: o.qid, at: o.at }];
+  g.events.filter(x => x.series_id === e.id).forEach(x => {
+    const own = put(x);
+    if (!same(own, all)) ops.push({ op: 'edit', group_id: o.group_id, id: x.id, event: own, qid: vfpUuid(), at: o.at, after: o.qid });
+  });
+  return ops;
+}
 function vfpCalEnqueue(op) {
   op.qid = vfpUuid(); op.at = Date.now();
   const q = vfpCalQueue(); q.push(op); vfpCalQueueSave(q);
   vfpCalLast = op.group_id;
   vfpCalRender();
   vfpCalFlush();
+  return op;
 }
 async function vfpCalFlush() {
   if (vfpCalFlushing || !sb || !authUserId || isDemo) return;
@@ -19973,7 +20194,18 @@ async function vfpCalFlush() {
       if (!o) break;
       let res;
       try {
-        if (o.op === 'add') res = await sb.rpc('vfp_cal_add', { p_group: o.group_id, p_id: o.id, p_event: o.event });
+        if (o.op === 'series') {
+          const ops = await vfpCalSeriesOps(o);
+          if (!ops) break;                                                     // no signal: try again later
+          if (Array.isArray(ops)) {
+            const q = vfpCalQueue(), i = q.findIndex(x => x.qid === o.qid && x.op === 'series');
+            if (i >= 0) { q.splice(i, 1, ...ops); vfpCalQueueSave(q); }
+            if (!ops.length) sent++;
+            continue;
+          }
+          res = ops;
+        }
+        else if (o.op === 'add') res = await sb.rpc('vfp_cal_add', { p_group: o.group_id, p_id: o.id, p_event: o.event });
         else if (o.op === 'edit') res = await sb.rpc('vfp_cal_edit', { p_id: o.id, p_event: o.event });
         else if (o.op === 'day') res = await sb.rpc('vfp_cal_edit_day', { p_series: o.id, p_day: o.day, p_id: o.new_id, p_event: o.event });
         else if (o.op === 'skip') res = await sb.rpc('vfp_cal_skip', { p_series: o.id, p_day: o.day });
@@ -19983,7 +20215,8 @@ async function vfpCalFlush() {
       } catch (e) { res = { error: { message: String((e && e.message) || e) } }; }
       if (res && res.error && !res.error.code) break;                        // no signal: try again later
       if (res && res.error && !/not_found/.test(res.error.message || '')) showToast(vfpGroupError(res.error));
-      vfpCalQueueSave(vfpCalQueue().filter(x => x.qid !== o.qid));           // sent (or refused): out of the queue
+      // sent (or refused): out of the queue. A refused whole-series change takes the rest of itself with it (brief 0928 §1).
+      vfpCalQueueSave(vfpCalQueue().filter(x => x.qid !== o.qid && !(res && res.error && x.after === o.qid)));
       sent++;
     }
   } finally { vfpCalFlushing = false; }
@@ -20098,7 +20331,7 @@ function vfpCalPopup(a) {
 
 // Save from the card. scope: 'one' | 'series', as for the member's own series: the whole series takes
 // everything but the days; a new date lands on this day only.
-function vfpCalSave(a, f, scope) {
+function vfpCalSave(a, f, scope, ch) {
   const s = a.shared;
   if (s.paused) { showToast('This calendar is paused, so it can’t be changed.'); return false; }
   const ev = vfpCalEvent({ title: f.title, date: f.date, allDay: f.allDay, timeStart: f.timeStart || a.timeStart, timeEnd: f.timeEnd,
@@ -20106,10 +20339,10 @@ function vfpCalSave(a, f, scope) {
   delete ev.repeat;
   const isDay = !!(s.series && s.ev === s.series);       // a day worked out from a series (not stored on its own)
   if (s.series && scope === 'series') {
-    vfpCalEnqueue({ op: 'edit', group_id: s.group_id, id: s.series, event: Object.assign({}, ev, { date: a.date }) });
+    const all = Object.keys(ch).length ? vfpCalEnqueue({ op: 'series', group_id: s.group_id, id: s.series, change: ch, card: { timeStart: ev.timeStart, timeEnd: ev.timeEnd } }) : {};
     if (f.date !== a.date) {
-      if (isDay) vfpCalEnqueue({ op: 'day', group_id: s.group_id, id: s.series, day: s.day, new_id: vfpUuid(), event: ev });
-      else vfpCalEnqueue({ op: 'edit', group_id: s.group_id, id: s.ev, event: ev });
+      if (isDay) vfpCalEnqueue({ op: 'day', group_id: s.group_id, id: s.series, day: s.day, new_id: vfpUuid(), event: ev, after: all.qid });
+      else vfpCalEnqueue({ op: 'edit', group_id: s.group_id, id: s.ev, event: ev, after: all.qid });
     }
   } else if (isDay) {
     vfpCalEnqueue({ op: 'day', group_id: s.group_id, id: s.series, day: s.day, new_id: vfpUuid(), event: ev });
