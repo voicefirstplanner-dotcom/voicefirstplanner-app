@@ -80,8 +80,8 @@ async function textCall({ which, model }, q, ms) {
     // gpt-6-luna refuses max_tokens, and thinks first unless told not to; with thinking off it takes temperature 0.
     ...(which === 'new' ? { max_completion_tokens: q.maxTokensNew || q.maxTokens, reasoning_effort: 'none' } : { max_tokens: q.maxTokens }),
     temperature: 0,
-    response_format: { type: 'json_schema', json_schema: q.schema },
-    messages: [{ role: 'system', content: q.system }, { role: 'user', content: q.user }],
+    response_format: { type: 'json_schema', json_schema: (which === 'new' && q.schemaNew) || q.schema },   // 25 Dec 2026 (brief 1303): a route can word it differently for the new model
+    messages: [{ role: 'system', content: (which === 'new' && q.systemNew) || q.system }, { role: 'user', content: q.user }],
   };
   let out;
   try {

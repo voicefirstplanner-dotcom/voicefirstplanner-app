@@ -107,7 +107,15 @@ async function checkAndRecord(actor) {
 export function weekdayOf(dateKey) {
   return new Date(dateKey + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
 }
-function systemPrompt(today) {
+// 25 Dec 2026 (brief 1303): the new model took "with a person/place attached" at its word and filed "Call the plumber tomorrow" as an
+// appointment with no time. It gets the rules in WHAT_IS_WHAT instead. The old model (gone 14 Jan) keeps the words it has always had.
+const WHAT_IS_WHAT = [
+  '- A TASK is something to do: call, email, text, send, pay, buy, order, book, pick up, drop off, fix, ask. It stays a TASK when it names a person, a place or a day: "call the electrician on Monday", "email Raj the contract" and "drop the suit at the cleaners Friday" are tasks.',
+  '- An APPOINTMENT is something that happens at a time: anything with a stated clock time ("call Dad at 3pm" too), an all-day event, or a plain meeting, visit or booking on a stated day ("vet on Monday", "coffee with Raj on Friday").',
+  '- An appointment with no stated clock time gets allDay true and empty times. "First thing", "morning", "tonight" and "after work" are not clock times: never turn them into one, and keep those words in the text or title.',
+  '- Something with no stated day and no stated clock time is always a TASK.',
+];
+function systemPrompt(today, forNew) {
   const wd = weekdayOf(today);
   return [
     'You turn a person\'s spoken or typed brain dump into structured planner items.',
@@ -120,8 +128,8 @@ function systemPrompt(today) {
     '- For EVERY item, also set dayRef to the exact relative day expression from the text ("tomorrow", "Tuesday", "by Friday", "next Monday") or null when an explicit date was given or no day was mentioned. Copy the words; do not resolve them in dayRef.',
     'Rules:',
     '- Every actionable item becomes ONE task or ONE appointment. Do not invent items that are not in the text.',
-    '- An APPOINTMENT is anything at a specific time or with a person/place attached (meetings, calls, bookings). Everything else is a TASK.',
-    '- Task priority: "A" if the text marks it urgent/important/must-do, "C" if explicitly someday/low, otherwise "B".',
+    ...(forNew ? WHAT_IS_WHAT : ['- An APPOINTMENT is anything at a specific time or with a person/place attached (meetings, calls, bookings). Everything else is a TASK.']),
+    (forNew ? '- Priority (p), on every task and every appointment: "A" if' : '- Task priority: "A" if') + ' the text marks it urgent/important/must-do, "C" if explicitly someday/low, otherwise "B".',
     '- Dates are "YYYY-MM-DD". A task with no stated day gets date null. An appointment with no stated day gets today.',
     '- Times are 24h "HH:MM". An appointment with a stated time gets timeStart (and timeEnd if stated or clearly implied, e.g. "an hour with"). If a whole-day event ("all day", "conference on Friday"), set allDay true and leave times empty.',
     '- "with" is the person named for the appointment, if any. location and notes only when stated. Never fabricate.',
@@ -171,6 +179,10 @@ const RESPONSE_SCHEMA = {
     required: ['tasks', 'appointments'],
   },
 };
+
+// The new model also gives an appointment a priority, so one that turns out to be a task keeps it (settle, below).
+const SCHEMA_NEW = JSON.parse(JSON.stringify(RESPONSE_SCHEMA));
+{ const a = SCHEMA_NEW.schema.properties.appointments.items; a.properties.p = { type: 'string', enum: ['A', 'B', 'C'] }; a.required.push('p'); }
 
 // ---- Validation: NOTHING malformed ever reaches the UI ----------------------
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -225,9 +237,37 @@ export function resolveDayRef(dayRef, today) {
   return addDays(today, diff);
 }
 
+// ---- A thing to do is a task (25 Dec 2026, brief 1303) -----------------------
+// Checked on every answer, whichever model gave it, so an appointment with no time that isn't all day can't reach a member.
+// The rule is the app's own for spoken words (index.html, vaAllDay): no time heard, so a meeting is all day and a thing to do is a task.
+const DOING_RE = /^(?:(?:please|also|then|and|remember to|don['\u2019]?t forget to|(?:i )?(?:need|have|want|ought) to|(?:i )?(?:must|should))\s+)*(?:call(?!\s+with\b)|phone|ring|text|message|e-?mail|mail|post(?!\s+office)|ship|send|reply|respond|write|sign(?!\s+language)|buy|order(?!\s+of)|pay(?!\s+day)|invoice|transfer|deposit|book|reserve|renew|cancel|return|rsvp|invite|share|pick\s+(?:\S+\s+){0,5}?up|pick-up|collect|chase|drop(?!-?\s?in\b)|deliver|bring|take|get(?!-|\s+together)|grab|fetch|stop by|swing by|go to the (?:bank|store|shops?|post office|pharmacy|drugstore|library|supermarket|(?:grocery|hardware) store)|fix|repair|replace|install|assemble|hang|measure|change|clean|wash|vacuum|iron|tidy|sort|empty|unpack|refill|water|mow|rake|trim|paint|finish|submit|file|print|scan|upload|download|update|check(?!-?\s?(?:in|up)\b)|review|ask|tell|remind|let|thank|talk to|speak (?:to|with)|find|look|research|organi[sz]e|schedule|arrange|make(?!-?\s?up\b)|cook|bake|feed|walk\s+(?:the|my|our)|put|move\s+(?:the|my|our)|charge|pack|apply|register|enroll|confirm|follow\s+up|work\s+on|do|wrap|donate|sell|prepare|prep)\b/i;
+// ... unless it's the name of an event: "Book club", "Paint night", "Return flight".
+const EVENT_RE = /^(?:book\s+(?:clubs?|fairs?|group|signing|launch|reading|swap|sale|festival|talk|exchange|circle|night|week|discussion|chat)|return\s+(?:flight|trip|journey|visit)|water\s+(?:aerobics|polo|park|fitness)|(?:paint|cook|bake|pack|review|update|wash|print)\s+(?:day|night|class|club|party|sale|drive|meeting|session|training|workshop|lesson|call|fair|show))\b/i;
+const HOUR = '(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)';
+const TIME_SAID_RE = new RegExp(`\\d|\\b(?:noon|midday|midnight|lunchtime|o['\u2019]?clock|half past|quarter|${HOUR})\\b`   // "one" on its own often isn't a time: "this one can't wait"
+  + `|\\b(?:at|by|from|to|un?til|till|around|about|before|after|past|between|today|tomorrow|\\w+day)\\s+one\\b|\\bone\\s+(?:[ap]\\.?m|to|un?til|till|thirty|fifteen|forty)\\b`, 'i');
+const PART_OF_DAY_RE = /\b(?:morning|afternoon|evening|tonight|night|breakfast|brunch|lunch|dinner|supper|after (?:work|school)|first thing)\b/i;
+const ALL_DAY_RE = /\b(?:all|whole|full|entire)[\s-]?day\b/i;
+// a: one checked appointment. o: { p, noDay, by ("by Friday": something due, so a thing to do), said (the member's words), alone (the only item) }. Returns the appointment, or a task.
+function settle(a, o) {
+  const doing = (DOING_RE.test(a.title) && !EVENT_RE.test(a.title)) || o.by;
+  let { timeStart, timeEnd } = a;
+  // No time anywhere in what they said, so this one is made up ("first thing tomorrow" is not 9:00).
+  if (timeStart && o.said && !TIME_SAID_RE.test(o.said.replace(/\$\s?[\d.,]+/g, '')) && (doing || !PART_OF_DAY_RE.test(o.said))) { timeStart = ''; timeEnd = ''; }
+  if (timeStart) return { appointment: a };   // a time they said: an appointment, a call included, as when it's spoken
+  if (doing ? !(a.allDay && (ALL_DAY_RE.test(a.title) || (o.alone && ALL_DAY_RE.test(o.said || '')))) : (!a.allDay && o.noDay)) {
+    // The person, place and notes go into the words when they aren't there already, so nothing said is lost.
+    const has = (v) => a.title.toLowerCase().includes(v.toLowerCase().replace(/^(?:the|my|our|a|an)\s+/, ''));
+    const extra = [a.with, a.location, a.notes].filter((v) => v && !has(v)).join(', ');
+    return { task: { text: (extra ? `${a.title} (${extra})` : a.title).slice(0, MAX_TEXT), p: o.p, date: o.noDay ? null : a.date } };
+  }
+  return { appointment: a.allDay ? a : { ...a, timeStart: '', timeEnd: '', allDay: true } };
+}
+
 // Exported for the test harness. Returns { tasks, appointments } or null when
 // the payload is unusable. Individually broken items are dropped, not "fixed".
-export function validateProposal(raw, today) {
+// said: the member's own words. onMoved: told how many appointments became tasks or all-day (for the log).
+export function validateProposal(raw, today, said = '', onMoved) {
   if (!raw || typeof raw !== 'object') return null;
   if (!Array.isArray(raw.tasks) || !Array.isArray(raw.appointments)) return null;
 
@@ -244,6 +284,8 @@ export function validateProposal(raw, today) {
   }
 
   const appointments = [];
+  const alone = raw.tasks.length + raw.appointments.length === 1;
+  let moved = 0;
   for (const a of raw.appointments.slice(0, MAX_ITEMS)) {
     if (!a || typeof a !== 'object') continue;
     const title = clean(a.title, MAX_TEXT);
@@ -257,14 +299,24 @@ export function validateProposal(raw, today) {
     if (allDay) { timeStart = ''; timeEnd = ''; }
     if (!allDay && !timeStart && timeEnd) { timeStart = timeEnd; timeEnd = ''; }
     if (timeStart && timeEnd && timeEnd <= timeStart) timeEnd = '';
-    appointments.push({
+    const checked = {
       title, date, timeStart, timeEnd,
       with: clean(a.with, MAX_FIELD),
       location: clean(a.location, MAX_FIELD),
       notes: clean(a.notes, MAX_FIELD),
       allDay,
-    });
+    };
+    // An appointment always carries a date, and it's today when no day was said.
+    const noDay = !snapped && date === today && !clean(a.dayRef, MAX_FIELD);
+    const is = settle(checked, { p: ['A', 'B', 'C'].includes(a.p) ? a.p : 'B', noDay, by: /^by\s/i.test(clean(a.dayRef, MAX_FIELD)), said, alone });
+    if (is.appointment !== checked) moved++;
+    if (is.appointment) appointments.push(is.appointment);
+    else {
+      const same = tasks.find((t) => t.text.toLowerCase() === is.task.text.toLowerCase() && (!t.date || !is.task.date || t.date === is.task.date));
+      if (same) same.date = same.date || is.task.date; else tasks.push(is.task);   // the model gave it both ways
+    }
   }
+  if (moved && onMoved) onMoved(moved);
 
   if (!tasks.length && !appointments.length) return null;
   return { tasks, appointments };
@@ -305,10 +357,12 @@ export default async function handler(req, res) {
 
     // 5. One structuring call: one model, and the other if it refuses, fails or answers with something unusable (openai-models.js).
     //    6. Each answer is validated there with this route's own validator, so nothing malformed gets through.
+    let moved = 0;
     const a = await askText({
       route: 'ai-structure', actor: userId, tester: await isTester(admin, userId, 'text'), test: req.body.test,
-      system: systemPrompt(todayKey), user: dump,
-      schema: RESPONSE_SCHEMA, maxTokens: 1200, maxTokensNew: 2400, validate: (p) => validateProposal(p, todayKey),
+      system: systemPrompt(todayKey), systemNew: systemPrompt(todayKey, true), user: dump,
+      schema: RESPONSE_SCHEMA, schemaNew: SCHEMA_NEW, maxTokens: 1200, maxTokensNew: 2400,
+      validate: (p) => validateProposal(p, todayKey, dump, (n) => { moved = n; }),
     });
     if (!a.ok) {
       if (a.status === 200) console.error(`ai-structure invalid-output actor=${userId} ${answeredBy(a)} reason=${a.reason}`);
@@ -318,7 +372,7 @@ export default async function handler(req, res) {
     const proposal = a.proposal;
 
     // 7. Cost logging (the priced band: fractions of a cent per call)
-    console.log(`ai-structure ok actor=${userId} ${answeredBy(a)} in=${a.usage.in} out=${a.usage.out} tasks=${proposal.tasks.length} appts=${proposal.appointments.length}`);
+    console.log(`ai-structure ok actor=${userId} ${answeredBy(a)} in=${a.usage.in} out=${a.usage.out} tasks=${proposal.tasks.length} appts=${proposal.appointments.length}${moved ? ' moved=' + moved : ''}`);
 
     return res.status(200).json(a.test ? { ...proposal, test: a.test } : proposal);
   } catch (e) {
