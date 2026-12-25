@@ -764,6 +764,7 @@ html, body {
   max-width: 430px;
   height: 92vh;
   max-height: 92vh;
+  max-height: min(92vh, calc(100% - 8px - env(safe-area-inset-top)));   /* 26 Dec 2026 (brief 0201): never past the top of what shows */
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
@@ -1720,6 +1721,13 @@ button.pm-box:hover { border-color: var(--orange); }
   padding-bottom: calc(24px + env(safe-area-inset-bottom));
   width: 100%;
   max-width: 430px;
+  /* 26 Dec 2026 (brief 0201): a sheet taller than a phone went off the top of the screen, where nothing could reach it (the
+     Reminders box with 8 waiting). Now none is taller than the screen, less 8px and the status bar, and one with more in it
+     scrolls inside itself. A sheet that fits is as it was. From 768px up, the rules further down take over, as before.
+     No overscroll-behavior here: with the keyboard up, a drag past the sheet's end is what brings its last buttons into view. */
+  max-height: calc(100% - 8px - env(safe-area-inset-top));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   animation: slideUp 0.3s ease;
 }
 @keyframes slideUp { from{transform:translateY(100%)} to{transform:translateY(0)} }
@@ -1891,6 +1899,18 @@ body.vfp-notice-on #auth-screen > :last-child { margin-bottom: auto; }
 /* the desktop grid runs a few pixels past the app's foot (the scrolling part still scrolls); clip it at the notice */
 body.vfp-notice-on #app { overflow-y: clip; }
 body.vfp-notice-on .modal-overlay > .modal-sheet, body.vfp-notice-on .vt-overlay > .vt-card { max-height: calc(100% - 8px) !important; }
+/* 26 Dec 2026 (brief 0201), phones only: the status bar counted here too, and the Add to Home Screen bar goes behind an open
+   sheet, with the rest of the page (it covered the sheet's last buttons). */
+@media (max-width: 767.98px) {
+  body.vfp-notice-on .modal-overlay > .modal-sheet { max-height: calc(100% - 8px - env(safe-area-inset-top)) !important; }
+  body:has(.modal-overlay.open) #vfp-a2hs { z-index: 49 !important; }
+  /* the note sheet and the AI review scroll their middle part: on a short screen it was squeezed to nothing between the title
+     and the buttons. It keeps at least this much, and the sheet scrolls when that's more than fits. */
+  .modal-sheet.sheet-full #edit-modal-fields, .modal-sheet.sheet-full #ai-review-list { min-height: 120px; }
+  /* the reminder card, the same fault: with 20 or so missed reminders on it, its "Got it" was below the screen */
+  .rem-alert-card { overflow-y: auto; -webkit-overflow-scrolling: touch;
+    max-height: calc(100vh - 20px - env(safe-area-inset-top) - var(--vfp-notice-h)); max-height: calc(100dvh - 20px - env(safe-area-inset-top) - var(--vfp-notice-h)); }
+}
 .toast {
   position: absolute;
   left: 0;
@@ -6538,6 +6558,42 @@ async function signOut() {
   document.addEventListener('touchstart', (e) => { const t = e.target; const el = t && t.closest ? t.closest('input, textarea, select, [contenteditable]') : null; if (isBox(el)) hold(); }, { passive: true, capture: true });
   document.addEventListener('focusin', (e) => { if (isBox(e.target)) { clearTimeout(fitT); hold(); } }, true);
   document.addEventListener('focusout', () => { clearTimeout(fitT); fitT = setTimeout(fit, 300); }, true);
+})();
+
+// 26 Dec 2026 (brief 0201): sheets on a phone, now that they scroll inside themselves (.modal-sheet).
+//  · A browser keeps a closed sheet's scroll, so each one goes back to its top as it opens, with any list inside it.
+//  · When the keyboard comes up and the box being typed in ends up under it, or past the sheet's edge, the sheet scrolls it into view.
+// From 768px wide up (iPad, computer) neither does anything.
+(function vfpPhoneSheets() {
+  const phone = () => !window.matchMedia('(min-width: 768px)').matches;
+  const isOpen = (c) => /(^|\s)open(\s|$)/.test(c || '');
+  if (typeof MutationObserver === 'function') {
+    const seen = new MutationObserver((list) => {
+      if (!phone()) return;
+      new Set(list.filter(m => !isOpen(m.oldValue) && isOpen(m.target.className)).map(m => m.target)).forEach((o) => {
+        o.querySelectorAll('.modal-sheet, .modal-sheet *').forEach((el) => { if (el.scrollTop && el.tagName !== 'TEXTAREA') el.scrollTop = 0; });
+      });
+    });
+    document.querySelectorAll('.modal-overlay').forEach(o => seen.observe(o, { attributes: true, attributeFilter: ['class'], attributeOldValue: true }));
+  }
+  const vv = window.visualViewport;
+  if (!vv) return;
+  let was = vv.height, t = 0;
+  vv.addEventListener('resize', () => {
+    const up = was - vv.height > 100; was = vv.height;
+    if (!up || vv.scale > 1.01 || !phone()) return;
+    clearTimeout(t); t = setTimeout(() => {
+      const a = document.activeElement, sheet = a && a.closest ? a.closest('.modal-overlay.open .modal-sheet') : null;
+      if (!sheet || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+      for (let el = a.parentElement; el; el = el === sheet ? null : el.parentElement) {
+        if (el.scrollHeight <= el.clientHeight || !/auto|scroll/.test(getComputedStyle(el).overflowY)) continue;
+        const r = a.getBoundingClientRect(), s = el.getBoundingClientRect();
+        const top = Math.max(s.top, vv.offsetTop) + 8, foot = Math.min(s.bottom, vv.offsetTop + vv.height) - 8;
+        if (r.top < top || r.height > foot - top) el.scrollTop += r.top - top;   // off the top, or taller than the room: its first line shows
+        else if (r.bottom > foot) el.scrollTop += r.bottom - foot;
+      }
+    }, 120);
+  });
 })();
 
 function launchApp() {
