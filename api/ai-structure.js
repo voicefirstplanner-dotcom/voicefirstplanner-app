@@ -112,6 +112,7 @@ export function weekdayOf(dateKey) {
 const WHAT_IS_WHAT = [
   '- A TASK is something to do: call, email, text, send, pay, buy, order, book, pick up, drop off, fix, ask. It stays a TASK when it names a person, a place or a day: "call the electrician on Monday", "email Raj the contract" and "drop the suit at the cleaners Friday" are tasks.',
   '- An APPOINTMENT is something that happens at a time: anything with a stated clock time ("call Dad at 3pm" too), an all-day event, or a plain meeting, visit or booking on a stated day ("vet on Monday", "coffee with Raj on Friday").',
+  '- A clock time said in words is a stated clock time: "quarter to four" is 15:45, "quarter past nine" 09:15, "half past two" 14:30, "ten past three" 15:10, "five to eight" 07:55, "noon" 12:00, "midnight" 00:00. Midnight keeps the day they said: "Saturday at midnight" has Saturday\'s date. With one, even something to do with no stated day is an APPOINTMENT: "collect the cake at quarter to four" gets timeStart 15:45. A time inside a message or about something else ("tell Raj the game is at half past six") does not make the item an appointment.',
   '- An appointment with no stated clock time gets allDay true and empty times. "First thing", "morning", "tonight" and "after work" are not clock times: never turn them into one, and keep those words in the text or title.',
   '- Something with no stated day and no stated clock time is always a TASK.',
 ];
@@ -276,14 +277,132 @@ export function endOk(s, e) {
 const MORNING_SAID_RE = new RegExp(`(?:\\d|\\bone|\\b${HOUR})\\s*a\\.?\\s?m\\b|\\b0\\d:\\d\\d|\\b(?:morning|overnight|night shift|next day|noon|midday|sunrise|dawn)\\b`, 'i');
 const slipped = (s, e, said) => e < s && !!said && Number(e.slice(0, 2)) * 60 + Number(e.slice(3)) + 12 * 60 > Number(s.slice(0, 2)) * 60 + Number(s.slice(3)) && !MORNING_SAID_RE.test(said);
 
+// ---- Is a number said in words really a clock time? (25 Dec 2026, brief 1640) ----
+// THE SAME BLOCK IS IN index.html AND api/ai-structure.js: change both together.
+// A wrong time is worse than a missed one, so it counts only when the words can't be anything else: "at quarter to six" always; "at ten to
+// nine" and "at four thirty" only when nothing but a day, a place, a person or the end comes next ("at ten to twelve people" isn't one); never
+// after "about" or "around" with two numbers; and never when the time is someone else's ("the shop that opens at half past eight").
+const CLK_NUM = '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|half|quarter)\\b';
+const CLK_DAY = '(?:sun|mon|tues|wednes|thurs|fri|satur)days?\\b', CLK_MON = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\b';
+const CLK_ENDS = new RegExp('^\\s*(?:$|[,.;:!?](?!\\d)|[ap]\\s*\\.?\\s*m\\b|sharp\\b|o[\'\u2019]?\\s*clock\\b|(?:and|then|but)\\b(?!\\s+(?:a\\s+(?:half|quarter)|' + CLK_NUM + '))|today\\b|tonight\\b|tomorrow\\b|(?:on\\s+)?(?:(?:next|this|every|each)\\s+)?' + CLK_DAY
+  + '|on\\s+(?:the\\s+\\d|the\\s+\\w+(?:st|nd|rd|th)\\b|' + CLK_MON + ')|(?:on|to|onto)\\s+(?:my|our|the)\\s+(?:[\\w\'\u2019]+\\s+){0,3}(?:calendar|schedule|diary)\\b|(?:this|every|each|in\\s+the)\\s+(?:morning|afternoon|evening|day|weekday|week\\s+day)\\b|at\\s+night\\b|every\\s+week\\b|next\\s+week\\b'
+  + '|for\\s+(?:' + CLK_NUM + '|an?\\b)[^,.;]{0,24}?\\b(?:minutes?|mins?|hours?|hrs?)\\b|with\\b)', 'i');
+const CLK_MORE = new RegExp('^\\s+(?:(?:at|in|near|by|outside)\\s+(?!' + CLK_NUM + ')[a-z]|to\\s+(?!' + CLK_NUM + '|the\\b|an?\\b|my\\b|our\\b)[a-z])', 'i');
+const CLK_RANGE = new RegExp('^\\s*(?:to|until|till|through|[-\u2013])\\s*(?:half\\s+past\\s+\\w+|(?:a\\s+)?quarter\\s+(?:to|past|after|till)\\s+\\w+|noon\\b|midday\\b|midnight\\b|\\d{1,2}:\\d{2}(?:\\s*[ap]\\.?m\\b)?|' + CLK_NUM + '(?:[\\s-]+(?:fifteen|thirty|forty[\\s-]five|twenty|ten)\\b)?(?:\\s*[ap]\\.?m\\b)?)', 'i');
+const clkEnds = (after, more) => { const r = after.match(CLK_RANGE); if (r && r[0].trim()) return clkEnds(after.slice(r[0].length), more); return CLK_ENDS.test(after) || (!!more && CLK_MORE.test(after)); };
+const CLK_LEAD = /^\s*(?:(?:please|also|then|and|add|(?:set\s+)?(?:an?\s+)?reminder(?:\s+(?:to|for))?|remind me to|remember to|don['\u2019]?t forget to|(?:i\s+)?(?:need|have|want|ought) to|(?:i\s+)?(?:must|should))\s+)+/i;
+const CLK_TELL = /^(?:tell|ask|remind|let|text|message|e-?mail|send|write|reply|respond|invite|post|check|find|order|buy|set|change)\b/i;
+const CLK_LEVEL = /\b(?:set|keep|hold|stay|turn(?!\s+(?:on|off))|dial|sell|price[ds]?|cap|rate|score[ds]?|value[ds]?|bid|offer|multipl\w+|divid\w+|rais\w+|lower\w*|reduc\w+|increas\w+|decreas\w+|cut|grow|shrink|chang\w+|count|convert|scale|narrow|expand|trim|average)\b/i;
+const CLK_AMOUNT = /^(?:cut|reduce|raise|increase|decrease|lower|drop|change|go|grow|switch|count|read|print|pack|convert|scale|narrow|expand|trim|fly|score|range|turn|move)\b/i;
+// The words just before the time say it belongs to something else: "the gate that locks at", "before they close at", "while the game at",
+// "tickets for the show at", "tell Dana the party is at".
+function clkOthers(before) {
+  const b = before.replace(/\s+$/, ''), c = b.slice(Math.max(b.lastIndexOf(','), b.lastIndexOf(';')) + 1), own = b.replace(CLK_LEAD, '');
+  if (/\b(?:that|which|who|where)\b.*\b(?:\w+(?:s|ed)|open|close|shut|lock|start|end|finish|begin|leave|arrive|meet|live)$/i.test(c)) return true;
+  if (/\b(?:while|when|whenever|because|if|unless|once|until|till)\s+\S/i.test(c)) return true;
+  if (/\b(?:before|after|as\s+soon\s+as)\s+.*\b(?:open|close|shut|lock|start|end|finish|begin|leave|arrive|land|get|go|come)(?:s|es|ed)?(?:\s+(?:in|home|there|back|up))?$/i.test(c)) return true;
+  if (/\b(?:tickets?|seats?)\s+(?:for|to)\s+\S/i.test(c)) return true;
+  return CLK_TELL.test(own) && !/^\S+(?:\s+(?:(?:the|my|our)\s+)?\S+)?$/i.test(own.replace(/\s+(?:today|tomorrow|tonight|(?:on\s+|next\s+|this\s+)?\w+day)\s*$/i, '').trim());
+}
+// kind: 'sure' (half past two, quarter to six, ten past five, noon, 5:45), 'soft' (ten to nine, four thirty) or 'bare' (at four).
+// prep: the word in front of it, or ''. before, after: the rest of the sentence.
+function clkIsTime(kind, prep, before, after) {
+  const p = String(prep || '').trim().split(/\s+/)[0].toLowerCase(), b = before.replace(/\s+$/, '');
+  if (clkOthers(before)) return false;
+  if (/^(?:to|until|till)$/.test(p)) return kind !== 'bare' && (/^(?:move|reschedule|push|bump|shift)\b/i.test(b.replace(CLK_LEAD, '')) || /\b(?:from|at)\s|half\s+past|quarter\s+\w+\s|\d:\d\d|\d\s*[ap]\.?m\b/i.test(b)) && (kind === 'sure' || clkEnds(after, true));
+  if (/^(?:before|after)$/.test(p) || /\b(?:before|after|until|till|than|since)$/i.test(b)) return false;
+  if (/^(?:by|from)$/.test(p) && CLK_LEVEL.test(b)) return false;
+  if (/^(?:about|around)$/.test(p) || !p) return kind === 'sure' && clkEnds(after, true) && !/\b(?:is|are|was|were|equals|code|number|pin|give|pay|lend|owe|tip|hand)(?:\s+(?:me|him|her|them|us|\w+))?$/i.test(b);
+  if (kind === 'sure') return true;
+  if (kind === 'soft') return clkEnds(after, true) && !/\b(?:sell|price[ds]?|bid|offer)\b/i.test(b);
+  return kind === 'bare' && p === 'at' && !CLK_RANGE.test(after) && clkEnds(after, false) && !CLK_LEVEL.test(b);   // "at 5 to 12" could be five to twelve, or two numbers
+}
+
+// ---- A clock time said in words (25 Dec 2026, after the real test of 'more') ----
+// "Pick up the kids at quarter to six" came back from the new model as a task with no day and no time. The model reads the words; when it
+// misses a time that was said, the server reads it here, as it does the days (resolveDayRef). It never overrides a time that agrees with the words.
+const HOURS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+const MINUTES = { five: 5, ten: 10, fifteen: 15, twenty: 20, 'twenty five': 25, thirty: 30, 'thirty five': 35, forty: 40, 'forty five': 45, fifty: 50, 'fifty five': 55 };
+const H12 = '(1[0-2]|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?![\\w:.]*\\d|\\w)';
+const HALF_OF_DAY = "(?:\\s*(a\\.?\\s?m\\b\\.?|p\\.?\\s?m\\b\\.?|o['\u2019]?\\s?clock|in the morning|in the afternoon|in the evening|at night))?";
+const TO_PAST = "(past|after|to|till?|['\u2019]til|before|of)";
+const SPOKEN = [   // each: the words, and [hour, minutes] from them. kind: how sure the words are (clkIsTime)
+  { kind: 'sure', re: `half past ${H12}`, t: (m) => [m[1], 30] },
+  { kind: 'sure', re: `(?:a )?quarter ${TO_PAST} ${H12}`, t: (m) => [m[2], /^(?:past|after)$/i.test(m[1]) ? 15 : -15] },
+  { kind: 'sure', re: `(five|ten|twenty[\\s-]five|twenty|5|10|20|25)(?: minutes?)? (past) ${H12}`, t: (m) => [m[3], MINUTES[m[1].toLowerCase().replace(/[\s-]+/, ' ')] || +m[1]] },
+  // "10 to 12" in figures is far more often two numbers, so only the words count, and 20 or 25 to
+  { kind: 'soft', re: `(five|ten|twenty[\\s-]five|twenty|20|25)(?: minutes?)? ${TO_PAST} ${H12}`, t: (m) => { const n = MINUTES[m[1].toLowerCase().replace(/[\s-]+/, ' ')] || +m[1]; return [m[3], /^(?:past|after)$/i.test(m[2]) ? n : -n]; } },
+  { kind: 'sure', re: '(noon|midday|midnight)\\b', t: (m) => (/midnight/i.test(m[1]) ? [24, 0] : [12, 0, true]) },
+  { kind: 'sure', need: true, re: '([01]?\\d|2[0-3])(?::([0-5]\\d)(?!\\d)|\\.([0-5]\\d)(?=\\s*[ap]\\.?\\s?m\\b))', t: (m) => [m[1], +(m[2] || m[3]), +m[1] > 12 || m[1][0] === '0'] },
+  { kind: 'soft', re: `${H12}[\\s-](fifteen|twenty[\\s-]five|twenty|thirty[\\s-]five|thirty|forty[\\s-]five|forty|fifty[\\s-]five|fifty|ten)\\b`, t: (m) => [m[1], MINUTES[m[2].toLowerCase().replace(/[\s-]+/, ' ')]] },
+  { kind: 'sure', need: true, re: `(1[0-2]|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?=\\s*(?:a\\.?\\s?m\\b|p\\.?\\s?m\\b|o['\u2019]?\\s?clock|in the (?:morning|afternoon|evening)|at night))`, t: (m) => [m[1], 0] },
+  { kind: 'bare', re: `${H12}`, t: (m) => [m[1], 0] },
+].map((x) => ({ ...x, re: new RegExp(`(^|[\\s,(])((?:at|around|about|from)\\s+(?:(?:about|around|exactly)\\s+)?)?${x.re}${HALF_OF_DAY}`.replace(/ /g, '\\s+'), 'gi') }));
+const NOT_A_START_RE = /\b(?:by|before|after|until|till?|to|through|from\s+\S+\s+to|than|since|(?:by|before|until|till?)\s+(?:\w+day|today|tomorrow|tonight)(?:\s+at)?)(?:\s+(?:about|around|the|a))?\s*$|[-\u2013]\s*$/i;
+// The first time said in these words that something starts at: { at: 'HH:MM', from, to: where its words are, exact: "at" and a time in words } or null.
+// loose: also one with no "at" in front ("soccer Wednesday quarter to six"), for what is already an appointment.
+export function spokenTime(words, loose) {
+  let best = null;
+  for (const [rank, x] of SPOKEN.entries()) for (const m of String(words || '').matchAll(x.re)) {
+    const at = m[2], from = m.index + m[1].length;
+    const kind = x.kind === 'soft' && !/^(?:at|around|about)/i.test(at || '') ? 'none' : x.kind;   // "from ten to five" is two times
+    if (kind === 'none' || (!at && !(loose && kind === 'sure' && !x.need)) || (/^from/i.test(at || '') && kind !== 'sure')) continue;
+    if (!clkIsTime(kind, at || '', words.slice(0, from), words.slice(m.index + m[0].length))) continue;
+    if (NOT_A_START_RE.test(words.slice(0, from))) continue;
+    if (best && (from > best.from || (from === best.from && rank > best.rank))) continue;
+    const part = m[m.length - 1] || '', got = x.t(m.slice(2)), exact = got[2] || got[0] === 24;
+    let h = HOURS[String(got[0]).toLowerCase()] || +got[0], min = h * 60 + got[1];
+    if (!exact) {
+      if (min < 60) min += 720;                        // "ten to one" is 12:50
+      const am = /^a/i.test(part) && !/^at/i.test(part) || /morning/i.test(part), pm = /^p/i.test(part) || /afternoon|evening/i.test(part), night = /night/i.test(part);
+      const ctx = am ? 'am' : pm ? 'pm' : night ? 'night' : /\b(?:morning|breakfast|sunrise|dawn)\b/i.test(words) ? 'am' : /\b(?:afternoon|evening|dinner|supper|after (?:work|school))\b/i.test(words) ? 'pm' : /\b(?:tonight|night)\b/i.test(words) ? 'night' : '';
+      h = Math.floor(min / 60) % 12;                   // 0 is twelve
+      const late = ctx === 'pm' || (ctx === 'night' && h >= 5) || (!ctx && h <= 6);   // nothing said: the app's own rule, 1 to 6 is the afternoon, 7 to 11 the morning, 12 is noon
+      min = h * 60 + (min % 60) + (late ? 720 : 0);
+      if (h === 0 && ctx === 'am') min = min % 60;
+    }
+    min = ((min % 1440) + 1440) % 1440;
+    best = { at: `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`, exact: !!at && !x.need && kind !== 'bare', rank, from, to: m.index + m[0].length };
+  }
+  return best;
+}
+// "Tell Dana the party's at half past two", "Book a table for ... at noon": the time belongs to something else, so the model's answer stands.
+const TELLING_RE = /^(?:tell|ask|remind|let|text|message|e-?mail|send|write|reply|respond|invite|post|check|find|order|buy|set|change)\b/i;
+const BOOKING_RE = /^(?:book|reserve|confirm|move|cancel|reschedule|schedule|arrange|rsvp)\b/i;
+const LEAD_RE = /^(?:(?:please|also|then|and|remind me to|remember to|don['\u2019]?t forget to|(?:i\s+)?(?:need|have|want|ought) to|(?:i\s+)?(?:must|should))\s+)+/i;
+const itsOwn = (words) => { const before = words.trim().replace(LEAD_RE, ''); return !BOOKING_RE.test(before) && (!TELLING_RE.test(before) || /^\S+(?:\s+(?:(?:the|my|our)\s+)?\S+)?$/i.test(before.replace(/\s+(?:today|tomorrow|tonight|(?:on\s+|next\s+|this\s+)?\w+day)\s*$/i, '').trim())); };
+// The time said for one item: in its own words, or in what they said when it's the only item, or straight after its words in what they said.
+function heardTime(text, said, alone, loose) {
+  const first = (w) => spokenTime(w) || (loose ? spokenTime(w, true) : null);   // one with "at" comes first
+  const own = first(text); if (own) return itsOwn(text.slice(0, own.from)) ? { ...own, own: true } : null;
+  if (alone) { const s = first(said); return s && itsOwn(said.slice(0, s.from)) && itsOwn(text) ? s : null; }
+  const low = said.toLowerCase(), i = low.indexOf(text.toLowerCase()); if (i < 0) return null;
+  const rest = said.slice(i + text.length), s = first(rest);
+  return s && /^\s*,?\s*(?:(?:on\s+|next\s+|this\s+)?(?:today|tomorrow|tonight|\w+day)(?:\s+(?:morning|afternoon|evening|night))?)?\s*,?\s*$/i.test(rest.slice(0, s.from)) && itsOwn(text) ? s : null;
+}
+
+// Midnight on a day they named is that night, so it goes on the next day: "Saturday at midnight" is 12:00 AM on Sunday (25 Dec 2026,
+// Management 15:44; the microphone has the same rule, vaNextDay in index.html). "12am Saturday" and "Saturday morning at midnight" stay as said, and a
+// midnight that ends something ("8pm to midnight") isn't a start. Today's midnight has gone, so it's always the coming one.
+// ref: the day's own words from the model, when the server worked the date out from them.
+function startNight(date, today, said, ref) {
+  if (date === today) return addDays(date, 1);
+  const starts = [...said.matchAll(/\bmidnight\b/gi)].some((m) => !/(?:\b(?:to|until|till?|through|by|before)|[-\u2013])\s*$/i.test(said.slice(0, m.index)));
+  if (!starts || /\b12(?::00)?\s*a\.?\s?m\b|\b00:00\b/i.test(said) || /\bmorning\b[^,.;]{0,12}\bmidnight\b|\bmidnight\b[^,.;]{0,12}\bmorning\b/i.test(said)) return date;
+  // Only when the date is the day they said; a model that already moved it on is left alone.
+  const low = said.toLowerCase(), onDay = low.includes(WEEKDAYS[new Date(date + 'T12:00:00Z').getUTCDay()]);
+  return (ref && low.includes(ref.toLowerCase())) || onDay || /\b(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\.?\s+\d|\b\d{1,2}(?:st|nd|rd|th)\b/i.test(said) ? addDays(date, 1) : date;
+}
+
 // Exported for the test harness. Returns { tasks, appointments } or null when
 // the payload is unusable. Individually broken items are dropped, not "fixed".
-// said: the member's own words. onMoved: told how many appointments became tasks or all-day (for the log).
+// said: the member's own words. onMoved: told how many items the server moved: appointments that became tasks or all-day, tasks with a time that became appointments (for the log).
 export function validateProposal(raw, today, said = '', onMoved) {
   if (!raw || typeof raw !== 'object') return null;
   if (!Array.isArray(raw.tasks) || !Array.isArray(raw.appointments)) return null;
 
-  const tasks = [];
+  const tasks = [], timed = [];   // timed: given as a task, but a clock time was said for it, so it's an appointment (as when it's spoken)
+  const alone = raw.tasks.length + raw.appointments.length === 1;
   for (const t of raw.tasks.slice(0, MAX_ITEMS)) {
     if (!t || typeof t !== 'object') continue;
     const text = clean(t.text, MAX_TEXT);
@@ -292,11 +411,13 @@ export function validateProposal(raw, today, said = '', onMoved) {
     let date = (typeof t.date === 'string' && DATE_RE.test(t.date)) ? t.date : null;
     const snapped = resolveDayRef(t.dayRef, today);
     if (snapped) date = snapped;   // deterministic arithmetic beats the model's
-    tasks.push({ text, p, date });
+    const ref = clean(t.dayRef, MAX_FIELD), heard = /^by\s/i.test(ref) || (ref && !date) ? null : heardTime(text, said, alone);
+    if (!heard) { tasks.push({ text, p, date }); continue; }
+    const title = heard.own ? clean((text.slice(0, heard.from) + ' ' + text.slice(heard.to)).replace(/\s+([,.;])/g, '$1').replace(/^[\s,.;]+|[\s,;]+$/g, ''), MAX_TEXT) : text;
+    timed.push({ title: title || text, date: heard.at === '00:00' ? startNight(date || today, today, said, snapped ? ref : '') : date || today, timeStart: heard.at, timeEnd: '', with: '', location: '', notes: '', allDay: false });
   }
 
   const appointments = [];
-  const alone = raw.tasks.length + raw.appointments.length === 1;
   let moved = 0;
   for (const a of raw.appointments.slice(0, MAX_ITEMS)) {
     if (!a || typeof a !== 'object') continue;
@@ -305,12 +426,17 @@ export function validateProposal(raw, today, said = '', onMoved) {
     let date = (typeof a.date === 'string' && DATE_RE.test(a.date)) ? a.date : today;
     const snapped = resolveDayRef(a.dayRef, today);
     if (snapped) date = snapped;
-    const allDay = a.allDay === true;
+    let allDay = a.allDay === true;
     let timeStart = (typeof a.timeStart === 'string' && TIME_RE.test(a.timeStart)) ? a.timeStart : '';
     const end = a.timeEnd === '24:00' ? '00:00' : a.timeEnd;            // midnight, the other way to write it
     let timeEnd   = (typeof end === 'string' && TIME_RE.test(end)) ? end : '';
     if (allDay) { timeStart = ''; timeEnd = ''; }
     if (!allDay && !timeStart && timeEnd) { timeStart = timeEnd; timeEnd = ''; }
+    // No time from the model, or not the one said ("quarter to six" as 18:15): the words decide. 5:45 and 17:45 both agree with them.
+    const heard = ALL_DAY_RE.test(title + ' ' + said) ? null : heardTime(title, said, alone, true);
+    const twelve = (v) => (Number(v.slice(0, 2)) % 12) * 60 + Number(v.slice(3));
+    if (heard && (!timeStart || (alone && heard.exact && twelve(heard.at) !== twelve(timeStart)))) { timeStart = heard.at; allDay = false; }
+    if (timeStart === '00:00') date = startNight(date, today, said, snapped ? clean(a.dayRef, MAX_FIELD) : '');
     if (timeStart && timeEnd && (timeEnd === timeStart || !endOk(timeStart, timeEnd) || slipped(timeStart, timeEnd, said))) timeEnd = '';
     const checked = {
       title, date, timeStart, timeEnd,
@@ -329,6 +455,7 @@ export function validateProposal(raw, today, said = '', onMoved) {
       if (same) same.date = same.date || is.task.date; else tasks.push(is.task);   // the model gave it both ways
     }
   }
+  for (const x of timed) if (!appointments.some((a) => a.date === x.date && a.timeStart === x.timeStart && (a.title.toLowerCase().includes(x.title.toLowerCase()) || x.title.toLowerCase().includes(a.title.toLowerCase())))) { appointments.push(x); moved++; }   // unless the model gave it both ways
   if (moved && onMoved) onMoved(moved);
 
   if (!tasks.length && !appointments.length) return null;

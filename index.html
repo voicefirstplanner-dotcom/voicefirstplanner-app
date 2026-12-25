@@ -7351,8 +7351,19 @@ function budgetCaptureIntent(t) {
   if (!amt || !(amt.amount > 0)) return false;
   if (/\b(?:spent|spend|paid|pay|bought|cost|costs)\b/.test(t)) return true;
   if (/\bbudget\b/.test(t)) return true;
-  if (budgetMatchLine(t, amt.matched).line) return true;
-  return !!amt.moneyShape;   // "Groceries, a hundred and forty five fifty": money, no line yet
+  if (amt.moneyShape) return true;
+  // 25 Dec 2026 (brief 1640): a plain number and no spending word is money only when the rest is just the line's name ("Kids 45", "Add forty to
+  // gifts"). "Take 2 kids to swimming" is something to do.
+  const hit = budgetMatchLine(t, amt.matched);
+  return !!hit.line && budgetJustName(hit);
+}
+function budgetJustName(hit) { const w = x => String(x).toLowerCase().replace(/[^a-z0-9/ ]/g, ' ').split(/\s+/).filter(Boolean), own = w(hit.line.name); return w(hit.phrase).every(x => own.some(n => n === x || (x.length >= 4 && n.startsWith(x)) || (n.length >= 4 && x.startsWith(n))));   // "Groceries, a hundred and forty five fifty": money, no line yet
+}
+
+function budgetSaysCount(t) {
+  if (!budget.loaded || budgetCaptureIntent(t)) return false;
+  const amt = budgetParseAmount(t);
+  return !!(amt && amt.amount > 0 && budgetMatchLine(t, amt.matched).line);
 }
 
 // ---- the sheet ----------------------------------------------------------------
@@ -8309,6 +8320,135 @@ function vaVoiceTimes(s) {
     .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*([ap])\s*\.?\s*m\b\.?/gi, (m, w, ap) => VA_HOURS[w.toLowerCase()] + ap.toLowerCase() + 'm')
     .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+o'?\s*clock\b/gi, (m, w) => VA_HOURS[w.toLowerCase()] + " o'clock");
 }
+// ---- Is a number said in words really a clock time? (25 Dec 2026, brief 1640) ----
+// THE SAME BLOCK IS IN index.html AND api/ai-structure.js: change both together.
+// A wrong time is worse than a missed one, so it counts only when the words can't be anything else: "at quarter to six" always; "at ten to
+// nine" and "at four thirty" only when nothing but a day, a place, a person or the end comes next ("at ten to twelve people" isn't one); never
+// after "about" or "around" with two numbers; and never when the time is someone else's ("the shop that opens at half past eight").
+const CLK_NUM = '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|half|quarter)\\b';
+const CLK_DAY = '(?:sun|mon|tues|wednes|thurs|fri|satur)days?\\b', CLK_MON = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\b';
+const CLK_ENDS = new RegExp('^\\s*(?:$|[,.;:!?](?!\\d)|[ap]\\s*\\.?\\s*m\\b|sharp\\b|o[\'\u2019]?\\s*clock\\b|(?:and|then|but)\\b(?!\\s+(?:a\\s+(?:half|quarter)|' + CLK_NUM + '))|today\\b|tonight\\b|tomorrow\\b|(?:on\\s+)?(?:(?:next|this|every|each)\\s+)?' + CLK_DAY
+  + '|on\\s+(?:the\\s+\\d|the\\s+\\w+(?:st|nd|rd|th)\\b|' + CLK_MON + ')|(?:on|to|onto)\\s+(?:my|our|the)\\s+(?:[\\w\'\u2019]+\\s+){0,3}(?:calendar|schedule|diary)\\b|(?:this|every|each|in\\s+the)\\s+(?:morning|afternoon|evening|day|weekday|week\\s+day)\\b|at\\s+night\\b|every\\s+week\\b|next\\s+week\\b'
+  + '|for\\s+(?:' + CLK_NUM + '|an?\\b)[^,.;]{0,24}?\\b(?:minutes?|mins?|hours?|hrs?)\\b|with\\b)', 'i');
+const CLK_MORE = new RegExp('^\\s+(?:(?:at|in|near|by|outside)\\s+(?!' + CLK_NUM + ')[a-z]|to\\s+(?!' + CLK_NUM + '|the\\b|an?\\b|my\\b|our\\b)[a-z])', 'i');
+const CLK_RANGE = new RegExp('^\\s*(?:to|until|till|through|[-\u2013])\\s*(?:half\\s+past\\s+\\w+|(?:a\\s+)?quarter\\s+(?:to|past|after|till)\\s+\\w+|noon\\b|midday\\b|midnight\\b|\\d{1,2}:\\d{2}(?:\\s*[ap]\\.?m\\b)?|' + CLK_NUM + '(?:[\\s-]+(?:fifteen|thirty|forty[\\s-]five|twenty|ten)\\b)?(?:\\s*[ap]\\.?m\\b)?)', 'i');
+const clkEnds = (after, more) => { const r = after.match(CLK_RANGE); if (r && r[0].trim()) return clkEnds(after.slice(r[0].length), more); return CLK_ENDS.test(after) || (!!more && CLK_MORE.test(after)); };
+const CLK_LEAD = /^\s*(?:(?:please|also|then|and|add|(?:set\s+)?(?:an?\s+)?reminder(?:\s+(?:to|for))?|remind me to|remember to|don['\u2019]?t forget to|(?:i\s+)?(?:need|have|want|ought) to|(?:i\s+)?(?:must|should))\s+)+/i;
+const CLK_TELL = /^(?:tell|ask|remind|let|text|message|e-?mail|send|write|reply|respond|invite|post|check|find|order|buy|set|change)\b/i;
+const CLK_LEVEL = /\b(?:set|keep|hold|stay|turn(?!\s+(?:on|off))|dial|sell|price[ds]?|cap|rate|score[ds]?|value[ds]?|bid|offer|multipl\w+|divid\w+|rais\w+|lower\w*|reduc\w+|increas\w+|decreas\w+|cut|grow|shrink|chang\w+|count|convert|scale|narrow|expand|trim|average)\b/i;
+const CLK_AMOUNT = /^(?:cut|reduce|raise|increase|decrease|lower|drop|change|go|grow|switch|count|read|print|pack|convert|scale|narrow|expand|trim|fly|score|range|turn|move)\b/i;
+// The words just before the time say it belongs to something else: "the gate that locks at", "before they close at", "while the game at",
+// "tickets for the show at", "tell Dana the party is at".
+function clkOthers(before) {
+  const b = before.replace(/\s+$/, ''), c = b.slice(Math.max(b.lastIndexOf(','), b.lastIndexOf(';')) + 1), own = b.replace(CLK_LEAD, '');
+  if (/\b(?:that|which|who|where)\b.*\b(?:\w+(?:s|ed)|open|close|shut|lock|start|end|finish|begin|leave|arrive|meet|live)$/i.test(c)) return true;
+  if (/\b(?:while|when|whenever|because|if|unless|once|until|till)\s+\S/i.test(c)) return true;
+  if (/\b(?:before|after|as\s+soon\s+as)\s+.*\b(?:open|close|shut|lock|start|end|finish|begin|leave|arrive|land|get|go|come)(?:s|es|ed)?(?:\s+(?:in|home|there|back|up))?$/i.test(c)) return true;
+  if (/\b(?:tickets?|seats?)\s+(?:for|to)\s+\S/i.test(c)) return true;
+  return CLK_TELL.test(own) && !/^\S+(?:\s+(?:(?:the|my|our)\s+)?\S+)?$/i.test(own.replace(/\s+(?:today|tomorrow|tonight|(?:on\s+|next\s+|this\s+)?\w+day)\s*$/i, '').trim());
+}
+// kind: 'sure' (half past two, quarter to six, ten past five, noon, 5:45), 'soft' (ten to nine, four thirty) or 'bare' (at four).
+// prep: the word in front of it, or ''. before, after: the rest of the sentence.
+function clkIsTime(kind, prep, before, after) {
+  const p = String(prep || '').trim().split(/\s+/)[0].toLowerCase(), b = before.replace(/\s+$/, '');
+  if (clkOthers(before)) return false;
+  if (/^(?:to|until|till)$/.test(p)) return kind !== 'bare' && (/^(?:move|reschedule|push|bump|shift)\b/i.test(b.replace(CLK_LEAD, '')) || /\b(?:from|at)\s|half\s+past|quarter\s+\w+\s|\d:\d\d|\d\s*[ap]\.?m\b/i.test(b)) && (kind === 'sure' || clkEnds(after, true));
+  if (/^(?:before|after)$/.test(p) || /\b(?:before|after|until|till|than|since)$/i.test(b)) return false;
+  if (/^(?:by|from)$/.test(p) && CLK_LEVEL.test(b)) return false;
+  if (/^(?:about|around)$/.test(p) || !p) return kind === 'sure' && clkEnds(after, true) && !/\b(?:is|are|was|were|equals|code|number|pin|give|pay|lend|owe|tip|hand)(?:\s+(?:me|him|her|them|us|\w+))?$/i.test(b);
+  if (kind === 'sure') return true;
+  if (kind === 'soft') return clkEnds(after, true) && !/\b(?:sell|price[ds]?|bid|offer)\b/i.test(b);
+  return kind === 'bare' && p === 'at' && !CLK_RANGE.test(after) && clkEnds(after, false) && !CLK_LEVEL.test(b);   // "at 5 to 12" could be five to twelve, or two numbers
+}
+// 25 Dec 2026 (Management, 15:44): a clock time said in words becomes the figures the rest of this file reads: "quarter to six" is 5:45,
+// "ten past five" 5:10, "at four thirty" 4:30, "from nine to five" 9 to 5. Before, "Call Dad at ten past five" was saved at 10:00am.
+// Used where vaVoiceTimes is, and by reminders; tasks and notes keep the words as heard. The brain dump has its own copy (spokenTime, api/ai-structure.js).
+const VA_HW = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?![a-z])';
+const VA_HOUR = '(' + VA_HW + "|(?:1[0-2]|0?[1-9])(?!\\d|\\s*[:.]\\s*\\d|(?![ap]\\s*\\.?\\s*m\\b)[a-z]))";
+const VA_MW = '(oh[\\s-]+five|five|ten|fifteen|twenty[\\s-]five|twenty|thirty[\\s-]five|thirty|forty[\\s-]five|forty|fifty[\\s-]five|fifty)(?![a-z])';
+const VA_CLOCK = "\\d{1,2}(?::\\d{2})?\\s*(?:[ap]m\\b)?";
+function vaClockWords(s) {
+  if (!s) return s;
+  const hr = w => VA_HOURS[String(w).toLowerCase()] || +w;
+  const mn = w => VA_MINS[String(w).toLowerCase().replace(/[\s-]+/g, ' ')] || +w;
+  const at = (h, m) => { const x = ((hr(h) % 12) * 60 + m + 720) % 720; return (Math.floor(x / 60) || 12) + ':' + String(x % 60).padStart(2, '0'); };
+  const back = w => /^(?:past|after)$/i.test(w) ? 1 : -1;
+  // Each phrase with the word in front of it. It's changed to figures only when clkIsTime says it can't be anything else.
+  const P = '(?:\\b(at(?:\\s+(?:about|around))?|by|around|about|from|until|till|to|before|after)\\s+)?\\b';
+  const rep = (re, kind, fig) => { s = s.replace(new RegExp(P + re, 'gi'), (...a) => { const str = a[a.length - 1], off = a[a.length - 2], m = a[0], p = a[1] || '';
+    return clkIsTime(typeof kind === 'function' ? kind(a) : kind, p, str.slice(0, off), str.slice(off + m.length)) ? (p ? p + ' ' : '') + fig(a) : m; }); };
+  s = String(s).replace(/\b(quarter|half|five|ten|twenty)-(past|after|to|till|before)[\s-]+(?=[a-z\d])/gi, '$1 $2 ');   // "quarter-to-six"
+  rep('half\\s+past\\s+' + VA_HOUR, 'sure', a => at(a[2], 30));
+  rep("(?:a\\s+)?quarter\\s+(past|after|to|till?|['\u2019]til|before)\\s+" + VA_HOUR, 'sure', a => at(a[3], 15 * back(a[2])));
+  rep('(?:a\\s+)?quarter\\s+of\\s+' + VA_HOUR, 'soft', a => at(a[2], -15));
+  rep('(five|ten|twenty[\\s-]five|twenty|5|10|20|25)(?:\\s+minutes?)?\\s+past\\s+' + VA_HOUR, 'sure', a => at(a[3], mn(a[2])));
+  // "from ten to six until eight": with "from", only when another time follows; "from ten to five" is two times
+  s = s.replace(new RegExp("\\b(from)\\s+(five|ten|twenty[\\s-]five|twenty)\\s+(?:to|till?)\\s+" + VA_HOUR + '(?=(\\s+(?:to|until|till)\\s.*)$)', 'gi'), (...a) => clkIsTime('soft', 'from', a[a.length - 1].slice(0, a[a.length - 2]), a[4]) && CLK_RANGE.test(a[4]) ? 'from ' + at(a[3], -mn(a[2])) : a[0]);
+  // "10 to 12" in figures is far more often two numbers, so only the words count ("at ten to twelve"), and 20 or 25 to
+  rep("(five|ten|twenty[\\s-]five|twenty|20|25)(?:\\s+minutes?)?\\s+(after|to|till?|['\u2019]til|before)\\s+" + VA_HOUR, a => /^from/i.test(a[1] || '') ? 'bare' : 'soft', a => at(a[4], mn(a[2]) * back(a[3])));
+  rep(VA_HOUR + '[\\s-]+' + VA_MW, a => /^\d+$/.test(a[2]) && !/^(?:fifteen|thirty|forty)/i.test(a[3]) ? 'bare' : a[1] ? 'soft' : 'bare', a => at(a[2], mn(a[3])));
+  // a range: "from nine to five", "from 2:30 to four", "at 5:45 until seven thirty"
+  s = s.replace(new RegExp('\\b(from)\\s+(' + VA_HW + ')(?=(\\s+(?:to|until|till)\\s+(?:\\d|noon\\b|midday\\b|midnight\\b|' + VA_HW + ').*)$)', 'gi'), (...a) => { const b = a[a.length - 1].slice(0, a[a.length - 2]); return !clkOthers(b) && !CLK_AMOUNT.test(b.replace(CLK_LEAD, '')) && !CLK_LEVEL.test(b) && clkEnds(a[3], true) ? 'from ' + hr(a[2]) : a[0]; });
+  s = s.replace(new RegExp('((?:\\bfrom\\s+' + VA_CLOCK + '|\\b\\d{1,2}:\\d{2}\\s*(?:[ap]m\\b)?|\\b\\d{1,2}\\s*[ap]m\\b)\\s*(?:to|until|till)\\s+)(' + VA_HW + ')(?:[\\s-]+' + VA_MW + ')?', 'gi'), (...a) => { const str = a[a.length - 1], off = a[a.length - 2], b = str.slice(0, off); return clkEnds(str.slice(off + a[0].length), true) && !CLK_AMOUNT.test(b.replace(CLK_LEAD, '')) && !CLK_LEVEL.test(b) ? a[1] + (a[3] ? at(a[2], mn(a[3])) : hr(a[2])) : a[0]; });
+  return vaPartOfDay(s);
+}
+// Lines that go to Notes, the day's focus or a ticked habit keep going there, whatever number is in them ("Remember the gate code is ten past
+// five backwards", "I went for a run at half past six").
+const vaKeepsWords = t => /\b(?:notes?|noted|ideas?|capture|remember|focus)\b/.test(t) || /^\s*(?:i|we)\s+(?:just\s+|already\s+)?(?:did|went|ran|swam|read|drank|ate|had|took|got|wrote|slept|biked|rode|\w+ed)\b/.test(t);
+// A number of something, or a street number, isn't a time even after "at" or "from": "from five to two cups", "at 4 Elm Street". Only for deciding.
+const VA_UNITS = '(?:people|persons?|guests?|kids?|children|adults?|friends?|guys|folks|men|women|students?|players?|years?\\s+olds?|cups?|glasses|bottles?|slices?|pieces?|servings?|spoons?|boxes|bags?|packs?|chairs?|tables?|pages?|chapters?|episodes?|sets?|reps?|rounds?|laps?|workouts?|miles?|km|kilomet(?:er|re)s?|met(?:er|re)s?|feet|foot|inch(?:es)?|yards?|steps?|pounds?|lbs?|kg|kilos?|ounces?|oz|grams?|gallons?|lit(?:er|re)s?|percent|%|degrees?|dollars?|bucks|cents?|thousand|hundred|million|points?|stars?|goals?|times|days|weeks?|months?|years?|nights|rooms?|items?|copies|corners|cities|mph|x)';
+const VA_STREET = '(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd|court|terrace|highway|parkway|square|way)';
+function vaNotClock(s) {
+  const n = '(?:\\d{1,5}|' + VA_HW + ')', to = '(?:\\s*(?:to|or|[-\u2013])\\s*' + n + ')?', hide = (m, p) => p + ' # ';
+  s = s.replace(new RegExp('\\b(at|from)\\s+' + n + to + '\\s*(?=(?:' + VA_UNITS + '|below|above)(?![a-z]))', 'gi'), hide)
+    .replace(new RegExp('\\b(at|from)\\s+' + n + to + '\\s+(?=(?:(?!(?:on|in|by|at|for|with|to|and|near|the|a|an|my|our|his|her|from|of|off|until|till)\\b)[a-z\'\u2019.]+\\s+){1,3}' + VA_STREET + '\\b)', 'gi'), hide)
+    .replace(/\b(at|from)\s+(?:2[5-9]|[3-9]\d)(?!\d|\s*[:.]\s*\d)/gi, hide)   // "at 78": there's no such hour
+    // "count from ten to one", "chapters from two to six"
+    .replace(new RegExp('\\b(from)\\s+' + n + '\\s+to\\s+' + n, 'gi'), (...a) => { const b = a[a.length - 1].slice(0, a[a.length - 2]).trim(); return /^(?:cut|reduce|raise|increase|decrease|lower|change|grow|count|convert|scale|narrow|expand|trim|dilute|multiply|switch)\b/i.test(b.replace(CLK_LEAD, '')) || /\b(?:pages?|chapters?|verses?|episodes?|lines?|rows?|levels?|sizes?|grades?|ages?|numbers?|steps?)$/i.test(b) ? a[1] + ' # ' : a[0]; });
+  // an hour in words that belongs to something else: "until the bus comes at ten past three", "the recipe that serves from four to six"
+  return s.replace(new RegExp('\\b(at|from)\\s+' + VA_HW, 'gi'), (...a) => clkOthers(a[a.length - 1].slice(0, a[a.length - 2])) ? a[1] + ' # ' : a[0]);
+}
+// "tonight at 8:30", "at quarter to six in the morning", "Saturday morning at 7": the part of the day they said decides am or pm for the
+// first time that has none. Before, 8:30 tonight was saved at 8:30am. More than one part of the day, or an am or pm already said: left alone.
+// Just after midnight ("tonight at 12:30", "tonight at two") is marked "am" with an unseen character after it, and vaNextDay puts it on the next day.
+const VA_DAYW = '(?:this|tomorrow|(?:sun|mon|tues|wednes|thurs|fri|satur)day)';
+function vaPartOfDay(s) {
+  if (/\d\s*[ap]\s*\.?\s*m\b/i.test(s) || new RegExp('\\b' + VA_HW + '\\s+[ap]\\s*\\.?\\s*m\\b', 'i').test(s)) return s;
+  const am = new RegExp('\\b(?:in\\s+the|' + VA_DAYW + ')\\s+morning\\b', 'i').test(s);
+  const noonOn = new RegExp('\\b(?:in\\s+the|' + VA_DAYW + ')\\s+afternoon\\b', 'i').test(s);
+  const tonight = /\btonight\b/i.test(s), eve = tonight || new RegExp('\\b(?:in\\s+the\\s+evening|at\\s+night|' + VA_DAYW + '\\s+(?:evening|night))\\b', 'i').test(s);
+  if (am + noonOn + eve !== 1) return s;
+  let done = false;
+  s = s.replace(new RegExp('\\b((?:at|from)\\s+)(' + VA_HW + "|\\d{1,2})(:\\d{2})?(?!\\d|:\\d)(\\s*o['\u2019]?\\s*clock\\b)?|\\b(\\d{1,2})(:\\d{2})(?!\\d)", 'gi'), (...g) => {
+    const [m, a, h1, m1, oc, h2, m2] = g, str = g[g.length - 1], off = g[g.length - 2];
+    if (done) return m;
+    if (!m1 && !m2 && !oc && !clkEnds(str.slice(off + m.length), true)) return m;   // "at 7 Eleven", "at five guys"
+    const h = VA_HOURS[String(h1 || h2).toLowerCase()] || +(h1 || h2); if (!(h >= 1 && h <= 12)) return m;
+    const ap = am ? 'am' : noonOn ? (h === 12 || h <= 6 ? 'pm' : '') : h === 12 || (tonight && h <= 3) ? 'am\u0001' : h >= 4 ? 'pm' : '';
+    if (!ap) return m;
+    done = true; return (a || '') + h + (m1 || m2 || '') + ap;
+  });
+  // the word has done its work, so it doesn't stay in the title ("Swim morning"); "tonight" stays, it says the day
+  return done ? vaDropPart(s) : s;
+}
+const vaDropPart = s => String(s).replace(/\s+(?:in\s+the\s+(?:morning|afternoon|evening)|at\s+night)\b/i, '')
+  .replace(new RegExp('\\b(' + VA_DAYW + ')\\s+(?:morning|afternoon|evening|night)\\b', 'i'), (m, d) => /^this$/i.test(d) ? 'today' : d);
+// Midnight on a named day is that night, so it goes on the next day's page: "Saturday at midnight" is 12:00am on Sunday. "12am Saturday" and
+// "Saturday morning at midnight" stay as they said. `start` is the words the start time was read from. t: the sentence, in small letters.
+function vaNextDay(t, start) {
+  if (/am\u0001/.test(t)) return true;
+  return /^\s*midnight\s*$/i.test(start || '') && !new RegExp('\\b(?:in\\s+the|' + VA_DAYW + ')\\s+morning\\b', 'i').test(t);
+}
+const vaKeyPlus = (dk, n) => { const d = new Date(dk + 'T12:00:00'); d.setDate(d.getDate() + n); return dateKey(d); };
+const vaDayName = dk => new Date(dk + 'T12:00:00').toLocaleDateString(VFP_DATE_LOCALE, { weekday: 'long' });
+// Said to the member wherever 12:00am could be read as the wrong night.
+const vaNightOf = dk => vaDayName(vaKeyPlus(dk, -1)) + ' night';
+// A length of time isn't an amount of money: "read with the kids for twenty minutes" doesn't open the budget box.
+function vaNoLengths(t) {
+  if (/\b(?:spent|spend|paid|pay|bought|cost|costs|dollars?|bucks|cents?)\b|\$/.test(t)) return t;
+  return String(t).replace(/\b(?:a\s+|three\s+)?quarters?\s+of\s+an?\s+hour\b|\bhalf\s+an?\s+hour\b/g, ' ')
+    .replace(/\b(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|(?:twenty|thirty|forty|fifty)(?:[\s-]five)?)(?:\s+and\s+a\s+half)?\s+(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?)\b/g, ' ').replace(/\s{2,}/g, ' ');
+}
 // The clock-time test (FIX 1's list, unchanged), except that a number shaped like money is not a time:
 // "$54.20", "$4.50", "72.80" (no hour 72), "4.50 dollars". Before this, "Spent $54.20 on groceries" and
 // "Petrol 72.80" were saved as appointments at 09:20 and 09:00 and never reached the budget sheet.
@@ -8435,7 +8575,10 @@ function processVoice(text) {
     && !/^\s*(?:(?:add|set|create|make|new)\s+)?(?:(?:a|an|my|new)\s+)?(?:goal|values?|(?:life\s+)?roles?)\b/i.test(t);
   const explicitRoute = /^\s*(?:task(?![\s-]+forces?\b)|todo|to-do)\b/i.test(t) || /\btask\s*:/i.test(t) || /\bas a task\b/i.test(t)
     || vaListRoute || vaTaskWins;
-  const hasClockTime = vaHasClock(vaVoiceTimes(t));
+  const vaWords = !vaApptWins && vaKeepsWords(t) ? (x => x) : vaClockWords;   // brief 1640: Notes, focus and habit lines land as they always did
+  const vaFig = vaVoiceTimes(vaWords(t)).replace(/am\u0001/g, 'am'), hasClockTime = vaHasClock(vaNotClock(vaFig));
+  // a number of something ("from four to six workouts", "take 2 kids to swimming") is a job to do: not a spend, and not a habit done today
+  const vaCount = !vaKeepsWords(t) && ((!hasClockTime && vaHasClock(vaFig)) || budgetSaysCount(vaNoLengths(vaNoDates(t))));
   // The old appointment-keyword list is superseded by FIX 1: the time IS the
   // intent. Short utterances — even one word plus a time ("work at 3pm",
   // "gym at six") — are valid appointments now.
@@ -8446,7 +8589,7 @@ function processVoice(text) {
   if (hasClockTime && !explicitRoute && typeof vfpCalVoiceTarget === 'function') { const r = vfpCalVoiceTarget(text); if (r) { if (r.g.status !== 'active') { showToast('This calendar is paused, so it can’t be changed.'); return; } vfpCalTo = r.g; text = r.text; } }   // 24 Dec 2026 (brief 2209 §4): paused
   // Groups 4b fix 6: no time said, but a shared calendar named → an all-day shared event (weekly for "every <day>").
   if (!hasClockTime && !explicitRoute && typeof vfpCalVoiceTarget === 'function' && vfpGroupsOn()) { const r = vfpCalVoiceTarget(text); if (r) { if (r.g.status !== 'active') { showToast('This calendar is paused, so it can’t be changed.'); return; } vfpCalTo = r.g; text = r.text; vfpAllDay = true; } }
-  const apText = vtOrdinalDates(vfpPluralDays(vaVoiceTimes(text))), apT = vtOrdinalDates(vfpPluralDays(vaVoiceTimes(vfpCalTo ? text.toLowerCase() : t)));   // 4b: "on Thursdays" = every Thursday; 10 Dec: "11 a.m." = 11am
+  const apText = vtOrdinalDates(vfpPluralDays(vaVoiceTimes(hasClockTime ? vaWords(text) : text))).replace(/am\u0001/g, 'am'), apT0 = vtOrdinalDates(vfpPluralDays(vaVoiceTimes(hasClockTime ? vaWords(vfpCalTo ? text.toLowerCase() : t) : (vfpCalTo ? text.toLowerCase() : t)))), apT = apT0.replace(/am\u0001/g, 'am');   // 4b: "on Thursdays" = every Thursday; 10 Dec: "11 a.m." = 11am
   if ((hasClockTime || vfpAllDay || vaApptWins) && !explicitRoute) {
     let text = apText, t = apT;   // this branch only; every other branch keeps the words as heard
     const vaAllDay = !hasClockTime;   // 10 Dec: an appointment or meeting with no time heard is all day
@@ -8480,8 +8623,9 @@ function processVoice(text) {
     };
     // Start time — prioritized: "at/from HH:MM | HHam | HH o'clock", then any clock token, then bare "at/from HH", range start, noon.
     let timeStart = '09:00', timeEnd = '10:00', startMin = 540, endMin = null;
-    const startSrc =
-         (t.match(/\b(?:at|from)\s+(\d{1,2}\s*[:.;]\s*\d{2}\s*(?:am|pm)?)/i)||[])[1]
+    const vaMidFirst = (t.match(/\b(noon|midday|midnight)\b[^\d]*?\b(?:to|until|till|through)\s+\d/i)||[])[1];   // 25 Dec (15:44): "midnight Friday to 6am", "noon to 2pm" start at the word
+    const startSrc = vaMidFirst
+      || (t.match(/\b(?:at|from)\s+(\d{1,2}\s*[:.;]\s*\d{2}\s*(?:am|pm)?)/i)||[])[1]
       || (t.match(/\b(?:at|from)\s+(\d{1,2}\s*(?:am|pm))/i)||[])[1]
       || (t.match(/\b(?:at|from)\s+(\d{1,2}\s*o'?\s*clock)/i)||[])[1]
       || (t.match(/\b(?:from\s+)?(\d{1,2}(?:\s*[:.;]\s*\d{2})?\s*(?:am|pm)?)\s*(?:to|until|till|through|\u2013|-)\s*\d{1,2}(?:\s*[:.;]\s*\d{2})?\s*(?:am|pm)\b/i)||[])[1]   // 10 Dec: "from 3 to 4pm" starts at 3
@@ -8513,7 +8657,9 @@ function processVoice(text) {
 
     // Explicit end range ("to/until/- Y") overrides a stated duration.
     const rangeMatch = t.match(/(?:to|until|till|through|–|-)\s*(\d{1,2}(?:\s*[:.;]\s*\d{2})?\s*(?:am|pm)?|noon|midday|midnight)\b/i);
-    if (rangeMatch) {
+    // 25 Dec (15:44): "Move the dentist to 3:30" has one time, so it's the start, not an end ("3:30pm to 3:30am", as it was saved).
+    const vaOneTime = rangeMatch && (() => { const pre = t.slice(0, rangeMatch.index), post = t.slice(rangeMatch.index + rangeMatch[0].length); return !vaHasClock(pre) && !vaHasClock(post) && !/\d{1,2}\s*$/.test(pre); })();
+    if (rangeMatch && !vaOneTime) {
       const ec = parseTimeToken(rangeMatch[1]);
       if (ec) {
         // 25 Dec 2026 (brief 0324 §2): "from 9 to midnight" is 9pm; an end past midnight is heard.
@@ -8537,6 +8683,7 @@ function processVoice(text) {
     timeEnd = fromMin(endMin);
     // Parse date
     let apptDate = viewingDate;
+    const vaNight = !vaAllDay && vaNextDay(apT0, startSrc);   // 25 Dec (15:44): "Saturday at midnight" is 12:00am on Sunday
     const numWordsA = { one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, a:1, an:1 };
     const numTokA = '(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an)';
     const toNumA = w => isNaN(+w) ? (numWordsA[w] || 1) : +w;
@@ -8591,12 +8738,14 @@ function processVoice(text) {
       // 24 Dec 2026 (brief 2134, fault 2): "every Thursday at 6:30pm" said on a Thursday starts today while 6:30pm is
       // still ahead (or with no time, all day). A plain "Thursday" still means next week.
       if (diff === 7 && /\bevery\s+(?:sun|mon|tues?|wednes?|thurs?|fri|satur)(?:day)?s?\b/i.test(t)
-          && (vaAllDay || startMin > new Date().getHours() * 60 + new Date().getMinutes())) diff = 0;
+          && (vaAllDay || vaNight || startMin > new Date().getHours() * 60 + new Date().getMinutes())) diff = 0;
       d.setDate(d.getDate() + diff);
       if (vaNwMode === 'week') { d.setTime(new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7) + 7 + ((target + 6) % 7), 12).getTime()); }   // brief 0243 §3: that day of next week
       apptDate = dateKey(d);
     }
     else if (t.includes('today') || t.includes('tonight')) { apptDate = dateKey(today); }
+    if (vaNight) apptDate = vaKeyPlus(apptDate, 1);
+    if (/\d\s*[ap]m\b|\bnoon\b|\bmid(?:day|night)\b/i.test(text)) text = vaDropPart(text);   // "Swim Saturday morning at 7am" is "Swim", not "Swim morning"
     const vaMoney = [];   // 10 Dec: money is set aside while the time words come out, then put back
     let clean = (vaNwMode === 'title' ? text.replace(/\bnext\s+week\b/i, 'NXWKQ') : text).replace(/\$\s*\d+(?:[.,]\d{1,2})?/g, m => { vaMoney.push(m); return '\u00a7' + String.fromCharCode(97 + vaMoney.length - 1) + '\u00a7'; })
       .replace(/\bfor\s+(?:\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+and\s+a\s+half\s+(?:hours?|hrs?)\b/gi,'')
@@ -8643,7 +8792,8 @@ function processVoice(text) {
       .replace(/^(make|set)\s+(an?\s+)?(appointment|meeting|reminder)\s*(for\s+|with\s+)?/i,'')
       .replace(/^(an?\s+)?(appointment|meeting)\s+(for|with)\s+/i,'')
       .replace(/\bfor\s+for\b/gi,'for')
-      .replace(/\b(at|to|from|until|till|for|with)\s*$/gi,'')
+      .replace(vaMidFirst ? /\b(?:to|until|till|through)\s+\d{1,2}(?::\d{2})?\s*$/i : /$^/, '')
+      .replace(/(?:\b(?:at|to|from|until|till|for|with|by|around|about|before|after)\s*)+$/gi,'')
       .replace(/^\s*(at|to|from|for|with)\s+/gi,'')
       .replace(/^for\s+/i,'')
       .replace(/\s*,(?:\s*,)+/g,',')          // 10 Dec: ", ," left where a day and date came out
@@ -8712,6 +8862,7 @@ function processVoice(text) {
       let firstDate = new Date(apptDate + 'T12:00:00');
       let guard = 0;
       if (recurrence.type === 'weekly') {
+        if (vaNight && recurrence.weekday !== null) { recurrence.weekday = (recurrence.weekday + 1) % 7; if (recurLabel !== 'weekly') recurLabel = 'every ' + dayNamesR[recurrence.weekday][0].toUpperCase() + dayNamesR[recurrence.weekday].slice(1); }
         if (recurrence.weekday === null) recurrence.weekday = firstDate.getDay();
         while (firstDate.getDay() !== recurrence.weekday && guard < 7) { firstDate.setDate(firstDate.getDate()+1); guard++; }
       } else if (recurrence.type === 'weekdays') {
@@ -8720,7 +8871,8 @@ function processVoice(text) {
 
       const seriesId = Date.now();
       const dates = collectRecurDates(recurrence.type, firstDate, 12);
-      if (vfpCalTo) { vfpCalVoiceAdd(vfpCalTo, { title: apptTitle, date: dates[0], timeStart, timeEnd, allDay: vfpAllDay || vaAllDay, repeat: recurrence.type }, `Recurring appointment added to the ${vfpCalTo.name} calendar: "${apptTitle}" ${recurLabel}` + (vfpAllDay ? ', all day' : ` at ${fmt12(timeStart)}`)); return; }   // Groups step 4 (4b: all day)
+      const vaWhen = fmt12(timeStart) + (vaNight && recurrence.type === 'weekly' ? ` (${vaNightOf(dates[0])})` : '');
+      if (vfpCalTo) { vfpCalVoiceAdd(vfpCalTo, { title: apptTitle, date: dates[0], timeStart, timeEnd, allDay: vfpAllDay || vaAllDay, repeat: recurrence.type }, `Recurring appointment added to the ${vfpCalTo.name} calendar: "${apptTitle}" ${recurLabel}` + (vfpAllDay ? ', all day' : ` at ${vaWhen}`)); return; }   // Groups step 4 (4b: all day)
 
       dates.forEach((dk, i) => {
         state.appointments.push({ id: seriesId + i, title: apptTitle, timeStart: vaAllDay ? '' : timeStart, timeEnd: vaAllDay ? '' : timeEnd, date: dk, location: '', with: '', notes: '', allDay: vaAllDay, done: false, recurring: true, seriesId, recurType: recurrence.type });
@@ -8749,11 +8901,12 @@ function processVoice(text) {
       renderCalStrip();
       showTab('daily', null);
       if (vaAllDay) showToast(`Recurring appointment added: "${apptTitle}" ${recurLabel}, all day (${dates.length} added). No time was heard: tap here to set one.`, () => openApptPopup(seriesId));
-      else showToast(`Recurring appointment added: "${apptTitle}" ${recurLabel} at ${fmt12(timeStart)} (${dates.length} added)`);
+      else showToast(`Recurring appointment added: "${apptTitle}" ${recurLabel} at ${vaWhen} (${dates.length} added)`);
       return;
     }
 
-    if (vfpCalTo) { vfpCalVoiceAdd(vfpCalTo, { title: clean || text, date: apptDate, timeStart, timeEnd, allDay: vfpAllDay || vaAllDay }, `Appointment added to the ${vfpCalTo.name} calendar: "${clean || text}"` + ((vfpAllDay || vaAllDay) ? ' on ' + fmtDateLabel(apptDate) + ', all day' : ` at ${fmt12(timeStart)}`)); return; }   // Groups step 4 (4b: all day)
+    const vaNightMsg = vaNight ? ` at ${fmt12(timeStart)} on ${fmtDateLabel(apptDate)} (${vaNightOf(apptDate)})` : '';   // App Room's words, 25 Dec
+    if (vfpCalTo) { vfpCalVoiceAdd(vfpCalTo, { title: clean || text, date: apptDate, timeStart, timeEnd, allDay: vfpAllDay || vaAllDay }, `Appointment added to the ${vfpCalTo.name} calendar: "${clean || text}"` + ((vfpAllDay || vaAllDay) ? ' on ' + fmtDateLabel(apptDate) + ', all day' : vaNightMsg || ` at ${fmt12(timeStart)}`)); return; }   // Groups step 4 (4b: all day)
     const vaId = Date.now();
     state.appointments.push({ id: vaId, title: clean || text, timeStart: vaAllDay ? '' : timeStart, timeEnd: vaAllDay ? '' : timeEnd, date: apptDate, location: '', with: '', notes: '', allDay: vaAllDay, done: false });
     viewingDate = apptDate;
@@ -8764,6 +8917,7 @@ function processVoice(text) {
     renderCalStrip();
     showTab('daily', null);
     if (vaAllDay) showToast(`Appointment added: "${clean || text}" on ${fmtDateLabel(apptDate)}, all day. No time was heard: tap here to set one.`, () => openApptPopup(vaId));
+    else if (vaNight) showToast(`Appointment added: "${clean || text}"${vaNightMsg}. Tap here to change it.`, () => openApptPopup(vaId));
     else showToast(`Appointment added: "${clean}" at ${fmt12(timeStart)}`);
     return;
   } else if (vaTaskWins && !vaListRoute) {
@@ -8776,7 +8930,7 @@ function processVoice(text) {
     voiceCreateTask(text, t);
   } else if (typeof budgetCaptureIntent === 'function' && (vaSpendLead || !/\b(?:appointments?|appts?|meetings?|tasks?)\b/.test(t))
       && !/^\s*(?:(?:add|set|create|make|new)\s+(?:(?:a|an|my|new)\s+)?)?goal\b/.test(t)   // 24 Dec 2026 (brief 2134, fault 5): "Add goal save $5,000" is a goal
-      && budgetCaptureIntent(vaNoDates(t))) {
+      && (!vaCount || vaSpendLead) && budgetCaptureIntent(vaNoLengths(vaNoDates(t)))) {
     // 10 Dec: never a sentence that says appointment, meeting or task.
     // Budget spend (delivery three, 7 Sep 2026): an amount plus a budget line
     // or a spending word. Sits before shopping so "Groceries, 145.50" is money,
@@ -8912,7 +9066,7 @@ function processVoice(text) {
     projVoiceLate(text);
   } else if (/\b(?:adds?|tasks?|priority|to\s+do|to-do|todos?)\b/.test(t)) {   // 24 Dec 2026 (E1): whole words, not letters inside "address", "ladder" or "to donate"
     voiceCreateTask(text, t);
-  } else if (logHabitByVoice(t)) {
+  } else if (!vaCount && logHabitByVoice(t)) {
     /* a habit was matched by name/synonym and ticked for today inside logHabitByVoice() */
   } else if (/\b(?:notes?|noted|ideas?|capture|remember)\b/.test(t) && !/^\s*note[\s-]+taking\b/i.test(t)) {   // 24 Dec 2026 (E1): whole words, not "notebook" or "keynote"; brief 0400 §2: not "Note taking …"
     const clean = text.replace(/^(?:notes?|noted|ideas?|capture|remember)\b[:\s]*/i,'').trim();
@@ -10615,6 +10769,7 @@ function renderAiReview() {
         ${a.allDay ? '' : `<input type="time" class="ap-time" value="${esc(a.timeStart)}" onchange="aiEditField(${a.cid},'timeStart',this.value)" style="flex:1 1 0;min-width:0">
         <input type="time" class="ap-time" value="${esc(a.timeEnd)}" onchange="aiEditField(${a.cid},'timeEnd',this.value)" style="flex:1 1 0;min-width:0">`}
       </div>
+      <div id="ai-night-${a.cid}" style="font-size:12px;color:var(--text-mid);margin-bottom:6px${aiNightLine(a) ? '' : ';display:none'}">${esc(aiNightLine(a))}</div>
       <div style="display:flex;gap:6px;align-items:center">
         <span class="ap-label" style="margin:0">With</span>
         <input class="task-inp" id="ai-rw-${a.cid}" value="${esc(a.with || '')}" oninput="aiEditField(${a.cid},'with',this.value)" style="flex:1">
@@ -10629,6 +10784,11 @@ function renderAiReview() {
   addBtn.disabled = !n;
 }
 
+// 25 Dec 2026 (Management, 15:44): 12:00 AM belongs to the night before, and the sheet says so before anything is added. App Room's words.
+function aiNightLine(a) {
+  if (!a || a.allDay || a.timeStart !== '00:00' || !/^\d{4}-\d{2}-\d{2}$/.test(a.date || '')) return '';
+  return `12:00 AM on ${fmtDateLabel(a.date)} is midnight on ${vaNightOf(a.date)}.`;
+}
 function aiFind(cid) {
   if (!aiProposal) return null;
   return aiProposal.tasks.find(t => t.cid === cid) || aiProposal.appointments.find(a => a.cid === cid)
@@ -10648,6 +10808,8 @@ function aiEditField(cid, field, value) {
     return;
   }
   item[field] = value;
+  const night = document.getElementById('ai-night-' + cid);
+  if (night) { const w = aiNightLine(item); night.textContent = w; night.style.display = w ? '' : 'none'; }
 }
 function aiCyclePriority(cid) {
   const item = aiFind(cid);
@@ -17840,17 +18002,29 @@ function handleReminderVoice(text) {
   const parsed = parseReminderVoice(text);
   const r = addReminder(parsed.text, parsed.when, null);
   if (!r) return;
-  showToast('Reminder set: "' + parsed.text + '" — ' + remWhenLabel(r.whenMs));
+  showToast('Reminder set: "' + parsed.text + '" — ' + remWhenLabel(r.whenMs) + (parsed.night ? ' (' + vaNightOf(dateKey(new Date(r.whenMs))) + ')' : ''));
 }
 
 function parseReminderVoice(text) {
+  // 25 Dec 2026 (Management, 15:44): the same reading as an appointment: times in words, "at 5", noon, midnight, tonight, and 1 to 6 with no am or
+  // pm said is the afternoon. Before, "at quarter to six" was set for an hour from now, and "at 5:45" for 5:45 the next morning.
+  // A time in figures with its am or pm is the reminder's own, so words after it are left ("at 3pm to say dinner is at half past six").
+  if (!/\b\d{1,2}(?:\s*[:.]\s*\d{2})?\s*[ap]\s*\.?\s*m\b/i.test(text)) text = vaClockWords(text);
+  text = vaVoiceTimes(text);
+  if (/\btomorrow\s+(?:morning|afternoon|evening|night)\b|day\s+(?:morning|afternoon|evening|night)\b/i.test(text)) text = vaDropPart(text);
+  const t0 = text.toLowerCase(); text = text.replace(/am\u0001/g, 'am');
   const t = ' ' + text.toLowerCase() + ' ';
   const now = new Date();
   const numWords = { a:1, an:1, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, half:0.5 };
   const toNum = w => { const s = String(w).toLowerCase(); return numWords[s] != null ? numWords[s] : (isNaN(+s) ? 1 : +s); };
-  let when = null;
+  let when = null, remMorning = false;
 
   const relHalf = /\bin\s+half\s+an?\s+hour\b/.test(t) || /\bin\s+30\s*min/.test(t);
+  const REM_MINW = '(?:twenty|thirty|forty|fifty)(?:[\\s-]+(?:one|two|three|four|five|six|seven|eight|nine))?|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen';
+  const relWord = t.match(new RegExp('\\bin\\s+(' + REM_MINW + ')\\s*(?:minutes?|mins?)\\b'));
+  const relQtr = t.match(/\bin\s+(?:a\s+|(three)\s+)?quarters?\s+of\s+an?\s+hour\b/);
+  const relAndHalf = t.match(/\bin\s+(?:(an?|one|two|three|four|five|six|\d+)\s+and\s+a\s+half\s+hours|(an)\s+hour\s+and\s+a\s+half)\b/);
+  const wordMin = w => w.split(/[\s-]+/).reduce((n, x) => n + BUD_NUM_WORDS[x], 0);
   const relMin = t.match(/\bin\s+(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:minutes?|mins?)\b/);
   const relHr = t.match(/\bin\s+(\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|half)\s*(?:hours?|hrs?)\b/);
 
@@ -17862,13 +18036,25 @@ function parseReminderVoice(text) {
     else { h = +m[1]; ap = (m[2] || '').toLowerCase(); }
     if (ap === 'pm' && h !== 12) h += 12;
     if (ap === 'am' && h === 12) h = 0;
+    if (!ap && h >= 1 && h <= 6) h += 12;
     if (h > 23) h = 9; if (mins > 59) mins = 0;
     return { h, mins };
   };
   const atMatch = t.match(/\bat\s+(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/i);
-  const clock = atMatch ? parseClock(atMatch[1]) : parseClock(t);
+  // An hour on its own, noon and midnight, by the same rule as an appointment (clkIsTime): "cook for 6" and "the gate that locks at noon" aren't the time to remind.
+  let atBare = t.match(/(?:\b(?:at|by)|^\s*(?:set\s+(?:an?\s+)?)?reminder\s+for)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b(\s+o'?\s*clock\b)?/i);
+  if (atBare) { const b = t.slice(0, atBare.index), a = t.slice(atBare.index + atBare[0].length); if (!(+atBare[1] <= 12 || VA_HOURS[atBare[1]]) || clkOthers(b) || (!atBare[2] && (!clkEnds(a, true) || CLK_RANGE.test(a) || CLK_LEVEL.test(b)))) atBare = null; }
+  let atWord = t.match(/(?:\b(?:at|by|around|about|today|tonight|tomorrow|day)\s+)(noon|midday|midnight)\b/i);
+  if (atWord && clkOthers(t.slice(0, atWord.index))) atWord = null;
+  let clock = atMatch ? parseClock(atMatch[1]) : parseClock(t);
+  if (!clock && atBare) { let h = VA_HOURS[atBare[1].toLowerCase()] || +atBare[1]; if (h >= 1 && h <= 6) h += 12; if (h <= 23) clock = { h, mins: 0 }; }
+  const night = clock ? /am\u0001/.test(t0) : !!atWord && vaNextDay(t, atWord[1]);
+  if (!clock && atWord) clock = { h: /midnight/i.test(atWord[1]) ? 0 : 12, mins: 0 };
 
-  if (relHalf) { when = new Date(now.getTime() + 30 * 60000); }
+  if (relAndHalf) { when = new Date(now.getTime() + (toNum(relAndHalf[1] || relAndHalf[2]) * 60 + 30) * 60000); }
+  else if (relQtr) { when = new Date(now.getTime() + (relQtr[1] ? 45 : 15) * 60000); }
+  else if (relWord) { when = new Date(now.getTime() + wordMin(relWord[1]) * 60000); }
+  else if (relHalf) { when = new Date(now.getTime() + 30 * 60000); }
   else if (relMin) { when = new Date(now.getTime() + Math.round(toNum(relMin[1])) * 60000); }
   else if (relHr) { when = new Date(now.getTime() + Math.round(toNum(relHr[1]) * 60) * 60000); }
   else {
@@ -17888,18 +18074,31 @@ function parseReminderVoice(text) {
     else if (inDays) { d.setDate(d.getDate() + toNum(inDays[1])); dateSet = true; }
     else if (mnMon != null && mnDay) { d = new Date(now.getFullYear(), mnMon, mnDay); if (d < todayMid) d.setFullYear(d.getFullYear() + 1); dateSet = true; }
     else if (wd) { const target = dayNames[wd[1]]; let diff = (target - d.getDay() + 7) % 7; if (diff === 0) diff = 7; d.setDate(d.getDate() + diff); dateSet = true; }
-    if (clock) d.setHours(clock.h, clock.mins, 0, 0);
+    if (clock) d.setHours(clock.h + (night ? 24 : 0), clock.mins, 0, 0);   // midnight on a named day is that night
     else d.setHours(9, 0, 0, 0);
     if (!dateSet && clock && d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1); // time already passed today → tomorrow
-    if (!dateSet && !clock) d = new Date(now.getTime() + 60 * 60000);                   // nothing parsed → in 1 hour
+    if (!clock) remMorning = /\bin\s+the\s+morning\b/.test(t);
+    if (!dateSet && !clock) {
+      // brief 1640: "tonight" with no time is 7pm, and "in the morning" 9am, the next one to come. After 7pm, tonight is still an hour from now.
+      const tonight7 = new Date(now), morning9 = new Date(now); tonight7.setHours(19, 0, 0, 0); morning9.setHours(9, 0, 0, 0);
+      if (/\btonight\b/.test(t) && now < tonight7) d = tonight7;
+      else if (/\bin\s+the\s+morning\b/.test(t)) { if (now >= morning9) morning9.setDate(morning9.getDate() + 1); d = morning9; }
+      else d = new Date(now.getTime() + 60 * 60000);                                    // nothing parsed → in 1 hour
+    }
     when = d;
   }
 
   const monthReC = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  const relTook = relAndHalf || relQtr || relWord;
   let clean = text
     .replace(/^\s*(please\s+)?/i, '')
+    .replace(relTook ? new RegExp(relTook[0].trim().replace(/[\s-]+/g, '[\\s-]+'), 'i') : /$^/, '')
+    .replace(remMorning ? /\s*\bin\s+the\s+morning\b/i : /$^/, '')
+    .replace(!relTook && atWord && !atMatch ? /\s*\b(?:at\s+|by\s+|around\s+)?(?:noon|midday|midnight)\b/i : /$^/, '')
+    .replace(/\b(at|by)\s+(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+o'?\s*clock\b/i, '')
+    .replace(!relTook && atBare && !atMatch ? new RegExp('\\s*' + atBare[0].trim().replace(/\s+/g, '\\s+'), 'i') : /$^/, '')
     .replace(/^\s*set\s+(?:a\s+|an\s+)?reminder\s*(?:to|for|that|about|:)?\s*/i, '')
-    .replace(/^\s*remind\s+me\s+(?:to|that|about|:)?\s*/i, '')
+    .replace(/^\s*remind\s+me\s+(?:(?:to|that|about)\b|:)?\s*/i, '')   // the whole word: "remind me tomorrow …" was kept as "morrow …"
     .replace(/^\s*reminder\s*(?:to|for|:)?\s*/i, '')
     .replace(/\bin\s+(?:\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|half)\s*(?:minutes?|mins?|hours?|hrs?|days?)\b/gi, '')
     .replace(/\bin\s+half\s+an?\s+hour\b/gi, '')
@@ -17915,7 +18114,7 @@ function parseReminderVoice(text) {
     .replace(/\s{2,}/g, ' ')
     .trim();
   if (!clean) clean = 'Reminder';
-  return { text: clean, when };
+  return { text: clean, when, night: night && !relTook && !relHalf && !relMin && !relHr };
 }
 
 // 16 Dec 2026 (App Room): a reminder card sits above everything at the top of the screen, where the app's messages
