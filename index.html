@@ -8340,7 +8340,7 @@ const CLK_AMOUNT = /^(?:cut|reduce|raise|increase|decrease|lower|drop|change|go|
 // The words just before the time say it belongs to something else: "the gate that locks at", "before they close at", "while the game at",
 // "tickets for the show at", "tell Dana the party is at".
 function clkOthers(before) {
-  const b = before.replace(/\s+$/, ''), c = b.slice(Math.max(b.lastIndexOf(','), b.lastIndexOf(';')) + 1), own = b.replace(CLK_LEAD, '');
+  const b = clkSetUp(before).replace(/\s+$/, ''), c = b.slice(Math.max(b.lastIndexOf(','), b.lastIndexOf(';')) + 1), own = b.replace(CLK_LEAD, '');
   if (/\b(?:that|which|who|where)\b.*\b(?:\w+(?:s|ed)|open|close|shut|lock|start|end|finish|begin|leave|arrive|meet|live)$/i.test(c)) return true;
   if (/\b(?:while|when|whenever|because|if|unless|once|until|till)\s+\S/i.test(c)) return true;
   if (/\b(?:before|after|as\s+soon\s+as)\s+.*\b(?:open|close|shut|lock|start|end|finish|begin|leave|arrive|land|get|go|come)(?:s|es|ed)?(?:\s+(?:in|home|there|back|up))?$/i.test(c)) return true;
@@ -8365,9 +8365,10 @@ function clkIsTime(kind, prep, before, after) {
 // "Dinner Saturday at 7" is 7pm, "Breakfast Saturday at 6" is 6am. The first list is the evening from 4 to 11, the second from 4 to 9 ("Movie at
 // 10" could be either, so it stays as it was). Only when the word is what's happening: not "Party planning at 9" or "Buy wine for dinner at 9".
 const CLK_NIGHTS = "(?:(?:over)?night|graveyard)[\\s-]*shifts?";   // brief 2024: from 6 to 11 with no am or pm, the evening
-const CLK_EVE = CLK_NIGHTS + "|dinners?|supper|drinks|cocktails|nightcap|happy\\s+hour|bedtime|(?:go|get|going|(?:kids|girls|boys|them|him|her|baby))\\s+to\\s+bed|after\\s+work|(?!(?:last|one|two|three|four|per|a|an|the|all|first|that|another|good)\\s)[a-z'\u2019]+\\s+night(?![\\s-]*shifts?\\b)|night\\s+(?:out|market)";
-const CLK_EVE9 = "movies?|concerts?|gigs?|part(?:y|ies)|opera|theat(?:er|re)|karaoke|gala|prom|fireworks|bonfire|sunset|after\\s+school|(?:the|a|comedy|magic|variety|talent|school|broadway|drag|light)\\s+show";
-const CLK_MORN = 'breakfasts?|(?:at|before)\\s+(?:sunrise|dawn)|sunrise\\s+(?:yoga|hike|walk|run|swim|service|paddle|shoot)';
+const CLK_EVE = CLK_NIGHTS + "|evenings?|dinners?|supper|drinks|cocktails|nightcap|happy\\s+hour|bedtime|(?:go|get|going|(?:kids|girls|boys|them|him|her|baby))\\s+to\\s+bed|after\\s+work|(?!(?:last|one|two|three|four|per|a|an|the|all|first|that|another|good)\\s)[a-z'\u2019]+\\s+night(?![\\s-]*shifts?\\b)|night\\s+(?:out|market)";
+const CLK_CLUB = "clubs?|choirs?|rehearsals?|practices?|poker|bowling|trivia|pta(?:\\s+meetings?)?";
+const CLK_EVE9 = CLK_CLUB + "|movies?|concerts?|gigs?|part(?:y|ies)|opera|theat(?:er|re)|karaoke|gala|prom|fireworks|bonfire|sunset|after\\s+school|(?:the|a|comedy|magic|variety|talent|school|broadway|drag|light)\\s+show";
+const CLK_MORN = 'mornings?|(?:early|opening)\\s+shifts?|breakfasts?|(?:at|before)\\s+(?:sunrise|dawn)|sunrise\\s+(?:yoga|hike|walk|run|swim|service|paddle|shoot)';
 const CLK_HALF = new RegExp('\\b(?:(' + CLK_MORN + ')|(' + CLK_EVE + ')|(' + CLK_EVE9 + '))(?![a-z])', 'gi');
 // words that make it something done in the day: "party supplies", "concert rehearsal", "movie tickets"
 const CLK_DAYJOB = /^(?:\s+(?!(?:at|with|on|in|for|and|the|to|from|by)\b)[\w'\u2019]+){0,2}?\s+(?:prep|preparations?|planning|planner|plans?|shopping|supplies|stuff|things|tickets?|rehearsals?|practice|lessons?|class(?:es)?|camps?|workshops?|training|audition|auditions|set-?up|setting|clean-?up|decorations?|decorating|cakes?|food|ingredients|groceries|committee|invitations?|invites?|favors|stores?|shop|city|rentals?|dishes|leftovers|menu|cater(?:ing|er)|interview|call|tour|mess|bus|hall|home|house)\b/i;
@@ -8381,13 +8382,67 @@ const CLK_NS = new RegExp('^' + CLK_NIGHTS + '$', 'i'), CLK_NS_SAID = new RegExp
 const CLK_NS_OVER = /\b(?:finish(?:es|ed|ing)?|end(?:s|ed|ing)?(?:\s+of)?|off|home|back|from|after|leave|leaving)\s+(?:(?:the|a|my|our|his|her|their|[\w]+['\u2019]s)\s+)?$/i, CLK_NS_ENDS = /^\s+(?:ends?|finish(?:es)?|is\s+over|over|done)\b/i;
 const CLK_NS_THING = /^\s+(?:\w+\s+)?(?:meetings?|briefing|hand-?over|roster|rota|schedule|manager|supervisor|pay|reports?|forms?|uniform|nurses?|crew|team|staff|workers?)\b/i;
 const clkNoEndMorning = (s) => s.replace(/(?:\b(?:to|until|till|through)|[-\u2013])\s*(?:[\w:.]+\s+){0,3}?(?:in\s+the\s+|the\s+next\s+|next\s+)?mornings?\b/gi, ' ');   // "10 to 6 in the morning": that's the end
-// before, after: the words on each side of the time. hour: 1 to 12. Returns 'am', 'pm' or '' (nothing said, so the usual rule).
+// brief 2146: "Morning run at 6" is 6am, "Early shift at 5" 5am, "Evening class at 7" 7pm. Not when it only belongs to a thing ("Evening gown fitting"), a job
+// done for it ("Buy muffins for the morning meeting", "Book the evening class") or the end of it ("Home from early shift at 4").
+const CLK_TITLE = /^(?:mornings?|evenings?|(?:early|opening)\s+shifts?)$/i, CLK_PHRASE = new RegExp('\\b(?:in\\s+the|this|tomorrow|(?:next\\s+)?' + CLK_DAY.replace('days?\\b', 'day') + ')\\s+mornings?\\b', 'i');
+const CLK_TITLE_JOB = /^(?:book|reserve|sign\s+up|register|enroll?|cancel|confirm|check|arrange|schedule|apply|look\s+(?:up|into)|find|research)\b/i;
+const CLK_TITLE_THING = /^\s+(?:sickness|star|glory|after|dew|gowns?|dress(?:es)?|wear|bags?|clutch|suits?|shoes|attire|primrose)\b|^(?:\s+[\w'\u2019]+){1,2}?\s+(?:prep|preparations?|planning|plans?|shopping|supplies|stuff|tickets?|registration|enrol?lment|sign-?ups?|invitations?|invites?|payment|fees?|set-?up|rehearsals?)\b/i;
+// brief 2307: "Book club Thursday 7 to 9" is the evening: a club, choir, rehearsal or practice, bowling and a PTA meeting, from 5 to 9 on a weekday; poker and
+// trivia on any day. CLK_DAYS is set by the caller: today, and the day the line goes on when it doesn't say one. No date at all counts as a weekday.
+const CLK_DAYS = { today: '', page: '', rem: false };   // rem: a reminder, where setting it up is the job
+const CLK_MONS = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?', CLK_MON3 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+function clkWeekend(s) {
+  const at = (key, plus) => (key ? (new Date(key + 'T12:00:00Z').getUTCDay() + plus) % 7 : 1), t = CLK_DAYS.today, out = (d) => d === 0 || d === 6;
+  if (/\b(?:weekdays?|week\s+days?|every\s+day|daily)\b/i.test(s)) return false;
+  const w = s.match(/\b(sun|mon|tues|wednes|thurs|fri|satur)days?\b/i); if (w) return /^(?:sun|satur)/i.test(w[1]);
+  if (/\bweekends?\b/i.test(s)) return true; if (/\btomorrow\b/i.test(s)) return out(at(t, 1)); if (/\b(?:today|tonight)\b/i.test(s)) return out(at(t, 0));
+  const a = s.match(new RegExp('\\b(' + CLK_MONS + ')\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!:)', 'i')), b = !a && s.match(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(' + CLK_MONS + ')(?![a-z])', 'i')), n = !a && !b && s.match(/\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b/i);
+  if (t && (a || b || n)) {
+    const y = +t.slice(0, 4), day = +(a ? a[2] : b ? b[1] : n[1]), key = (yy, m) => new Date(Date.UTC(yy, m, day)).toISOString().slice(0, 10);
+    if (n) { const m = +t.slice(5, 7) - 1, k = key(y, m); return out(at(k >= t ? k : key(y, m + 1), 0)); }
+    const m = CLK_MON3.indexOf((a ? a[1] : b[2]).slice(0, 3).toLowerCase()), k = key(y, m); return out(at(k >= t ? k : key(y + 1, m), 0));
+  }
+  return out(at(CLK_DAYS.page || t, 0));
+}
+const CLK_IS_CLUB = new RegExp('^(?:' + CLK_CLUB + ')$', 'i');
+const CLK_CLUB_THING = /^\s+(?:[\w'\u2019]+\s+){0,1}?(?:shoes?|balls?|chips?|cards?|tests?|exams?|runs?|sheets?|questions?|books?|snacks?|supplies|sandwich(?:es)?|dues|fees?|tickets?|pick-?\s?up|registration|enrol?lment|sign-?ups?|sale|fundraiser|forms?|e-?mail|newsletter|schedule|roster|flyers?|uniforms?|equipment|music|director|president|treasurer|shopping|prep|planning|payment|call|space|rooms?|hall|venue|set-?up|clean-?up|website|alley|soda)\b/i;
+// brief 0009: from 5 to 8 (poker, bowling and trivia to 9). A place ("Meet Joe at the club") or a club for children isn't one.
+const CLK_KIDS_CLUB = /\b(?:kids?|child|children|toddlers?|bab(?:y|ies)|after[\s-]+school|before[\s-]+school|school|junior|boys?|girls?)(?:['\u2019]?s?['\u2019]?)\s+(?:(?!to\b|at\b|from\b)[\w'\u2019]+\s+)?$|\b(?:homework|holiday|summer)\s+$/i;
+const CLK_CLUB_PLACE = /\b(?:the|our|my|at)\s+$|\bat\s+(?:the|our|my)\s+(?!(?:book|reading|writing|chess|bridge|supper|film|movie|drama|debate|photo|photography|camera|sewing|knitting|garden|gardening|language)\b)[\w'\u2019]+\s+$/i;
+function clkClub(word, lead, rest, own, job, h, all) {
+  const made = /^(?:book|schedule|set\s+up)\s+(?:an?\s+)?(?:(?!the\b|for\b)[\w'\u2019]+\s+)?$/i.test(lead);   // "Schedule book club" puts it in the calendar
+  if (h < 5 || h > (/^(?:poker|bowling|trivia)$/i.test(word) ? 9 : 8) || CLK_ABOUT.test(lead) || CLK_CLUB_THING.test(rest) || (CLK_TITLE_JOB.test(own) && !/^book\s+clubs?\b/i.test(own) && !made) || /\b(?:mornings?|breakfasts?|brunch|lunch|sunrise|dawn|early)\b/i.test(own)) return '';
+  if (/^practice/i.test(word) && (/\b(?:dental|medical|law|legal|doctor['\u2019]?s?|private|family|vet|general)\s+$/i.test(lead) || (!lead.trim() && !new RegExp('^\\s*(?:$|[,.;]|(?:at|on|from|this|next|every)\\b|' + CLK_ON_DAY + ')', 'i').test(rest)))) return '';   // "Practice piano" is something to do
+  if (/^club/i.test(word) && (CLK_KIDS_CLUB.test(lead) || CLK_CLUB_PLACE.test(lead))) return '';
+  if (/^club/i.test(word) && /\b(?:sam['\u2019]?s|golf|health|fitness|country|athletic|racquet)\s+$/i.test(lead)) return '';
+  const there = /^(?:pick\s+up|drop(?:\s+off)?|drive|take|bring|collect|get)\b/i.test(own) && /\b(?:from|to|at)\s+(?:[\w'\u2019]+\s+){0,2}$/i.test(lead);   // "Pick up Sam from basketball practice"
+  if (!there && !made && (job || /\bbefore\s+(?:[\w'\u2019]+\s+){0,2}$/i.test(lead) || (/\bfor\s+(?:[\w'\u2019]+\s+){0,3}$/i.test(lead) && !CLK_GOING.test(own)))) return '';
+  return /^(?:poker|trivia)$/i.test(word) || !clkWeekend(all) ? 'pm' : '';
+}
+const CLK_NS_TITLE = new RegExp("^\\s*(?:(?:on|the|a|an|my|our|work(?:ing)?|cover(?:ing)?|start|i\\s+have|i['\u2019]m|[\\w]+['\u2019]s|next|this|every|tonight|tomorrow|(?:sun|mon|tues|wednes|thurs|fri|satur)days?)\\s+){0,4}" + CLK_NIGHTS + '\\b', 'i');
+function clkTitle(word, lead, rest, own, job, h) {
+  const am = !/^evening/i.test(word); if (am && h < 5 && !/shift/i.test(word + rest)) return '';
+  if (CLK_ABOUT.test(lead) || CLK_TITLE_THING.test(rest) || CLK_TITLE_JOB.test(own) || (am ? /\bevenings?\b/i : /\bmornings?\b/i).test(own) || /\bbefore\s+(?:(?:the|a|an|my|our|his|her|their|[\w]+['\u2019]s)\s+)?$/i.test(lead)) return '';
+  if (/^\s+shifts?\b|shifts?$/i.test(word + rest) && CLK_NS_THING.test(rest.replace(/^\s+shifts?\b/i, ''))) return '';
+  if (am && (CLK_NS_OVER.test(lead) || CLK_NS_ENDS.test(rest.replace(/^\s+shifts?\b/i, '')))) return '';
+  if (/\bfor\s+(?:the|our|my|his|her|their|[\w]+['\u2019]s)\s+$/i.test(lead) && !CLK_GOING.test(own)) return '';
+  if (job && (/\b(?:for|about|after)\s+(?:[\w'\u2019]+\s+){0,2}$/i.test(lead) || !/^get\b/i.test(own))) return '';
+  return am ? 'am' : 'pm';
+}
+// before, after: the words on each side of the time. hour: 1 to 12. Returns 'am', 'pm', 'night' (a night shift at 12: midnight that night) or '' (nothing said, so the usual rule).
+// brief 0009: "Set up dinner with Ann Thursday at 7" is 7pm, as "Schedule dinner" is. Not getting a thing or a room ready ("Set up the party", "Set up drinks table", "Set up for dinner").
+let CLK_SET_UP; const clkSetUp = (s) => (!CLK_DAYS.rem && /^\s*(?:please\s+)?set\s+up\s/i.test(s) ? s.replace(CLK_SET_UP = CLK_SET_UP || new RegExp('^(\\s*(?:please\\s+)?)set\\s+up\\s+(?=(?:an?\\s+)?(?:(?!(?:the|my|our|his|her|their|for)\\b)[a-z]+\\s+)?(?:(?!mornings?\\b|evenings?\\b|part(?:y|ies)\\b)(?:' + CLK_MORN + '|' + CLK_EVE + '|' + CLK_EVE9 + ')(?:\\s+(?:party|date))?)(?:\\s*$|\\s*[,.;]|\\s+(?:with|at|on|from|this|next|every|and|the\\s+\\d+(?:st|nd|rd|th)|for(?!\\s+(?:the|my|our|his|her|their)\\b))\\b|\\s+' + CLK_ON_DAY + ')|an?\\s+(?:[a-z]+\\s+)?party(?:\\s*$|\\s+(?:with|at|on|for(?!\\s+(?:the|my|our|his|her|their)\\b))\\b|\\s+' + CLK_ON_DAY + '))', 'i'), '$1schedule ') : s);
 function clkHalf(before, after, hour) {
-  const h = +hour, ns = CLK_NS_SAID.test(before + ' ' + after); if (!(h >= 4 && h <= 11) || /\bmornings?\b/i.test(ns ? before + ' ' + clkNoEndMorning(after) : before + ' ' + after)) return '';
+  before = clkSetUp(before);
+  const h = +hour, ns = CLK_NS_SAID.test(before + ' ' + after);
+  if (h === 12) return ns && (CLK_NS_TITLE.test(before.replace(CLK_LEAD, '')) || CLK_NS_TITLE.test(after)) && clkHalf(before, after, 11) === 'pm' ? 'night' : '';
+  if (!(h >= 4 && h <= 11) || CLK_PHRASE.test(ns ? before + ' ' + clkNoEndMorning(after) : before + ' ' + after)) return '';
   const own = before.replace(CLK_LEAD, '').replace(/\b(?:third|3rd|search|working)[\s-]+party\b/gi, ' '), job = CLK_JOB.test(own);
   const pick = (m) => (m[1] ? 'am' : CLK_NS.test(m[0]) && h < 6 ? '' : m[2] || h <= 9 ? 'pm' : ''); let over = false;
   for (const m of [...own.matchAll(CLK_HALF)].reverse()) {
     const lead = own.slice(0, m.index), rest = own.slice(m.index + m[0].length);
+    if (CLK_TITLE.test(m[0])) { const x = clkTitle(m[0], lead, rest, own, job, h); if (x) return x; continue; }
+    if (CLK_IS_CLUB.test(m[0])) { const x = clkClub(m[0], lead, rest, own, job, h, before + ' ' + after); if (x) return x; continue; }
     if (CLK_NS.test(m[0])) {
       if (CLK_NS_OVER.test(lead) || CLK_NS_ENDS.test(rest)) { over = true; continue; }
       if (CLK_NS_THING.test(rest) || (/^remind\s+me\b/i.test(own) && /^\s+(?:is|starts?|begins?)\b/i.test(rest))) continue;
@@ -8403,9 +8458,9 @@ function clkHalf(before, after, hour) {
   // after it: "at 7 for dinner", "7 o'clock movie", "at 8 with Ann for drinks"
   if (job) return '';
   const go = after.match(/^\s*to\s+(?:start|make|cook|serve|eat|have|order|go|get|put|leave|head)\s+(?:(?:for|to|out|the|a|an|my|our|some)\s+){0,3}/i);   // "at 7 to start dinner"
-  if (go) { CLK_HALF.lastIndex = go[0].length; const m = CLK_HALF.exec(after); CLK_HALF.lastIndex = 0; if (m && m.index === go[0].length && !CLK_DAYJOB.test(after.slice(m.index + m[0].length))) return pick(m); }
+  if (go) { CLK_HALF.lastIndex = go[0].length; const m = CLK_HALF.exec(after); CLK_HALF.lastIndex = 0; if (m && m.index === go[0].length && (CLK_IS_CLUB.test(m[0]) ? clkClub(m[0], after.slice(0, m.index), after.slice(m.index + m[0].length), after, false, h, before + ' ' + after) : CLK_TITLE.test(m[0]) ? clkTitle(m[0], '', after.slice(m.index + m[0].length), '', false, h) : !CLK_DAYJOB.test(after.slice(m.index + m[0].length)))) return pick(m); }
   const a = after.replace(new RegExp("^\\s*(?:o['\u2019]?\\s*clock\\b)?\\s*(?:(?:(?:on|this|next)\\s+)?(?:" + CLK_DAY + '|today|tonight|tomorrow)\\s*)?(?:with\\s+[\\w\'\u2019]+(?:\\s+and\\s+[\\w\'\u2019]+)?\\s+)?', 'i'), ''), x = a.match(/^(?:for\s+(?!the\b)(?:an?\s+|some\s+)?|the\s+|an?\s+)?(?:(?!to\b|for\b|and\b|then\b|before\b|after\b|until\b|till\b|at\b|on\b|in\b|about\b|re\b|regarding\b|concerning\b)[\w'\u2019]+\s+)?/i);
-  for (const from of [0, x ? x[0].length : 0]) { CLK_HALF.lastIndex = from; const m = CLK_HALF.exec(a); CLK_HALF.lastIndex = 0; if (m && m.index <= (x ? x[0].length : 0) && !/^for\s+the\b/i.test(a) && (clkEnds(a.slice(m.index + m[0].length), true) || /^\s+(?:for|and|at)\b/i.test(a.slice(m.index + m[0].length)))) return pick(m); }
+  for (const from of [0, x ? x[0].length : 0]) { CLK_HALF.lastIndex = from; const m = CLK_HALF.exec(a); CLK_HALF.lastIndex = 0; if (m && m.index <= (x ? x[0].length : 0) && !/^for\s+the\b/i.test(a) && (CLK_IS_CLUB.test(m[0]) || CLK_TITLE.test(m[0]))) { const y = CLK_IS_CLUB.test(m[0]) ? clkClub(m[0], a.slice(0, m.index).replace(/^for\s+/i, ''), a.slice(m.index + m[0].length), a, false, h, before + ' ' + after) : clkTitle(m[0], '', a.slice(m.index + m[0].length), a, false, h); if (y) return y; continue; } if (m && m.index <= (x ? x[0].length : 0) && !/^for\s+the\b/i.test(a) && (clkEnds(a.slice(m.index + m[0].length), true) || /^\s+(?:for|and|at)\b/i.test(a.slice(m.index + m[0].length)))) return pick(m); }
   return '';
 }
 // Two times for a night shift, brief 2024: "from 10 to 6" is 10pm to 6am, "7 to 7" 7pm to 7am, "7 to 7:30" 7pm to 7:30am. s, e: minutes; the end is
@@ -8414,24 +8469,79 @@ const clkNightEnd = (s, e) => { const d = (((e - s) % 720) + 720) % 720; return 
 const CLK_HNAMES = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const CLK_SPAN = new RegExp('(\\bfrom\\s+|^|[^\\d:.$\\w-]\\s*)(\\d{1,2}|' + CLK_HNAMES.join('|') + ')(?:[:.](\\d{2}))?(\\s*[ap]\\.?m\\b\\.?|\\s+(?:at\\s+night|in\\s+the\\s+(?:morning|afternoon|evening)))?\\s*(?:to|until|till|through|[-\\u2013])\\s*(\\d{1,2}|'
   + CLK_HNAMES.join('|') + ')(?:[:.](\\d{2}))?(?![\\d:.]*\\d|(?!\\s*[ap]\\.?m\\b)[a-z])(\\s*[ap]\\.?m\\b\\.?|\\s+(?:at\\s+night|in\\s+the\\s+(?:morning|afternoon|evening)|(?:the\\s+)?next\\s+morning))?', 'i');
+// brief 2307: "June 5 to 9", "June 5 to June 9" and "5 to 9 June" are dates: { i, text, mon, day (the first), one: "June 5" } or null. "Dinner 7 to 9 June 5" isn't.
+const CLK_NTH = '(\\d{1,2})(?:st|nd|rd|th)?', CLK_TILL = '\\s*(?:to|through|thru|until|till|[-\\u2013])\\s*(?:the\\s+)?', CLK_NOT_MORE = '(?![\\d:.]*\\d|\\s*[ap]\\s*\\.?\\s*m\\b|[a-z])';
+const CLK_DATES = new RegExp('\\b(' + CLK_MONS + ')\\s+' + CLK_NTH + CLK_TILL + '(?:(' + CLK_MONS + ')\\s+)?' + CLK_NTH + CLK_NOT_MORE + '|\\b' + CLK_NTH + CLK_TILL + CLK_NTH + '\\s+(?:of\\s+)?(' + CLK_MONS + ')(?![a-z]|\\s+\\d)', 'i');
+function clkDates(s) {
+  const m = s.match(CLK_DATES); if (!m || (m[1] && /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?$/i.test(s.slice(0, m.index)))) return null;   // "Dinner 5 June 7 to 9": the date's the 5th
+  const mon = (x) => CLK_MON3.indexOf(x.slice(0, 3).toLowerCase()), a = +(m[1] ? m[2] : m[5]), b = +(m[1] ? m[4] : m[6]), first = mon(m[1] || m[7]);
+  if (a < 1 || a > 31 || b < 1 || b > 31 || ((!m[3] || mon(m[3]) === first) && b <= a && !(!m[5] && a > 20 && b < 10))) return null;   // "Dec 28 to 3" runs into January
+  return { i: m.index, text: m[0], mon: first, day: a, one: (m[1] || m[7]) + ' ' + a };
+}
+// question 3: "Soccer Wednesday six thirty to eight" is "6:30 to 8", when at least one of the two has its minutes. Not "ten to six", and not after spent or paid.
+const CLK_MIN_A = { 'oh five': 5, fifteen: 15, thirty: 30, 'thirty five': 35, forty: 40, 'forty five': 45, fifty: 50, 'fifty five': 55 }, CLK_MIN_B = { ...CLK_MIN_A, ten: 10, twenty: 20, 'twenty five': 25 };
+const CLK_WORDS2 = new RegExp('(^|[\\s,])(' + CLK_HNAMES.join('|') + ')(?:[\\s-]+(' + Object.keys(CLK_MIN_A).sort((a, b) => b.length - a.length).join('|').replace(/ /g, '[\\s-]+') + '))?\\s+(to|until|till)\\s+(' + CLK_HNAMES.join('|') + ')(?:[\\s-]+(' + Object.keys(CLK_MIN_B).sort((a, b) => b.length - a.length).join('|').replace(/ /g, '[\\s-]+') + '))?(?![a-z-])', 'i');
+function clkWordTimes(s) {
+  const m = s.match(CLK_WORDS2); if (!m || !(m[3] || m[6]) || CLK_SPENT.test(s) || /^\s*(?:remind\s+me|(?:set\s+)?(?:an?\s+)?reminder)\b/i.test(s)) return s;
+  const before = s.slice(0, m.index) + m[1], after = s.slice(m.index + m[0].length), hour = (x) => CLK_HNAMES.indexOf(x.toLowerCase()) + 1, min = (o, x) => (x ? ':' + String(o[x.toLowerCase().replace(/[\s-]+/g, ' ')]).padStart(2, '0') : '');
+  if (/\b(?:at|by|for|of|from|around|about|half|quarter|past|after|to|or|minus|plus)\s+$/i.test(before) || CLK_LABEL.test(before) || clkOthers(before) || !(clkEnds(after, true) || /^\s+(?:for|because)\b/i.test(after))) return s;
+  return before + (new RegExp('\\b' + CLK_MONS + '\\s*$', 'i').test(before) ? 'from ' : '') + hour(m[2]) + min(CLK_MIN_A, m[3]) + ' ' + m[4] + ' ' + hour(m[5]) + min(CLK_MIN_B, m[6]) + after;
+}
+// brief 2146: what "3 to 5" is. 'count': a number of something ("3 to 5 miles", "chapters 3 to 5"), or not the time because another one is said. 'time':
+// two times with no "from" ("Dinner Friday 7 to 9"), when a day is said and nothing they count comes after. null: left to the other rules.
+const CLK_COUNT_ONE = /^(?:people|children|men|women|percent|feet|miles?|kms?|mins?|hrs?|hours?|secs?|lbs?|kgs?|kilos?|oz|mls?|reps?|dozen|fish|sheep|deer|inch|foot|degrees?|times?|grams?|staff|folks|guys)$/i;
+const CLK_LABEL = /\b(?:pages?|chapters?|verses?|episodes?|lines?|rows?|levels?|sizes?|grades?|ages?|aged|numbers?|steps?|rooms?|sets?|questions?|problems?|slides?|units?|lessons?|sections?|items?|exercises?|modules?|volumes?|books?|parts?|seasons?|weeks|days|years|gates?|seats?|aisles?|lanes?|routes?|candidates?|tables?|floors?|tracks?|psalms?|scenes?|phases?|stages?|kids|children|boys|girls|teens|toddlers|temperatures?|odds|scored?|ratio)\s+(?:(?:is|are|was|were|from)\s+)?$/i;
+const CLK_SCORE = /\b(?:won|lost|beat|score[ds]?|scoring|tied|losing|winning|odds|ratio)\b/i;
+const CLK_ON_DAY = '(?:' + CLK_DAY + "|today\\b|tonight\\b|tomorrow\\b|" + CLK_MON + '\\s+\\d{1,2}(?:st|nd|rd|th)?\\b|\\b\\d{1,2}(?:st|nd|rd|th)\\b|\\d{1,2}\\s+' + CLK_MON + ')';
+const CLK_SOON = /\b(?:at|by)\s+(?:half|quarter|noon|midnight|midday|\d{1,2}:\d{2}|\d{1,2}\s*[ap]\.?m\b)|\b\d{1,2}:\d{2}\b|\d\s*[ap]\.?m\b|\b(?:noon|midday|midnight)\b/i;
+const CLK_AT = new RegExp('\\b(?:at|by|from)\\s+(?:\\d{1,2}(?:\\.\\d{2})?(?![\\d:.]*\\d)|(?:' + CLK_HNAMES.join('|') + ')\\b)', 'gi');
+const clkTimeSaid = (s) => CLK_SOON.test(s) || [...s.matchAll(CLK_AT)].some((m) => clkEnds(s.slice(m.index + m[0].length), true));
+const CLK_NOT_EVENT = /^(?:buy|get|order|grab|pick\s+up|collect|add|bring|bake|cook|make|invite|take|give|send|reply|respond|write|read|print|pack|wash|drink|eat|feed|plant|water|lift|study|watch|review|finish|complete|do|learn|practice|sort|fold|paint|clean|call|text|email|e-mail|interview|use|try|need|mix|dilute|invoice|ship|sell|serve|hire|run|walk|jog|bike|swim)\b/i;
+function clkPairs(s) {
+  const out = [];
+  for (const m of s.matchAll(new RegExp(CLK_SPAN.source, 'gi'))) {
+    const [all, p, a, am, ap, b, bm, bp] = m, from = /^from/i.test(p), before = s.slice(0, m.index) + (from ? '' : p), after = s.slice(m.index + all.length), num = (x) => CLK_HNAMES.indexOf(x.toLowerCase()) + 1 || +x;
+    const x = { i: m.index + (from ? 0 : p.length), text: all.slice(from ? 0 : p.length), from, a: num(a), b: num(b), am: +(am || 0), bm: +(bm || 0), kind: null }; out.push(x);
+    const w = after.match(/^\s+([a-z'\u2019-]+)(?:\s+([a-z'\u2019-]+))?/i), many = (y) => !!y && !CLK_SMALL.test(y) && !new RegExp('^' + CLK_DAY + '$', 'i').test(y) && (CLK_COUNT_ONE.test(y) || (/^[a-z-]{3,}s$/i.test(y) && !CLK_NOTHINGS.test(y)));
+    if (!ap && !bp && !x.am && !x.bm && ((w && !CLK_SMALL.test(w[1]) && !new RegExp('^' + CLK_DAY + '$', 'i').test(w[1]) && (many(w[1]) || many(w[2]))) || (!from && CLK_LABEL.test(before)))) { x.kind = 'count'; continue; }
+    if (from || ap || bp || /\b(?:quarter|half|five|ten|twenty|minutes|\d{1,2})\s+(?:to|past|after|till?|before|of)\s+$|\b(?:at|by|around|about|until|till|before|after|between)\s+$/i.test(before) || new RegExp('\\b' + CLK_MON + '\\s*$', 'i').test(before) || new RegExp('^\\s*(?:of\\s+)?' + CLK_MON, 'i').test(after)) continue;   // "June 5 to 9" is days
+    const words = !/\d/.test(a), rest = before + ' # ' + after, apart = rest.split(/[,;]|\b(?:and|then)\b/i).some((y) => !y.includes('#') && new RegExp('\\d|\\b(?:' + CLK_HNAMES.join('|') + '|noon|midnight)\\b', 'i').test(y));   // "9 to 10 and gym at 5" is two things
+    if (words && (/^(?:five|ten)$/i.test(a) || /\d/.test(b))) continue;                // "ten to six" is 5:50
+    if (clkTimeSaid(rest)) { if (!apart) x.kind = 'count'; continue; }
+    const own = clkSetUp(before).replace(CLK_LEAD, ''), onDay = new RegExp(CLK_ON_DAY + '\\s*$', 'i').test(before), only = new RegExp('^\\s*(?:on\\s+|next\\s+|this\\s+)?' + CLK_ON_DAY + '\\s*$', 'i').test(own);
+    if (x.a < 1 || x.a > 12 || x.b < 1 || x.b > 12 || (x.a === 1 && x.b === 1) || apart || !new RegExp(CLK_ON_DAY + '|\\b(?:every|each)\\s+(?:week)?day\\b', 'i').test(rest) || !own.trim()) continue;
+    if (/\b(?:through|thru)\b/i.test(rest) || (rest.match(new RegExp(CLK_DAY, 'gi')) || []).length > 1 || [...s.matchAll(new RegExp(CLK_SPAN.source, 'gi'))].length > 1) continue;   // "Monday through Friday 9 to 5" is five days
+    if (/^\s*(?:remind\s+me|(?:set\s+)?(?:an?\s+)?reminder)\b/i.test(before) || CLK_SCORE.test(own) || /^(?:sleep|bed)\b/i.test(own) || /\b(?:for|of|with)\s+$/i.test(before) || ((x.b - x.a + 24) % 12 >= 10 || x.a === x.b) && !/\b(?:shift|work|hours|duty|open|on\s+call)\b/i.test(own) || /^(?:move|change|reschedule|push|switch|bump|swap)\b/i.test(own) || CLK_TELL.test(own) || clkOthers(before) || clkOthersFig(before)) continue;
+    if (!onDay && (CLK_NOT_EVENT.test(own) || CLK_AMOUNT.test(own) || CLK_LEVEL.test(own))) continue;
+    if (only && !/[a-z]/i.test(after)) continue;                                        // "Friday 9 to 11" and nothing else
+    if (clkEnds(after, true) || /^\s+(?:for|about|because|before|after|every|each)\b/i.test(after) || (only && /^\s+[a-z]/i.test(after))) { x.kind = 'time'; x.only = only; }
+  }
+  return out;
+}
+// "Friday 7 to 9 dinner with Ann" is read as "Friday dinner with Ann from 7 to 9"
+const clkFrom = (s) => { const x = clkPairs(s).find((y) => y.kind === 'time' && !y.am && !y.bm); return x && x.only && /^\s+[a-z]/i.test(s.slice(x.i + x.text.length)) ? s.slice(0, x.i) + s.slice(x.i + x.text.length).trim() + ' from ' + x.a + ' to ' + x.b : x ? s.slice(0, x.i) + 'from ' + x.a + ' to ' + x.b + s.slice(x.i + x.text.length) : s; };
+// put(all of it): what goes in place of each number of something
+const clkHide = (s, put) => { for (const x of clkPairs(s).filter((y) => y.kind === 'count').reverse()) s = s.slice(0, x.i) + put(x.text) + s.slice(x.i + x.text.length); return s; };
 function clkSpan(s) {
-  const m = s.match(CLK_SPAN); if (!m) return s;
+  const skip = clkPairs(s).filter((x) => x.kind === 'count'), m = [...s.matchAll(new RegExp(CLK_SPAN.source, 'gi'))].find((y) => !skip.some((x) => x.i >= y.index && x.i < y.index + y[0].length)); if (!m) return s;
   const [all, p, a, am, ap, b, bm, bp] = m, before = s.slice(0, m.index) + (/^from/i.test(p) ? '' : p), num = (x) => CLK_HNAMES.indexOf(x.toLowerCase()) + 1 || +x, h = num(a), e = num(b);
+  if (!/^from/i.test(p) && new RegExp('\\b' + CLK_MONS + '\\s*$', 'i').test(before)) return s;   // "Dinner June 5 to 9pm": the 5 is the day
   let after = s.slice(m.index + all.length);
   if (!bp && new RegExp('\\b(?:' + CLK_DAY + '|today\\b|tonight\\b|tomorrow\\b)', 'i').test(before)) after = after.replace(new RegExp('^\\s+(?:on\\s+)?(?:tomorrow|' + CLK_DAY + ')\\s+morning\\b', 'i'), '');   // "Friday from 10 to 6 Saturday morning": the end's day
   if (h < 1 || h > 12 || e < 1 || e > 12 || +(am || 0) > 59 || +(bm || 0) > 59 || (!/^from/i.test(p) && !/\d/.test(a)) || /^\s*(?:remind\s+me|(?:set\s+)?(?:an?\s+)?reminder)\b/i.test(before) || !(clkEnds(after, true) || CLK_NS_SAID.test(after))) return s;
   // which half: 0 morning, 1 afternoon or evening, null not said
   const half = (x, hour) => (!x ? null : /night/i.test(x) ? (hour >= 5 && hour < 12 ? 1 : 0) : /^\s*p|afternoon|evening/i.test(x) ? 1 : 0), words = (x) => /night|the|morning/i.test(x || '');
   let s1 = half(ap, h), e1 = half(bp, e); const night = CLK_NS_SAID.test(before + ' ' + after);
-  if (s1 === null) { if (night && h >= 6 && h <= 11 && !/\b(?:morning|afternoon)\b/i.test(before + after) && clkHalf(before, after, h) === 'pm') s1 = 1; else return s; }
+  if (s1 === null) { if (night && h === 12 && clkHalf(before, after, 12) === 'night') s1 = 0; else if (night && h >= 6 && h <= 11 && !/\b(?:morning|afternoon)\b/i.test(before + after) && clkHalf(before, after, h) === 'pm') s1 = 1; else { const x = bp && (clkHalf(before, after, h) || (h === 9 && clkHalf(before, after, 8))); if (!x || x === 'night') return s; s1 = e1 !== null && e % 12 !== h % 12 ? (e % 12 > h % 12 ? e1 : 1 - e1) : x === 'am' ? 0 : 1; } }   // "Morning run 7 to 9pm", "Book club 9 to 11am": what's said wins
   else if (!night && !(words(ap) && (bp || !/\b(?:morning|afternoon|evening|night)\b/i.test(after)))) return s;
-  const min = (x, y, z) => (x % 12) * 60 + +(y || 0) + z * 720, start = min(h, am, s1); let end = e1 === null ? (night && start >= 1080 ? clkNightEnd(start, min(e, bm, 0)) : null) : min(e, bm, e1);
+  const min = (x, y, z) => (x % 12) * 60 + +(y || 0) + z * 720, start = min(h, am, s1); let end = e1 === null ? (night && (start >= 1080 || (!ap && h === 12)) ? clkNightEnd(start, min(e, bm, 0)) : null) : min(e, bm, e1);
   const say = (t) => { const x = ((t % 1440) + 1440) % 1440, y = Math.floor(x / 60); return (y % 12 || 12) + (x % 60 ? ':' + String(x % 60).padStart(2, '0') : '') + (y < 12 ? 'am' : 'pm'); };
-  return s.slice(0, m.index) + (/^from/i.test(p) ? p : p + 'from ') + say(start) + ' to ' + (end === null ? b + (bm ? ':' + bm : '') : say(end)) + after;
+  return s.slice(0, m.index) + (/^from/i.test(p) ? p : p + 'from ') + say(start) + (night && !ap && h === 12 ? '\u0001' : '') + ' to ' + (end === null ? b + (bm ? ':' + bm : '') : say(end)) + after;
 }
 // A time in figures that belongs to something else: "the shop that opens at 8:30", "before they close at 4:45", "tell Dana the party is at 2:30".
 // Tighter than clkOthers, because a time in figures is nearly always the member's own: "Pick up Sam when school finishes at 3:15", "Ask Rob about the car at 3".
 function clkOthersFig(before) {
+  before = clkSetUp(before);
   const b = before.replace(/\s+$/, '').replace(/\s+(?:at|by|from|around|about)$/i, ''), c = b.slice(Math.max(b.lastIndexOf(','), b.lastIndexOf(';')) + 1), own = b.replace(CLK_LEAD, '');
   if (/\b(?:that|which|who|before\s+(?:it|they|the)|after\s+(?:it|they|the))\b.*\b(?:open|close|shut|lock|end|finish)(?:s|es|d|ed)?(?:\s+up)?$/i.test(c)) return true;
   if (/^(?:call|phone|ring|fix|find|look|get|buy|order|pick)\b.*\b(?:that|which|who)\b.*\b(?:start|begin|leave|arrive|live)(?:s|d|ed)?$/i.test(own)) return true;
@@ -8476,6 +8586,7 @@ const VA_MW = '(oh[\\s-]+five|five|ten|fifteen|twenty[\\s-]five|twenty|thirty[\\
 const VA_CLOCK = "\\d{1,2}(?::\\d{2})?\\s*(?:[ap]m\\b)?";
 function vaClockWords(s) {
   if (!s) return s;
+  s = clkWordTimes(String(s));   // brief 2307: "Soccer Wednesday six thirty to eight"
   const hr = w => VA_HOURS[String(w).toLowerCase()] || +w;
   const mn = w => VA_MINS[String(w).toLowerCase().replace(/[\s-]+/g, ' ')] || +w;
   const at = (h, m) => { const x = ((hr(h) % 12) * 60 + m + 720) % 720; return (Math.floor(x / 60) || 12) + ':' + String(x % 60).padStart(2, '0'); };
@@ -8497,7 +8608,7 @@ function vaClockWords(s) {
   // a range: "from nine to five", "from 2:30 to four", "at 5:45 until seven thirty"
   s = s.replace(new RegExp('\\b(from)\\s+(' + VA_HW + ')(?=(\\s+(?:to|until|till)\\s+(?:\\d|noon\\b|midday\\b|midnight\\b|' + VA_HW + ').*)$)', 'gi'), (...a) => { const b = a[a.length - 1].slice(0, a[a.length - 2]); return !clkOthers(b) && !CLK_AMOUNT.test(b.replace(CLK_LEAD, '')) && !CLK_LEVEL.test(b) && clkEnds(a[3], true) ? 'from ' + hr(a[2]) : a[0]; });
   s = s.replace(new RegExp('((?:\\bfrom\\s+' + VA_CLOCK + '|\\b\\d{1,2}:\\d{2}\\s*(?:[ap]m\\b)?|\\b\\d{1,2}\\s*[ap]m\\b)\\s*(?:to|until|till)\\s+)(' + VA_HW + ')(?:[\\s-]+' + VA_MW + ')?', 'gi'), (...a) => { const str = a[a.length - 1], off = a[a.length - 2], b = str.slice(0, off); return clkEnds(str.slice(off + a[0].length), true) && !CLK_AMOUNT.test(b.replace(CLK_LEAD, '')) && !CLK_LEVEL.test(b) ? a[1] + (a[3] ? at(a[2], mn(a[3])) : hr(a[2])) : a[0]; });
-  return vaPartOfDay(clkSpan(s));   // brief 2024: "night shift from 10 to 6" is 10pm to 6am
+  return vaPartOfDay(clkSpan(clkFrom(s)));   // brief 2024: "night shift from 10 to 6" is 10pm to 6am; 2146: "Dinner Friday 7 to 9" is "from 7 to 9"
 }
 // Lines that go to Notes, the day's focus or a ticked habit keep going there, whatever number is in them ("Remember the gate code is ten past
 // five backwards", "I went for a run at half past six").
@@ -8517,6 +8628,7 @@ function vaNotClock(s, held) {
   const n = '(?:\\d{1,5}|' + VA_HW + ')', to = '(?:\\s*(?:to|or|[-\u2013])\\s*' + n + ')?';
   const keep = x => { if (!held || held.length > 9) return ' # '; held.push(x.trim()); return ' \u0002' + 'qrstuvwxyz'[held.length - 1] + '\u0002 '; }, hide = (m, p) => p + keep(m.slice(p.length));
   s = clkMoney(s, x => keep(x).trim());
+  s = clkHide(s, keep);   // brief 2146: "Run 3 to 5 miles at 6:30"
   s = s.replace(new RegExp('\\b(at|from)\\s+' + n + to + '\\s*(?=(?:' + VA_UNITS + '|below|above)(?![a-z]))', 'gi'), hide)
     .replace(new RegExp('\\b(at|from)\\s+' + n + to + '\\s+(?=(?:(?!(?:on|in|by|at|for|with|to|and|near|the|a|an|my|our|his|her|from|of|off|until|till)\\b)[a-z\'\u2019.]+\\s+){1,3}' + VA_STREET + '\\b)', 'gi'), hide)
     .replace(/\b(at|from)\s+(?:2[5-9]|[3-9]\d)(?!\d|\s*[:.]\s*\d)/gi, hide)   // "at 78": there's no such hour
@@ -8549,7 +8661,7 @@ function vaPartOfDay(s) {
     const before = str.slice(0, off), after = str.slice(off + m.length), h = VA_HOURS[String(h1 || h2 || h3).toLowerCase()] || +(h1 || h2 || h3); if (!(h >= 1 && h <= 12)) return m;
     if (byWord) {
       if (clkOthers(before) || clkOthersFig(before) || /^\s*(?:at|from)\s+#/i.test(vaNotClock(m + after))) return m;   // not the member's own time, so the next one counts
-      done = true; const half = clkHalf(before, after, h); return half ? (a || '') + h + (m1 || m2 || '').replace('.', ':') + half : m;
+      done = true; const half = clkHalf(before, after, h); return half ? (a || '') + h + (m1 || m2 || '').replace('.', ':') + (half === 'night' ? 'am\u0001' : half) : m;
     }
     if (!m1 && !m2 && !oc && !h3 && !clkEnds(after, true)) return m;   // "at 7 Eleven", "at five guys"
     const ap = am ? 'am' : noonOn ? (h === 12 || h <= 6 ? 'pm' : '') : h === 12 || (tonight && h <= 3) ? 'am\u0001' : h >= 4 ? 'pm' : '';
@@ -8582,7 +8694,13 @@ function vaNoLengths(t) {
 // "$54.20", "$4.50", "72.80" (no hour 72), "4.50 dollars". Before this, "Spent $54.20 on groceries" and
 // "Petrol 72.80" were saved as appointments at 09:20 and 09:00 and never reached the budget sheet.
 // 10 Dec 2026: the sentence with its dates taken out, for the budget check only ("pay the insurance on June 30" is not $30).
+// brief 2307: "Dentist the 21st 9 to 10" goes on the 21st, as "on the 21st" does. It went on the open day, with the date left in its name.
+function vaOnThe(s) {
+  s = s.replace(new RegExp('\\b(' + CLK_MONS + ')\\s+the\\s+(?=\\d{1,2}(?:st|nd|rd|th)\\b)', 'gi'), '$1 ');   // "January the 21st"
+  return clkDates(s) ? s : s.replace(/(^|\s)(the\s+\d{1,2}(?:st|nd|rd|th))(?=\s*(?:$|[,.])|\s+(?:at|from|between|until|till|with|for|\d|\u0002))/gi, (m, a, d, i) => (/(?:^|\s)(?:on|of|by|to|from|for|until|till|before|after|through|thru|and|or|since|about)$/i.test(s.slice(0, i)) || /^\s*(?:to|through|thru|and|or)\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)/i.test(s.slice(i + m.length)) ? m : a + 'on ' + d));
+}
 function vaNoDates(t) {
+  const vaR = clkDates(String(t)); if (vaR) t = String(t).slice(0, vaR.i) + ' ' + String(t).slice(vaR.i + vaR.text.length);   // brief 2307: "Trip March 3 to 7" has no money in it
   return String(t)
     .replace(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\b/gi, ' ')
     .replace(/\b(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/gi, ' ')
@@ -8620,6 +8738,7 @@ function processVoice(text) {
   // "Add" — add outranks the name Ed at ~1000:1 in this app, and a genuine
   // "Ed…" recording as an add is the accepted cost. Only the leading position
   // is rewritten: "meet Ed at 3pm" keeps its Ed (and lands as the appointment).
+  CLK_DAYS.today = dateKey(new Date()); CLK_DAYS.page = viewingDate; CLK_DAYS.rem = false;   // brief 2307: is it a weekday?
   text = text.replace(/^\s*ed\b[,.:;]?\s*/i, 'Add ');
   text = text.replace(/^\s*(?:and|ad)\b/i, 'Add');
   const heardAs = text;
@@ -8727,6 +8846,8 @@ function processVoice(text) {
   if ((hasClockTime || vfpAllDay || vaApptWins) && !explicitRoute) {
     const vaHeld = [];
     let text = vaNotClock(apText, vaHeld), t = vaNotClock(apT, []);   // this branch only; every other branch keeps the words as heard
+    text = vaOnThe(text); t = vaOnThe(t);
+    { const a = clkDates(text), b = clkDates(t); if (a && b && vaHeld.length < 10) { vaHeld.push(a.text); text = text.slice(0, a.i) + ' \u0002' + 'qrstuvwxyz'[vaHeld.length - 1] + '\u0002 ' + text.slice(a.i + a.text.length); t = t.slice(0, b.i) + b.one + t.slice(b.i + b.text.length); } }   // brief 2307: "June 5 to 9" stays whole; the day is the first one
     const vaAllDay = !hasClockTime;   // 10 Dec: an appointment or meeting with no time heard is all day
     const toMin = (h, m) => h * 60 + m;
     const fromMin = tot => { tot = ((tot % 1440) + 1440) % 1440; return `${String(Math.floor(tot/60)).padStart(2,'0')}:${String(tot%60).padStart(2,'0')}`; };
@@ -9344,6 +9465,7 @@ function voiceCreateTask(text, t) {
       const tdM2 = t.match(new RegExp('(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + tdMonthRe, 'i'));
       if (tdM2) { tdDay = parseInt(tdM2[1]); tdMon = tdMonths[tdM2[2].slice(0,3).toLowerCase()]; }
     }
+    const vaR = clkDates(t); if (vaR) { tdMon = vaR.mon; tdDay = vaR.day; }   // brief 2307: "Vacation June 5 to 9" goes on June 5, with its words whole
     const tdWd = t.match(/\b(?:next\s+|this\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
     const vaNwModeT = (tdWd && nextWeekMatch) ? (/^\s*(?:(?:add|put|new|schedule|book)\s+)?(?:(?:a|an)\s+)?(?:(?:task|to-?do)\s+(?:to\s+)?)?(?:plan|review|prep|prepare|organi[sz]e|map\s+out|sort\s+out|outline|look\s+at|go\s+over|think\s+about|get\s+ready\s+for)\s+(?:for\s+)?next\s+week\b/i.test(t) ? 'title' : 'week') : null;   // brief 0243 §3
     const stripTdDate = s => s
@@ -9353,6 +9475,7 @@ function voiceCreateTask(text, t) {
       .replace(/\s{2,}/g,' ').trim();
 
     clean = clean.replace(new RegExp('\\b(tomorrow|(?:on\\s+)?(?:next\\s+|this\\s+)?' + CLK_DAY + ')\\s+(morning|afternoon|evening|night)(?=\\s*(?:$|[.,;:!?]|(?:and|then|to|with|before|after|for|at|by|about|from)\\b))', 'i'), (m, d, p) => d + (/night/i.test(p) ? ' at night' : ' in the ' + p));   // "Call Rob tomorrow morning": the day comes off, "in the morning" stays
+    const vaWhole = (clkDates(clean) || {}).text || (clean.match(new RegExp('\\b' + CLK_DAY + '\\s*(?:to|through|thru|until|till|[-\\u2013])\\s*' + CLK_DAY, 'i')) || [])[0]; if (vaWhole) clean = clean.replace(vaWhole, '\u0004');   // "Trip Friday to Sunday" too
     const cleanBeforeDate = clean;
     if (tomorrowMatch) {
       const d = new Date(today); d.setDate(today.getDate() + 1);
@@ -9408,6 +9531,8 @@ function voiceCreateTask(text, t) {
     // 24 Dec 2026 (brief 2320 §5): "call the roofer Wednesday, get the quote" → "call the roofer, get the quote", not
     // "roofer , get". A comma left doubled, standing alone, or at either end where the date came out goes too.
     if (clean !== cleanBeforeDate) clean = clean.replace(/\s*,(?:\s*,)+/g, ',').replace(/\s+,/g, ',').replace(/^\s*,\s*/, '').replace(/\s*,\s*$/, '');
+
+    if (vaWhole) clean = clean.replace('\u0004', vaWhole);
 
     // Free plan: 5 tasks a day, the same check addTask() makes (Pricing v10.2.1 §5), on the
     // day the spoken task would land. Nothing captured is lost: the toast carries the words
@@ -17741,7 +17866,7 @@ function ensureNotifyPermission() {
 }
 
 // brief 2024: "in the evening" typed or said in the box fills in the date and time, by the same reading as the microphone, until the member picks their
-// own. remOwn: what was there when it opened, or after the last one was added; remSet: what the words put there. Not for a reminder on an appointment, task or note.
+// own. Brief 2146: so does any other time or day ("tomorrow at 3pm", "in 20 minutes"). If taking the time out would break the sentence, the words stay as typed. remOwn: what was there when it opened, or after the last one was added; remSet: what the words put there. Not for a reminder on an appointment, task or note.
 let remOwn = null, remSet = null;
 function remFields(v) {
   const dEl = document.getElementById('rem-date'), tEl = document.getElementById('rem-time');
@@ -17754,6 +17879,7 @@ function remReadPart() {
   const text = document.getElementById('rem-text').value, p = text.trim() ? parseReminderVoice(text) : null;
   if (p && p.part) remSet = remFields({ d: dateKey(p.when), t: `${String(p.when.getHours()).padStart(2,'0')}:${String(p.when.getMinutes()).padStart(2,'0')}` });
   else if (remSet) { remFields(remOwn); remSet = null; }
+  if (p && /(?:^|\b(?:is|are|was|the|an?|on|for|at|by|of|and|with|to|my|our|before|until|from|in))$/i.test(p.text)) p.text = text.trim();
   return remSet ? p : null;
 }
 function openReminders() {
@@ -18195,7 +18321,7 @@ function parseReminderVoice(text) {
   // "in the evening at half past eight": the time first, so it's read
   text = text.replace(new RegExp('^(\\s*(?:please\\s+)?(?:remind\\s+me|(?:set\\s+)?(?:an?\\s+)?reminder)\\s+(?:(?:on\\s+)?(?:tomorrow|' + CLK_DAY + ')\\s+)?)(?:in\\s+the\\s+|this\\s+)?(morning|afternoon|evening|night)\\s+(at\\s+(?:(?:half\\s+past|(?:a\\s+)?quarter\\s+(?:past|after|to|till?|of)|(?:five|ten|twenty(?:[\\s-]five)?)\\s+(?:past|after|to|till?))\\s+' + VA_HOUR + '|' + VA_HW + '[\\s-]+' + VA_MW + '))\\b', 'i'),
     (m, a, p, b) => a + b + (/night/i.test(p) ? ' at night' : ' in the ' + p));
-  const said = !!vaRemPart(text);
+  const said = !!vaRemPart(text); CLK_DAYS.today = CLK_DAYS.page = dateKey(new Date()); CLK_DAYS.rem = true;
   // 25 Dec 2026 (Management, 15:44): the same reading as an appointment: times in words, "at 5", noon, midnight, tonight, and 1 to 6 with no am or
   // pm said is the afternoon. Before, "at quarter to six" was set for an hour from now, and "at 5:45" for 5:45 the next morning.
   // A time in figures with its am or pm is the reminder's own, so words after it are left ("at 3pm to say dinner is at half past six").
@@ -18205,11 +18331,12 @@ function parseReminderVoice(text) {
   const part = vaRemPart(text);
   if (/\btomorrow\s+(?:morning|afternoon|evening|night)\b|day\s+(?:morning|afternoon|evening|night)\b/i.test(text)) text = vaDropPart(text);
   const t0 = text.toLowerCase(); text = text.replace(/am\u0001/g, 'am');
-  const t = ' ' + text.toLowerCase() + ' ';
+  const vaR = clkDates(text), t = ' ' + (vaR ? text.slice(0, vaR.i) + vaR.one + text.slice(vaR.i + vaR.text.length) : text).toLowerCase() + ' ';
+  if (vaR && remHeld.length < 10) { remHeld.push(vaR.text); text = text.slice(0, vaR.i) + ' \u0002' + 'qrstuvwxyz'[remHeld.length - 1] + '\u0002 ' + text.slice(vaR.i + vaR.text.length); }   // brief 2307: "about the trip June 5 to 9"
   const now = new Date();
   const numWords = { a:1, an:1, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, half:0.5 };
   const toNum = w => { const s = String(w).toLowerCase(); return numWords[s] != null ? numWords[s] : (isNaN(+s) ? 1 : +s); };
-  let when = null, remMorning = false;
+  let when = null, remMorning = false, daySaid = false;
 
   const relHalf = /\bin\s+half\s+an?\s+hour\b/.test(t) || /\bin\s+30\s*min/.test(t);
   const REM_MINW = '(?:twenty|thirty|forty|fifty)(?:[\\s-]+(?:one|two|three|four|five|six|seven|eight|nine))?|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen';
@@ -18235,7 +18362,9 @@ function parseReminderVoice(text) {
   const atMatch = t.match(/\bat\s+(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/i);
   // An hour on its own, noon and midnight, by the same rule as an appointment (clkIsTime): "cook for 6" and "the gate that locks at noon" aren't the time to remind.
   let atBare = t.match(/(?:\b(?:at|by)|^\s*(?:set\s+(?:an?\s+)?)?reminder\s+for)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b(\s+o'?\s*clock\b)?/i);
-  if (atBare) { const b = t.slice(0, atBare.index), a = t.slice(atBare.index + atBare[0].length); if (!(+atBare[1] <= 12 || VA_HOURS[atBare[1]]) || clkOthers(b) || (!atBare[2] && (!clkEnds(a, true) || CLK_RANGE.test(a) || CLK_LEVEL.test(b)))) atBare = null; }
+  // brief 2146: "to buy milk and eggs at 5" is their own time; only "to tell Dana the party is at 5" isn't
+  const others = b => clkOthersFig(b) || (CLK_TELL.test(b.replace(CLK_LEAD, '')) && /['\u2019]s\s*$/.test(b)) || clkOthers(b.replace(CLK_LEAD, '').replace(CLK_TELL, 'do'));
+  if (atBare) { const b = t.slice(0, atBare.index), a = t.slice(atBare.index + atBare[0].length); if (!(+atBare[1] <= 12 || VA_HOURS[atBare[1]]) || others(b) || (!atBare[2] && (!clkEnds(a, true) || CLK_RANGE.test(a) || (CLK_LEVEL.test(b) && (/^\s*by\b/i.test(atBare[0]) || /\b(?:thermostat|oven|stove|burner|heat(?:er|ing)?|temp(?:erature)?|volume|price|rate|level|brightness|fan|a\/?c|speed|dial|limit|budget)\b/i.test(b)))))) atBare = null; }   // "change the air filter at 9" is a time; "set the oven at 4" isn't
   let atWord = t.match(/(?:\b(?:at|by|around|about|today|tonight|tomorrow|day)\s+)(noon|midday|midnight)\b/i);
   if (atWord && clkOthers(t.slice(0, atWord.index))) atWord = null;
   let clock = atMatch ? parseClock(atMatch[1]) : parseClock(t);
@@ -18266,6 +18395,8 @@ function parseReminderVoice(text) {
     else if (inDays) { d.setDate(d.getDate() + toNum(inDays[1])); dateSet = true; }
     else if (mnMon != null && mnDay) { d = new Date(now.getFullYear(), mnMon, mnDay); if (d < todayMid) d.setFullYear(d.getFullYear() + 1); dateSet = true; }
     else if (wd) { const target = dayNames[wd[1]]; let diff = (target - d.getDay() + 7) % 7; if (diff === 0) diff = 7; d.setDate(d.getDate() + diff); dateSet = true; }
+    // "plan tomorrow's lunch" names a lunch, not a day to be reminded (only the Reminders box asks)
+    daySaid = dateSet && new RegExp('\\b(?:tomorrow|next\\s+week|in\\s+\\w+\\s+days?|' + CLK_DAY + ')|' + CLK_MON.slice(0, -2) + '\\s+\\d|\\d(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + CLK_MON, 'i').test(t.replace(/\b\w+['\u2019]s\b/g, ''));
     if (clock) d.setHours(clock.h + (night ? 24 : 0), clock.mins, 0, 0);   // midnight on a named day is that night
     else d.setHours(part ? part.hour : 9, 0, 0, 0);
     if (!dateSet && clock && d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1); // time already passed today → tomorrow
@@ -18302,15 +18433,15 @@ function parseReminderVoice(text) {
     .replace(/\b\d{1,2}\s*(?:am|pm)\b/gi, '')
     .replace(new RegExp('\\b(?:on\\s+)?(?:the\\s+)?' + monthReC + '\\s+\\d{1,2}(?:st|nd|rd|th)?\\b', 'gi'), '')
     .replace(new RegExp('\\b(?:on\\s+)?(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + monthReC + '\\b', 'gi'), '')
-    .replace(/\b(?:on\s+)?(?:next\s+|this\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/gi, '')
-    .replace(/\b(today|tonight|tomorrow|this evening|this morning|this afternoon|next week)\b/gi, '')
+    .replace(/\b(?:on\s+)?(?:next\s+|this\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b(?!['\u2019]s\b)/gi, '')
+    .replace(/\b(today|tonight|tomorrow|this evening|this morning|this afternoon|next week)\b(?!['\u2019]s\b)/gi, '')   // brief 2146: "plan tomorrow's lunch" keeps its words
     .replace(/\b(at|to|on|for)\s*$/gi, '')
     .replace(/^\s*(to|that|about)\s+/i, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
   clean = vaPutBack(clean, remHeld);
   if (!clean || (part && /^remind\s+me$/i.test(clean))) clean = 'Reminder';
-  return { text: clean, when, part: said, night: night && !relTook && !relHalf && !relMin && !relHr };
+  return { text: clean, when, part: said || !!(clock || relAndHalf || relQtr || relWord || relHalf || relMin || relHr || daySaid) || /\btonight\b(?!['\u2019]s\b)|\bin\s+the\s+morning\b/.test(t), night: night && !relTook && !relHalf && !relMin && !relHr };
 }
 
 // 16 Dec 2026 (App Room): a reminder card sits above everything at the top of the screen, where the app's messages
