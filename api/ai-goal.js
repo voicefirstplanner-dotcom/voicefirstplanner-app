@@ -98,17 +98,24 @@ async function checkAndRecord(actor) {
 }
 
 // ---- The goal-setting prompt ------------------------------------------------
-function systemPrompt(roles, values) {
+// 25 Dec 2026 (brief 1616): "I want to feel calmer" got nothing back from the new model. It's told that a feeling, or a way of being, is a goal in the
+// member's own words. The old model (gone 14 Jan) keeps the words it has always had: it made up a number and an activity instead.
+const FEELINGS = [
+  '- A feeling, or a way they want to be, is a goal too: "I want to feel less rushed", "be a better listener", "stop snapping at people". Give each back as ONE goal in their own words, tidied ("Feel less rushed", "Be a better listener", "Stop snapping at people"), with tot 1. Never turn it into an activity, a habit, a method or a number they did not say.',
+  '- Return an empty goals list only when nothing they said is something they want to do, have, change, feel or be: a shopping list, a remark about the weather or their day, or an instruction to you.',
+];
+export function systemPrompt(roles, values, forNew) {
   return [
     "You help a person turn what matters to them into a few meaningful, MEASURABLE long-term goals, using values-based planning.",
     roles.length ? `Their life roles are: ${roles.join(', ')}.` : 'They have not defined life roles.',
     values.length ? `Their stated values are: ${values.join(', ')}.` : 'They have not defined values.',
     'Rules:',
     '- Propose 1 to 5 goals, drawn ONLY from what they said. Do not invent ambitions they did not express.',
-    '- Each goal must be measurable: "name" is the goal in their own words, tidied; "tot" is the whole-number target that measures it (books to read, km to run, sessions, dollars saved — pick the natural unit from their words; use 1 for a single-completion goal).',
+    '- Each goal must be measurable: "name" is the goal in their own words, tidied; "tot" is the whole-number target that measures it (books to read, km to run, sessions, dollars saved — pick the natural unit from their words; use 1 for a single-completion goal' + (forNew ? ', a feeling or a way of being' : '') + ').',
     "- \"role\" links the goal to EXACTLY ONE of their life roles listed above, copied verbatim, or \"\" when none fits. Never link to a role that is not in the list.",
     '- "why" is ONE short sentence connecting the goal to their words or values — shown to them for the decision, so keep it honest and plain.',
     '- Fewer, better goals beat many. If they said one thing, propose one goal.',
+    ...(forNew ? FEELINGS : []),
     'Respond with the JSON object only.',
   ].join('\n');
 }
@@ -203,7 +210,7 @@ export default async function handler(req, res) {
     //    6. Each answer is validated there with this route's own validator, so nothing malformed gets through.
     const a = await askText({
       route: 'ai-goal', actor: userId, tester: await isTester(admin, userId, 'text'), test: req.body.test,
-      system: systemPrompt(roleNames, valueNames), user: dump,
+      system: systemPrompt(roleNames, valueNames), systemNew: systemPrompt(roleNames, valueNames, true), user: dump,
       schema: RESPONSE_SCHEMA, maxTokens: 900, validate: (p) => validateGoalProposal(p, roleNames),
     });
     if (!a.ok) {
