@@ -264,6 +264,18 @@ function settle(a, o) {
   return { appointment: a.allDay ? a : { ...a, timeStart: '', timeEnd: '', allDay: true } };
 }
 
+// 25 Dec 2026 (after brief 1303): an end after midnight, by the app's own rule for one that's typed (apEndOk, index.html; change both
+// together): up to 12 hours, or from 5pm until noon the next day. 10pm to 6am and 8pm to midnight are kept, 3pm to 4am isn't.
+export function endOk(s, e) {
+  const m = (v) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
+  return m(e) >= m(s) || (m(e) + 24 * 60 - m(s) <= 12 * 60) || (m(s) >= 17 * 60 && m(e) <= 12 * 60);
+}
+
+// "Dinner 7 to 9" answered as 19:00 to 09:00 is a slip, not a night: the same end 12 hours later would fit the same evening, and
+// nobody said a morning. The end is left empty, as it always was.
+const MORNING_SAID_RE = new RegExp(`(?:\\d|\\bone|\\b${HOUR})\\s*a\\.?\\s?m\\b|\\b0\\d:\\d\\d|\\b(?:morning|overnight|night shift|next day|noon|midday|sunrise|dawn)\\b`, 'i');
+const slipped = (s, e, said) => e < s && !!said && Number(e.slice(0, 2)) * 60 + Number(e.slice(3)) + 12 * 60 > Number(s.slice(0, 2)) * 60 + Number(s.slice(3)) && !MORNING_SAID_RE.test(said);
+
 // Exported for the test harness. Returns { tasks, appointments } or null when
 // the payload is unusable. Individually broken items are dropped, not "fixed".
 // said: the member's own words. onMoved: told how many appointments became tasks or all-day (for the log).
@@ -295,10 +307,11 @@ export function validateProposal(raw, today, said = '', onMoved) {
     if (snapped) date = snapped;
     const allDay = a.allDay === true;
     let timeStart = (typeof a.timeStart === 'string' && TIME_RE.test(a.timeStart)) ? a.timeStart : '';
-    let timeEnd   = (typeof a.timeEnd   === 'string' && TIME_RE.test(a.timeEnd))   ? a.timeEnd   : '';
+    const end = a.timeEnd === '24:00' ? '00:00' : a.timeEnd;            // midnight, the other way to write it
+    let timeEnd   = (typeof end === 'string' && TIME_RE.test(end)) ? end : '';
     if (allDay) { timeStart = ''; timeEnd = ''; }
     if (!allDay && !timeStart && timeEnd) { timeStart = timeEnd; timeEnd = ''; }
-    if (timeStart && timeEnd && timeEnd <= timeStart) timeEnd = '';
+    if (timeStart && timeEnd && (timeEnd === timeStart || !endOk(timeStart, timeEnd) || slipped(timeStart, timeEnd, said))) timeEnd = '';
     const checked = {
       title, date, timeStart, timeEnd,
       with: clean(a.with, MAX_FIELD),
