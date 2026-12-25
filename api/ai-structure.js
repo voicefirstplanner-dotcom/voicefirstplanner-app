@@ -346,7 +346,7 @@ const CLK_TITLE_JOB = /^(?:book|reserve|sign\s+up|register|enroll?|cancel|confir
 const CLK_TITLE_THING = /^\s+(?:sickness|star|glory|after|dew|gowns?|dress(?:es)?|wear|bags?|clutch|suits?|shoes|attire|primrose)\b|^(?:\s+[\w'\u2019]+){1,2}?\s+(?:prep|preparations?|planning|plans?|shopping|supplies|stuff|tickets?|registration|enrol?lment|sign-?ups?|invitations?|invites?|payment|fees?|set-?up|rehearsals?)\b/i;
 // brief 2307: "Book club Thursday 7 to 9" is the evening: a club, choir, rehearsal or practice, bowling and a PTA meeting, from 5 to 9 on a weekday; poker and
 // trivia on any day. CLK_DAYS is set by the caller: today, and the day the line goes on when it doesn't say one. No date at all counts as a weekday.
-const CLK_DAYS = { today: '', page: '', rem: false };   // rem: a reminder, where setting it up is the job
+const CLK_DAYS = { today: '', page: '', rem: false, years: {} };   // rem: a reminder, where setting it up is the job
 const CLK_MONS = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?', CLK_MON3 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 function clkWeekend(s) {
   const at = (key, plus) => (key ? (new Date(key + 'T12:00:00Z').getUTCDay() + plus) % 7 : 1), t = CLK_DAYS.today, out = (d) => d === 0 || d === 6;
@@ -435,6 +435,113 @@ function clkDates(s) {
   if (a < 1 || a > 31 || b < 1 || b > 31 || ((!m[3] || mon(m[3]) === first) && b <= a && !(!m[5] && a > 20 && b < 10))) return null;   // "Dec 28 to 3" runs into January
   return { i: m.index, text: m[0], mon: first, day: a, one: (m[1] || m[7]) + ' ' + a };
 }
+// brief 0508: two ways a day was missed. "the 21st" on its own, and a day in front of its month with a time after it.
+// "Dinner 5 June 7 to 9pm" is read as "Dinner June 5 7 to 9pm": the 7 was taken for the day. Not "at 3 March 10 to 11" or "Week 3 March 10 to 11".
+const CLK_DAY_MON = new RegExp('(^|[\\s,;(])((?:on\\s+)?(?:the\\s+)?)(\\d{1,2})(st|nd|rd|th)?\\s+(?:of\\s+)?(' + CLK_MONS + '),?\\s+(?=(?:from\\s+)?(\\d{1,2})(?!\\d)([:.]\\d{2}(?!\\d)|\\s*[ap]\\.?\\s?m\\b)?(\\s*(?:to|until|till|through|[-\\u2013])\\s*(?:(\\d{1,2})(?:[:.]\\d{2})?(?!\\d)|noon\\b|midday\\b|midnight\\b))?)', 'gi');
+const CLK_YEAR = new RegExp('\\b(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(' + CLK_MONS + ')|(' + CLK_MONS + ')\\s+(\\d{1,2})(?:st|nd|rd|th)?),?\\s+(20\\d{2})\\b(?!\\s*[:.]\\d)', 'gi');
+// "5 June 7 people": a day in front of its month, then how many are coming
+const CLK_DAY_WHO = new RegExp('(^|[\\s,;(])((?:on\\s+)?(?:the\\s+)?)(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(' + CLK_MONS + '),?\\s+(?=\\d{1,3}\\s+(?:people|persons?|guests?|kids|children|adults|friends|players|students|guys|men|women)\\b)', 'gi');
+function clkMonthFirst(s) {
+  s = String(s).replace(new RegExp('\\b(' + CLK_MONS + ')\\s+the\\s+(?=\\d{1,2}(?:st|nd|rd|th)\\b)', 'gi'), '$1 ');   // "May the 4th"
+  // the year comes out of the words, and clkYear puts it on the day: "Dinner 5 June 2028" went on June 20. A year that's gone stays in them.
+  s = s.replace(CLK_YEAR, (m, d1, m1, m2, d2, y) => {
+    const t = CLK_DAYS.today, mon = m1 || m2, k = CLK_MON3.indexOf(mon.slice(0, 3).toLowerCase()), day = +(d1 || d2), md = String(k + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0'); if (!t || day < 1 || day > 31) return m;
+    if (y + '-' + md < t || +y > +t.slice(0, 4) + 20) return mon + ' ' + day + ' ' + y;
+    CLK_DAYS.years[md] = +y; return mon + ' ' + day;
+  });
+  s = s.replace(CLK_DAY_WHO, (m, a, on, d, mon) => (+d >= 1 && +d <= 31 ? a + (/^on/i.test(on) ? 'on ' : '') + mon + ' ' + d + ' ' : m));
+  return s.replace(CLK_DAY_MON, (m, a, on, d, nth, mon, h, own, range, e, i) => {
+    const before = s.slice(0, i) + a;
+    if ((!own && !range) || +d < 1 || +d > 31 || +h < 1 || +h > 12 || (e && (+e < 1 || +e > 12)) || /\b(?:to|until|till|through|and|or)\s*$|[-\u2013]\s*$/i.test(before) || (!nth && +d <= 12 && !on && !own && (CLK_LABEL.test(before) || /\b(?:at|by|from|around|about|before|after|between|past|week|day|part|round|heat|race|game|match|session|class|unit|flight|bus|gate|no\.?|#)\s*$/i.test(before)))) return m;
+    return a + (/^on/i.test(on) ? 'on ' : '') + mon + ' ' + d + ' ';
+  });
+}
+// The day of the month with no month: { i, text, key: '2027-02-05', one: 'February 5', keep } or null. It's the next one to come, today included, and skips a month
+// without it. keep: a second day is said with it ("the 1st and the 15th"), so the words stay. o.rem: a reminder, or the Reminders box, where "the 21st" can open the line.
+// Not a day: "the 5th person", "read the 3rd", "by the 5th", "for the 21st", "Henry the 8th". "On the 21st" in a task or an appointment was right already.
+const CLK_NTHS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
+const clkNthOf = (w) => { const x = w.toLowerCase().split(/[\s-]+/); return parseInt(w, 10) || (x[1] ? (x[0] === 'thirty' ? 30 : 20) + CLK_NTHS.indexOf(x[1]) + 1 : x[0] === 'thirtieth' ? 30 : CLK_NTHS.indexOf(x[0]) + 1); };
+const CLK_THE_NTH = new RegExp("(^|[\\s,;:])((?:on\\s+)?(?:(?:" + CLK_DAY.replace('days?\\b', 'day') + "),?\\s+)?(?:on\\s+)?the\\s+(\\d{1,2}(?:st|nd|rd|th)|(?:twenty|thirty)[\\s-]+(?:" + CLK_NTHS.slice(0, 9).join('|') + ')|' + CLK_NTHS.join('|') + '|thirtieth)(?![a-z\\d-])(?:\\s+of\\s+(?:the|this|next|every|each)\\s+month\\b|\\s+next\\s+month\\b)?)', 'gi');
+const CLK_NTH_MORE = /^\s*(?:,\s*)?(?:and|or|to|through|thru|until|till|&|[-\u2013])\s*(?:the\s+)?\d{1,2}(?:st|nd|rd|th)\b/i;
+const CLK_NTH_ENDS = new RegExp('^\\s*(?:$|[,.;:!?)]|\\u0002)|^\\s+(?:at|from|between|until|till|with|for|to|on|as|about|that|and|then|but|before|after|because|so|if|when|while|please|by|around|every|each|noon|midday|midnight|\\d|(?:in\\s+the\\s+|this\\s+)?(?:morning|afternoon|evening|night)\\b)', 'i');
+const CLK_NTH_NOT = /(?:^|\s)(?:on|of|by|to|from|for|until|till|before|after|through|thru|and|or|since|about|is|are|was|were|be|been|than|as|at|in|with|within|past|over|under|between|not|except|either|both|versus|vs|which|that|this|like|via|per|due|starting|starts?|beginning|begins?|ending|ends?|effective|the|a|an|my|our|his|her|their|(?:who|what|it|that|he|she)['\u2019]s)$/i;
+const CLK_NTH_DO = /^(?:choose|compare|combine|swap|trade|join|enter|label|delete|remove|discuss|solve|answer|repeat|attend|skip|keep|miss|open|close|move|change|cancel|confirm|check|see|plan|book|mark|save|hold|celebrate|visit|find|win|lose|beat|pass|fix|start|be|become|remember|forget|select|draw|return|share|pay|post|file|set|schedule|reserve|pick|get\s+off|sign|enjoy|replace|open|rent|stream|borrow|install|download)\b/i;
+const CLK_NAMED_NTH = /\b(?:king|queen|pope|emperor|empress|prince|tsar|czar)\s+[\w'\u2019-]+$|^(?:read|watch|see|study|write|finish|buy|book|review|research|rent|stream|learn)\b.*\b(?:henry|louis|richard|edward|george|charles|james|william|john|philip|elizabeth|catherine|alexander|peter|paul|friday)$/i;
+// With two days in the line ("RSVP tonight for the wedding on the 5th"), it's only the one the line is for (clkWhen).
+function clkNth(s, o) {
+  o = o || {}; s = String(s); if (!o.rem && /\b(?:tomorrow|next\s+week|in\s+\w+\s+(?:days?|weeks?))\b/i.test(s)) return null;
+  const all = clkNths(s, o); if (!all.length) return null;
+  const w = clkWhen(s, o); return !w ? all[0] : (w.win && all.find((x) => x.i >= w.win.i && x.i < w.win.to)) || null;
+}
+const CLK_SEEN = new Map();   // the same words are read several times over
+function clkNths(s, o) {
+  const id = [CLK_DAYS.today, !!o.rem, !!o.on, !!o.both, !!o.later, s].join('|'), seen = CLK_SEEN.get(id); if (seen) return seen;
+  const all = []; if (CLK_SEEN.size > 60) CLK_SEEN.clear(); CLK_SEEN.set(id, all);
+  for (const m of s.matchAll(CLK_THE_NTH)) {
+    const n = clkNthOf(m[3]), i = m.index + m[1].length, before = s.slice(0, i), after = s.slice(i + m[2].length), word = !/\d/.test(m[3]), on = /^on\b|\bon\s+the/i.test(m[2]), next = /next\s+month$/i.test(m[2]), much = next || /month$/i.test(m[2]);
+    const more = after.match(CLK_NTH_MORE); if (!(n >= 1 && n <= 31) || new RegExp('\\b' + CLK_MONS + '\\s*$', 'i').test(before) || (on && !o.rem && !o.on && !much && !(more && o.both) && !new RegExp('^on\\s+' + CLK_DAY.replace('days?\\b', 'day'), 'i').test(m[2]))) continue;
+    const own = before.replace(/^\s*(?:please\s+)?(?:remind\s+me|(?:set\s+)?(?:an?\s+)?reminder)\b(?:\s+(?:to|that|about)\b)?[\s:,]*/i, '').replace(CLK_LEAD, '').replace(/[\s,]+$/, ''), lead = o.rem && /^\s*(?:(?:please\s+)?(?:remind\s+me|(?:set\s+)?(?:an?\s+)?reminder(?:\s+for)?)\b[\s:,]*)?$/i.test(before);
+    if (more && !o.rem && !o.both) continue;
+    const verb = /^\s+(?!(?:is|was|falls)\b)[a-z]/i.test(after) && (CLK_NOT_EVENT.test(after.trim()) || CLK_TELL.test(after.trim()) || CLK_JOB.test(after.trim()) || CLK_NTH_DO.test(after.trim()));
+    if (!more && !CLK_NTH_ENDS.test(after) && !((lead || !own) && verb && !word)) continue;
+    if (clkOthersFig(own) || (!own && /\babout\s*$/i.test(before))) continue;   // "tell Dana the party is on the 21st", "about the 21st"
+    if (!on && word && n <= 3 && !lead && !/^\s*(?:$|[,.;!?]|(?:at|from)\s|\d)/i.test(after)) continue;   // "be the first to call", "the second that it rings"
+    if (!lead && !on) {
+      if (!own ? !/^\s*(?:[,:]|at\s)/i.test(after) && !verb && !(o.rem && !after.trim()) : CLK_NTH_NOT.test(before.trim()) || /\d(?:st|nd|rd|th),?$/i.test(own) || (/,\s*$/.test(before) && word)) continue;
+      const verbs = own.replace(CLK_NOT_EVENT, '').replace(CLK_NTH_DO, '').trim(); if (own && verbs !== own && (!verbs || /^[a-z]+ing$/i.test(verbs))) continue;   // "Read the 3rd", "Finish reading the 3rd"
+    }
+    if (CLK_NAMED_NTH.test(own) || (/friday\s+the\s+(?:13th|thirteenth)$/i.test(m[2]) && /^(?:read|watch|see|rent|stream|buy|find|download)\b/i.test(own))) continue;
+    const day = (x, skip) => { const t = CLK_DAYS.today; for (let k = skip ? 1 : 0; t && k < 14; k++) { const d = new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1 + k, x, 12)), key = d.toISOString().slice(0, 10); if (d.getUTCDate() === x && key >= t) return key; } return null; };
+    let key = day(n, next || o.later); if (!key) continue;
+    if (more && /^\s*(?:,\s*)?(?:and|or|&)/i.test(more[0])) { const other = day(parseInt(more[0].match(/\d+/)[0], 10), o.later); if (other && other < key) key = other; }   // "the 1st and the 15th": the next one to come
+    const every = !lead && m[2].match(/(?:every|each)\s+month$/i), one = new Date(key + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+    all.push({ i, text: m[2], key, one: one + (every ? ' ' + every[0] : ''), keep: !!more });
+  }
+  return all;
+}
+const clkNthDay = (s, o) => {
+  const x = clkNth(s, o); if (!x) return s;
+  const rest = s.slice(x.i + x.text.length), day = +x.key.slice(8), m = rest.match(/^,?\s*(?:(until|till?|til)|to|[-\u2013])\s*(\d{1,2})(?!\d)([:.]\d{2}|\s*[ap]\.?\s?m\b)?|^,?\s*(?:until|till?|to)\s+(?:noon|midday|midnight)\b/i);
+  // "Dinner the 21st until 9": "January 21 until 9" would read as days, so it goes in as "on the 21st"
+  const nth = m && !/month/i.test(x.text) && (!m[2] || m[1] || m[3] || +m[2] <= day);
+  return s.slice(0, x.i) + (nth ? 'on the ' + day + (day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th') : x.one) + rest;
+};
+
+// brief 0803: two days in one line. "Remind me tonight to RSVP for the wedding on the 5th" is for tonight; the 5th is the wedding's, and stays in the words.
+// The line's own day comes straight after "remind me", or opens the line, or is said before "for", "about", "that", "to plan" and the like; the other comes after.
+// Null when only one day is said. { win: null } when it can't tell, and then the line lands as it did before "the 21st" was read. win, lose: { i, to, text }.
+const CLK_PART = '(?:morning|afternoon|evening|night)', CLK_AMT = '(?:an?|half\\s+an?|a\\s+(?:few|couple(?:\\s+of)?)|\\d+|' + CLK_NUM.slice(0, -2).replace('(?:\\d+|', '(?:') + ')';
+const CLK_WHENS = new RegExp('\\b(?:' + [
+  '(?:(?:on|this|next|every(?:\\s+other)?|each)\\s+)*(' + CLK_DAY.slice(0, -2) + ')\\b(?:\\s+' + CLK_PART + '\\b)?', '(?:the\\s+day\\s+after\\s+)?(today|tonight|tomorrow)\\b(?:\\s+' + CLK_PART + '\\b)?',
+  '(this\\s+' + CLK_PART + '|(?:every|each)\\s+(?:single\\s+)?(?:morning|afternoon|evening|night|day|weekday|week|month|weekend)|(?:this|next)\\s+(?:week|weekend|month))\\b', '(in\\s+' + CLK_AMT + '\\s+(?:and\\s+a\\s+half\\s+)?(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?))\\b',
+  '((?:on\\s+)?(?:the\\s+)?(?:' + CLK_MONS + '\\s+\\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + CLK_MONS + '))(?![\\w:])', '(in\\s+the\\s+' + CLK_PART + ')\\b',
+  '((?:at|by)\\s+(?:\\d{1,2}(?:[:.]\\d{2})?(?:\\s*[ap]\\.?\\s?m\\b)?|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?![a-z])|noon\\b|midday\\b|midnight\\b)(?!\\s*(?:%|percent|degrees|mph)))', '((?:from\\s+)?\\d{1,2}(?:[:.]\\d{2})?\\s*(?:[ap]\\.?\\s?m\\b|(?:[ap]\\.?\\s?m\\b)?\\s*(?:to|until|till|[-\\u2013])\\s*(?:\\d{1,2}(?:[:.]\\d{2})?(?:\\s*[ap]\\.?\\s?m\\b)?|noon\\b|midday\\b|midnight\\b)))'].join('|') + ')(?![\'\\u2019]s\\b)', 'gi');
+const CLK_LINKS = /\b(?:for|about|that|to|before|after|because|since|so|when|if|whether|regarding|until|till|of)\b/i;
+function clkWhen(s, o) {
+  o = o || {}; s = String(s); const nths = clkNths(s, { ...o, on: true, both: true });
+  const k = [...s.matchAll(CLK_WHENS)].map((m) => ({ i: m.index, to: m.index + m[0].length, wd: m[1], rel: m[2], off: !!(m[3] && !/^(?:this\s+(?:morning|afternoon|evening|night)|next\s+week)$/i.test(m[3])) || (!!m[4] && /week|month/i.test(m[4]) && (o.rem || /month/i.test(m[4]))) || /^(?:every|each)\b/i.test(m[0]) && !m[1], kind: m[6] ? 'part' : m[7] ? 'at' : m[8] ? 'span' : 'day' })).filter((x) => !nths.some((n) => x.i < n.i + n.text.length && x.to > n.i));
+  const all = [...k, ...nths.map((n) => ({ i: n.i, to: n.i + n.text.length, key: n.key, kind: 'day' }))].sort((a, b) => a.i - b.i); if (all.filter((x) => x.kind === 'day').length + (o.rem || all.some((x) => x.kind === 'part') ? 1 : 0) < 2) return null;
+  // words side by side are one time: "Friday the 29th at 9", "the 21st in the evening", "the 1st and the 15th". Not "the 21st tonight".
+  const g = []; const far = (a, b) => { const r = a.rel ? a : b, n = a.rel ? b : a; return r.rel && n.key && n.key !== clkKeyPlus(CLK_DAYS.today, /tomorrow/i.test(r.rel) ? 1 : 0); };
+  for (const x of all) { const p = g[g.length - 1], gap = p && s.slice(p.to, x.i); if (p && /^[\s,]*(?:(?:and|or|to|through|thru|until|till|&|[-\u2013])\s*)?(?:on\s+|at\s+|from\s+|the\s+)?$/i.test(gap) && !p.of.some((y) => y.kind === 'day' && x.kind === 'day' && far(y, x))) { p.to = x.to; p.of.push(x); } else g.push({ i: x.i, to: x.to, of: [x] }); }
+  const head = (x) => s.slice(0, x.i).replace(/\bon\s*$/i, ''), told = (x) => /^\s*(?:please\s+)?(?:remind\s+me|(?:set\s+)?(?:an?\s+)?reminder(?:\s+for)?)\b[\s:,]*$/i.test(head(x));
+  const next = (x) => s.slice(x.to).replace(/^[\s,]+/, ''), opens = (x) => !head(x).trim() && (/^\s*,/.test(s.slice(x.to)) || CLK_NOT_EVENT.test(next(x)) || CLK_TELL.test(next(x)) || CLK_JOB.test(next(x)) || CLK_NTH_DO.test(next(x)));
+  // a time, or "in the morning", counts as another day only when it's the reminder's own: "at 3 to move the appointment on the 21st"
+  const real = g.filter((x, n) => x.of.some((y) => y.kind === 'day') || (g[n + 1] && (told(x) || opens(x) || CLK_LINKS.test(s.slice(x.to, g[n + 1].i))) && x.of.some((y) => y.kind === 'part' || (y.kind === 'at' && o.rem))));
+  // "in 20 minutes to stir the soup tonight" is one day said twice
+  const now = (x) => x.of.filter((y) => y.kind === 'day').every((y) => /^(?:today|tonight|this\s|in\s.*(?:min|hour|hr))/i.test(s.slice(y.i, y.to))) && x.of.some((y) => y.kind === 'day');
+  while (real.length > 1 && now(real[0]) && now(real[1]) && !/\b(?:for|about|before|after|until|till|by|that)\s*$/i.test(s.slice(0, real[1].i))) real.splice(1, 1);
+  if (real.length < 2) return null;
+  const own = (x) => head(x).replace(/^\s*(?:please\s+)?(?:remind\s+me|(?:set\s+)?(?:an?\s+)?reminder)\b(?:\s+(?:to|that|about))?\s*/i, '').replace(CLK_LEAD, ''), a = real[0];
+  // "in a week", "this weekend", "every morning": the app doesn't read those as a day here. And only a time or "in the morning" in front ("at 3 to call Rob on Friday"): the day after it may well be the reminder's, so it lands as it did
+  const win = !a.of.some((y) => y.kind === 'day') || a.of.some((y) => y.off) ? null : told(a) || opens(a) || (!/\b(?:for|about|that|before|after|because|when|if)\b/i.test(own(a)) && CLK_LINKS.test(s.slice(a.to, real[1].i))) ? a : null;
+  // in a task or an appointment, a time said once is still its time: "Prep the slides Tuesday for the meeting Wednesday at 10"
+  const bare = !o.rem && win && !win.of.some((y) => y.kind !== 'day'), cut = (x) => { const d = bare && x !== win ? x.of.filter((y) => y.kind === 'day') : [], i = d.length ? d[0].i : x.i, to = d.length ? d[d.length - 1].to : x.to; return { i, to, text: s.slice(i, to) }; }; return { win: win && { ...cut(win), first: s.slice(win.of[0].i, win.of[0].to) }, lose: win ? real.slice(1).map(cut) : [] };
+}
+const clkKeyPlus = (key, n) => { const d = new Date(key + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+// The other day goes aside as \u0002q\u0002, so nothing reads it, and vaPutBack puts it back in the words.
+const clkHoldDays = (s, held, o) => { const w = clkWhen(s, o); if (!w || !w.win || held.length + w.lose.length > 10) return s; for (const x of [...w.lose].reverse()) { held.push(x.text); s = s.slice(0, x.i) + '\u0002' + 'qrstuvwxyz'[held.length - 1] + '\u0002' + s.slice(x.to); } return s; };
+const clkYear = (d) => { const y = CLK_DAYS.years[String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')]; if (y) d.setFullYear(y); return d; };
 // question 3: "Soccer Wednesday six thirty to eight" is "6:30 to 8", when at least one of the two has its minutes. Not "ten to six", and not after spent or paid.
 const CLK_MIN_A = { 'oh five': 5, fifteen: 15, thirty: 30, 'thirty five': 35, forty: 40, 'forty five': 45, fifty: 50, 'fifty five': 55 }, CLK_MIN_B = { ...CLK_MIN_A, ten: 10, twenty: 20, 'twenty five': 25 };
 const CLK_WORDS2 = new RegExp('(^|[\\s,])(' + CLK_HNAMES.join('|') + ')(?:[\\s-]+(' + Object.keys(CLK_MIN_A).sort((a, b) => b.length - a.length).join('|').replace(/ /g, '[\\s-]+') + '))?\\s+(to|until|till)\\s+(' + CLK_HNAMES.join('|') + ')(?:[\\s-]+(' + Object.keys(CLK_MIN_B).sort((a, b) => b.length - a.length).join('|').replace(/ /g, '[\\s-]+') + '))?(?![a-z-])', 'i');
@@ -711,40 +818,89 @@ function noOwnTime(said) {
 // Exported for the test harness. Returns { tasks, appointments } or null when
 // the payload is unusable. Individually broken items are dropped, not "fixed".
 // said: the member's own words. onMoved: told how many items the server moved: appointments that became tasks or all-day, tasks with a time that became appointments (for the log).
+// brief 0508: the day in an item's own words, when it's one the app works out itself: "the 21st", or "5 June" with a time after it. It beats the model's.
+// words: with the day in front of its month put right (clkMonthFirst); raw: as they said it. Returns { key: '2027-01-21' } or null.
+const MON_DAY = new RegExp('\\b(' + CLK_MONS + ')\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*:)', 'gi');
+function saidDay(words, ref, raw) {
+  // brief 0803: two days in it. The line's own ("tonight", "Friday") wins, and the other stays in the words. When it can't tell, the model's answer stands.
+  const w = clkWhen(words, { rem: /\b(?:remind\s+me|reminder)\b/i.test(words) }); if (w && !(w.win && clkNth(w.win.text, { on: true, rem: true })) && !(w.win && new RegExp(CLK_MONS + '\\s+\\d', 'i').test(w.win.text))) { const key = w.win && resolveDayRef(w.win.first.replace(/^on\s+/i, ''), CLK_DAYS.today); return key ? { key, two: true } : { two: true }; }
+  const x = clkNth(words, { on: true, both: true, rem: /\b(?:remind\s+me|reminder)\b/i.test(words) }); if (x && !/\b(?:tomorrow|next\s+week)\b/i.test(words)) return { key: x.key, i: x.i, to: x.i + x.text.length, keep: x.keep };
+  const m = [...words.matchAll(MON_DAY)]; if (m.length === 1 && !clkDates(words) && !raw.toLowerCase().includes(m[0][0].toLowerCase())) {
+    const k = CLK_MON3.indexOf(m[0][1].slice(0, 3).toLowerCase()), t = CLK_DAYS.today, key = (y) => new Date(Date.UTC(y, k, +m[0][2], 12)).toISOString().slice(0, 10), y = +t.slice(0, 4); const said = CLK_DAYS.years[key(y).slice(5)]; return { key: said ? key(said) : key(y) >= t ? key(y) : key(y + 1), i: m[0].index, to: m[0].index + m[0][0].length };
+  }
+  // the model's own words for the day, when the item's part of what they said wasn't found, or has no such day in it
+  const r = String(ref || '').trim().match(/^(?:on\s+)?(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day,?\s+)?(?:the\s+)?(\d{1,2}(?:st|nd|rd|th)(?:\s+of\s+(?:next|this|the)\s+month)?)$/i);
+  const y = r && !/\d(?:st|nd|rd|th)\b/i.test(words) ? clkNth('It on the ' + r[1], { on: true }) : null; return y ? { key: y.key } : null;
+}
+// brief 0803: the words an item came from, for its day. When its own part isn't found ("Dentist today at 3 before the trip on the 5th" is cut at "before"), it's from its first word to its last.
+function itsLine(title, said, alone, ref) {
+  const own = ownWords(title, said, alone, ref), w = title.toLowerCase().match(/[a-z\d'’]+/g) || [], low = said.toLowerCase(), whole = (x, from) => { const m = low.slice(from).match(new RegExp('(^|[^a-z\\d])' + x + '(?![a-z\\d])')); return m ? from + m.index + m[1].length : -1; };
+  if (alone || w.length < 2) return own || title;
+  let best = '';
+  for (let i = whole(w[0], 0); i >= 0; i = whole(w[0], i + 1)) { let at = i; for (const x of w) { at = whole(x, at); if (at < 0) break; at += x.length; } if (at < 0) break; const line = said.slice(i, at); if ((!best || line.length < best.length) && line.length <= title.length + 45 && !/[.;!?\n]\s/.test(line)) best = line; }
+  return best && (!own || best.includes(own)) ? best : own || title;
+}
+// The time straight after that day: "the 21st at 9", "June 5 7 to 9pm", "February 14 6am". { at, end, text } or null. had: the model's start; its am or pm stands when the words don't decide.
+const DAY_TIME = /^\s*,?\s*((at\s+|from\s+)?(\d{1,2})(?:[:.](\d{2}))?(?:\s*([ap])\.?\s?m\b\.?)?(?:\s*(?:to|until|till|[-\u2013])\s*(\d{1,2})(?:[:.](\d{2}))?(?!\d)(?:\s*([ap])\.?\s?m\b\.?)?)?)(?![\w:]|\.\d)/i;
+function dayTime(words, day, title, had) {
+  if (!day || day.to === undefined || day.keep || ALL_DAY_RE.test(words) || !itsOwn(title) || clkOthersFig(words.slice(0, day.i))) return null;
+  const m = words.slice(day.to).match(DAY_TIME); if (!m) return null;
+  const [, text, at, hh, mm, ap, eh, em, ep] = m, h = +hh, e = +eh, before = words.slice(0, day.to), after = words.slice(day.to + m[0].length), next = (after.match(/^\s+([a-z'\u2019-]+)/i) || [])[1];
+  if (h < 1 || h > 12 || (eh && (e < 1 || e > 12)) || !(at || mm || ap || eh) || (next && !ap && !ep && !mm && !CLK_SMALL.test(next) && !CLK_NOTHINGS.test(next) && !(at && !CLK_COUNT_ONE.test(next) && !/^(?:eleven|[a-z-]{3,}s)$/i.test(next)))) return null;   // "the 21st 3 to 5 miles"
+  const half = ap ? ap.toLowerCase() + 'm' : ep && e % 12 !== h % 12 ? (/a/i.test(ep) === e % 12 > h % 12 ? 'am' : 'pm') : clkHalf(before, after, h); if (half === 'night') return null;
+  const base = (h % 12) * 60 + +(mm || 0), same = had && mins(had) % 720 === base, start = half ? base + (half === 'pm' ? 720 : 0) : same ? mins(had) : base + (h <= 6 || h === 12 ? 720 : 0);
+  let end = null; if (eh) { end = (e % 12) * 60 + +(em || 0) + (/p/i.test(ep || '') ? 720 : 0); if (!ep) while (end <= start) end += 720; }
+  const from = clock(start), to = end === null ? '' : clock(end); return { at: from, end: to && endOk(from, to) ? to : '', text: text.trim() };
+}
+const timeOut = (title, w) => (w && title.includes(w.text) ? clean((title.slice(0, title.indexOf(w.text)) + ' ' + title.slice(title.indexOf(w.text) + w.text.length)).replace(/^[\s,.;]+|[\s,;]+$/g, ''), MAX_TEXT) || title : title);
+const upper = (t) => t[0].toUpperCase() + t.slice(1);
+// ... and out of the title: "Pay rent the 5th" is "Pay rent", as it is when it's spoken
+function dayOut(title, day, raw) {
+  if (!day || day.two) return title;
+  const x = clkNth(title, { on: true, rem: /^\s*(?:remind\b|(?:on\s+)?(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day,?\s+)?(?:on\s+)?the\s)/i.test(title) }), m = x ? null : [...title.matchAll(MON_DAY)][0], cut = x && !x.keep && x.key === day.key ? [x.i, x.text.length] : m && !raw.toLowerCase().includes(m[0].toLowerCase()) ? [m.index, m[0].length] : null; if (!cut) return title;
+  const every = (x && x.text.match(/(?:every|each)\s+month$/i)) || '', head = title.slice(0, cut[0]).replace(/\b(?:on|at)\s*$/i, ''), rest = title.slice(cut[0] + cut[1]), t = clean((head.trim() ? head + ' ' + every + ' ' + rest : rest + ' ' + every).replace(/\s+([,.;])/g, '$1').replace(/,(?:\s*,)+/g, ',').replace(/^(?:remind\s+me)?[\s,.;:]+|[\s,;]+$/gi, ''), MAX_TEXT);
+  return t ? (head.trim() ? t : upper(t.replace(/^(?:to|that|about)\s+/i, ''))) : title;   // "The 21st at 9 to call Rob" is "Call Rob"
+}
+// what they said with its days taken out, so the 21 in "the 21st" isn't a time
+const noDays = (s) => s.replace(MON_DAY, ' ').replace(new RegExp('\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + CLK_MONS + '(?![a-z])', 'gi'), ' ').replace(/\b\d{1,2}(?:st|nd|rd|th)\b/gi, ' ');
+
 export function validateProposal(raw, today, said = '', onMoved) {
   if (!raw || typeof raw !== 'object') return null;
   if (!Array.isArray(raw.tasks) || !Array.isArray(raw.appointments)) return null;
 
-  CLK_DAYS.today = today; const names = [...raw.tasks.map((t) => (t && t.text) || ''), ...raw.appointments.map((a) => (a && a.title) || '')].map((x) => clean(x, MAX_TEXT)), but = (x) => { const i = names.indexOf(x); return names.filter((_, n) => n !== i); };   // brief 2307: the other items
+  CLK_DAYS.today = today; CLK_DAYS.years = {}; const spoken = String(said || ''); said = clkMonthFirst(spoken); const names = [...raw.tasks.map((t) => (t && t.text) || ''), ...raw.appointments.map((a) => (a && a.title) || '')].map((x) => clean(typeof x === 'string' ? clkMonthFirst(x) : x, MAX_TEXT)), but = (x) => { const i = names.indexOf(x); return names.filter((_, n) => n !== i); };   // brief 2307: the other items
   const tasks = [], timed = [];   // timed: given as a task, but a clock time was said for it, so it's an appointment (as when it's spoken)
   const alone = raw.tasks.length + raw.appointments.length === 1;
   for (const t of raw.tasks.slice(0, MAX_ITEMS)) {
     if (!t || typeof t !== 'object') continue;
-    const text = clean(t.text, MAX_TEXT);
+    let text = clean(typeof t.text === 'string' ? clkMonthFirst(t.text) : t.text, MAX_TEXT);
     if (!text) continue;
+    const dayIn = itsLine(text, said, alone, clean(t.dayRef, MAX_FIELD)), day = saidDay(dayIn, t.dayRef, spoken), at = dayTime(dayIn, day, text, '');
+    if (at) { timed.push({ title: dayOut(timeOut(text, at), day, spoken), date: day.key, timeStart: at.at, timeEnd: at.end, with: '', location: '', notes: '', allDay: false }); continue; }
     const p = ['A', 'B', 'C'].includes(t.p) ? t.p : 'B';
     let date = (typeof t.date === 'string' && DATE_RE.test(t.date)) ? t.date : null;
-    const snapped = resolveDayRef(t.dayRef, today);
+    const snapped = day && day.key ? day.key : resolveDayRef(t.dayRef, today);
     if (snapped) date = snapped;   // deterministic arithmetic beats the model's
     const ref = clean(t.dayRef, MAX_FIELD), heard = /^by\s/i.test(ref) || (ref && !date) ? null : heardTime(text, said, alone);
     if (!heard) {
       const words = clkWordTimes(ownWords(text, said, alone, ref)), here = /^by\s/i.test(ref) ? '' : clkPairs(words).some((x) => x.kind === 'time') ? words : ref && date ? clkWordTimes(`${text} ${ref}`) : '', x = clkPairs(here).find((y) => y.kind === 'time'); CLK_DAYS.page = date || today;
-      if (x) { const [timeStart, timeEnd] = pairTimes(here, x, ''), night = clkHalf(here.slice(0, x.i), here.slice(x.i + x.text.length), x.a) === 'night'; timed.push({ title: noPair(clkWordTimes(text), x), date: night ? startNight(date || today, today, said, snapped ? ref : '', true) : date || today, timeStart, timeEnd, with: '', location: '', notes: '', allDay: false }); continue; }
-      tasks.push({ text: withCount(text, words), p, date }); continue;
+      if (x) { const [timeStart, timeEnd] = pairTimes(here, x, ''), night = clkHalf(here.slice(0, x.i), here.slice(x.i + x.text.length), x.a) === 'night'; timed.push({ title: dayOut(noPair(clkWordTimes(text), x), day, spoken), date: night ? startNight(date || today, today, said, snapped ? ref : '', true) : date || today, timeStart, timeEnd, with: '', location: '', notes: '', allDay: false }); continue; }
+      tasks.push({ text: dayOut(withCount(text, words), day, spoken), p, date }); continue;
     }
     CLK_DAYS.page = date || today; { const v = wantHalf(text, said, alone, heard.at, but(text)); if ((v === 'am' && heard.at >= '12:00') || (v === 'pm' && heard.at < '12:00')) heard.at = clock((mins(heard.at) + 720) % 1440); }
     const title = heard.own ? clean((text.slice(0, heard.from) + ' ' + text.slice(heard.to)).replace(/\s+([,.;])/g, '$1').replace(/^[\s,.;]+|[\s,;]+$/g, ''), MAX_TEXT) : text;
-    timed.push({ title: title || text, date: heard.at === '00:00' ? startNight(date || today, today, said, snapped ? ref : '', wantHalf(text, said, alone, heard.at, but(text)) === 'night') : date || today, timeStart: heard.at, timeEnd: '', with: '', location: '', notes: '', allDay: false });
+    timed.push({ title: dayOut(title || text, day, spoken), date: heard.at === '00:00' ? startNight(date || today, today, said, snapped ? ref : '', wantHalf(text, said, alone, heard.at, but(text)) === 'night') : date || today, timeStart: heard.at, timeEnd: '', with: '', location: '', notes: '', allDay: false });
   }
 
   const appointments = [];
   let moved = 0;
   for (const a of raw.appointments.slice(0, MAX_ITEMS)) {
     if (!a || typeof a !== 'object') continue;
-    let title = clean(a.title, MAX_TEXT);
+    let title = clean(typeof a.title === 'string' ? clkMonthFirst(a.title) : a.title, MAX_TEXT);
     if (!title) continue;
+    const dayIn = itsLine(title, said, alone, clean(a.dayRef, MAX_FIELD)), day = saidDay(dayIn, a.dayRef, spoken);
     let date = (typeof a.date === 'string' && DATE_RE.test(a.date)) ? a.date : today;
-    const snapped = resolveDayRef(a.dayRef, today);
+    const snapped = day && day.key ? day.key : resolveDayRef(a.dayRef, today);
     if (snapped) date = snapped;
     let allDay = a.allDay === true;
     let timeStart = (typeof a.timeStart === 'string' && TIME_RE.test(a.timeStart)) ? a.timeStart : '';
@@ -752,6 +908,7 @@ export function validateProposal(raw, today, said = '', onMoved) {
     let timeEnd   = (typeof end === 'string' && TIME_RE.test(end)) ? end : '';
     if (allDay) { timeStart = ''; timeEnd = ''; }
     if (!allDay && !timeStart && timeEnd) { timeStart = timeEnd; timeEnd = ''; }
+    const at = dayTime(dayIn, day, title, timeStart); if (at) { timeStart = at.at; timeEnd = at.end || (timeEnd && mins(timeEnd) > mins(timeStart) ? timeEnd : ''); allDay = false; title = timeOut(title, at); }   // brief 0508
     // No time from the model, or not the one said ("quarter to six" as 18:15): the words decide. 5:45 and 17:45 both agree with them.
     const heard = ALL_DAY_RE.test(title + ' ' + said) ? null : heardTime(title, said, alone, true);
     const twelve = (v) => (Number(v.slice(0, 2)) % 12) * 60 + Number(v.slice(3));
@@ -781,6 +938,7 @@ export function validateProposal(raw, today, said = '', onMoved) {
     if (timeStart && timeEnd) timeEnd = nightEnd(title, said, timeStart, timeEnd);
     if (timeStart < '01:00' && timeStart && (timeStart === '00:00' || half === 'night')) date = startNight(date, today, said, snapped ? clean(a.dayRef, MAX_FIELD) : '', half === 'night');
     if (timeStart && timeEnd && (timeEnd === timeStart || !endOk(timeStart, timeEnd) || slipped(timeStart, timeEnd, said))) timeEnd = '';
+    title = dayOut(title, day, spoken);
     const checked = {
       title, date, timeStart, timeEnd,
       with: clean(a.with, MAX_FIELD),
@@ -790,7 +948,7 @@ export function validateProposal(raw, today, said = '', onMoved) {
     };
     // An appointment always carries a date, and it's today when no day was said.
     const noDay = !snapped && date === today && !clean(a.dayRef, MAX_FIELD);
-    const is = settle(checked, { p: ['A', 'B', 'C'].includes(a.p) ? a.p : 'B', noDay, by: /^by\s/i.test(clean(a.dayRef, MAX_FIELD)), said, alone });
+    const is = settle(checked, { p: ['A', 'B', 'C'].includes(a.p) ? a.p : 'B', noDay, by: /^by\s/i.test(clean(a.dayRef, MAX_FIELD)), said: noDays(said), alone });
     if (is.appointment !== checked) moved++;
     if (is.appointment) appointments.push(is.appointment);
     else {
