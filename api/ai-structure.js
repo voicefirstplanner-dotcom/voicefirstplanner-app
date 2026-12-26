@@ -716,6 +716,60 @@ function clkNamed(s, o = {}) {
   const r = b.match(new RegExp('^\\s*,?\\s*((?:(?:at|from)\\s+)?' + CLK_PD_TIME + '(?:\\s*(?:to|until|till|[-\u2013])\\s*' + CLK_PD_TIME + ')?)\\s+([a-z].*)$', 'i')), what = (r ? r[2] : b.replace(/^[\s,]+/, '')).replace(/[\s.!]+$/, '').replace(/^to\s+/i, '');
   return a + what[0].toUpperCase() + what.slice(1) + (r ? ' ' + r[1] : '') + ' on ' + md;
 }
+// brief 2016: "on 12/24", "by 2/1", "for 2/14": the month first, as in the US. "1/2 cup", "for 1/2 an hour" and "24/7" are words
+const CLK_SLASH = /\b(on|by|for)(\s+)(0?[1-9]|1[0-2])\/(0?[1-9]|[12]\d|3[01])(?:\/(20\d{2}|\d{2}))?(?![\d\/]|\.\d|\s*(?:st|nd|rd|th)\b)/gi;
+const CLK_PART_OF = /^[\s-]*(?:an?|of|off|price|hours?|hrs?|minutes?|cups?|miles?|inch(?:es)?|feet|foot|yards?|pounds?|lbs?|ounces?|oz|teaspoons?|tablespoons?|tsp|tbsp|pints?|quarts?|gallons?|acres?|days?|pages?|full|dozen|size|scale|share|marathon|tank|pay|credits?|mark|way|time)\b/i;
+// brief 0343: "from 6/7 to 6/14" is June 7 to June 14. "1/2 to 3/4 of a cup" and "on 1/2 to 2/3" stay words
+const CLK_SLASH_TO = /(^|\s)(from\s+)?(0?[1-9]|1[0-2])\/(0?[1-9]|[12]\d|3[01])\s*(to|through|thru|until|till|[-\u2013])\s*(0?[1-9]|1[0-2])\/(0?[1-9]|[12]\d|3[01])(?![\d\/]|\.\d)/gi;
+const clkSlashTo = (s) => String(s).replace(CLK_SLASH_TO, (m, a, f, m1, d1, to, m2, d2, i, all) => {
+  const D = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], part = /^(?:1\/[2-9]|2\/[35]|3\/[458]|[57]\/8)$/; if (+d1 > D[m1 - 1] || +d2 > D[m2 - 1] || CLK_PART_OF.test(all.slice(i + m.length)) || (part.test(+m1 + '/' + +d1) && part.test(+m2 + '/' + +d2))) return m;
+  if (+m2 * 40 + +d2 <= +m1 * 40 + +d1 && !(+m1 >= 10 && +m2 <= 3)) return m;
+  return a + (f || '') + CLK_MONTHS[m1 - 1] + ' ' + +d1 + ' ' + (/[a-z]/i.test(to) ? to : 'to') + ' ' + CLK_MONTHS[m2 - 1] + ' ' + +d2; });
+const clkSlash = (s) => clkSlashTo(s).replace(CLK_SLASH, (m, p, sp, mo, d, y, i, all) => {
+  const after = all.slice(i + m.length); if (+d > [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1]) return m;
+  if (!y && /^(?:1\/[2-9]|2\/[35]|3\/[458]|[57]\/8)$/.test(+mo + '/' + +d) && CLK_PART_OF.test(after)) return m;
+  if (+mo === 9 && +d === 11 && !y && /\b(?:books?|movies?|films?|documentary|reports?|essays?|papers?|articles?|episodes?|podcasts?|exhibit|museum|memorial|talk|speech|lesson|read|watch|write|study)\b/i.test(all.slice(0, i))) return m;
+  if (/^for$/i.test(p) && !/^\s*(?:$|[,.;!?]|(?:at|from|with|to|and|in)\b)/i.test(after)) return m;
+  return p + sp + CLK_MONTHS[mo - 1] + ' ' + +d + (y ? ' ' + (y.length === 2 ? '20' + y : y) : '');
+});
+// brief 0621: a title said aloud starts with a capital and drops a leading "a", "an" or "the". "iPhone" and "eBay" keep
+// their small letter. A name that starts with one keeps it, told by its capitals: "The Lion King", "A Christmas Carol".
+const CLK_NAME_NOT = new RegExp('^(?:' + CLK_DAY + '|' + CLK_MONS + '$|[^a-z]*$|christmas|thanksgiving|halloween|easter|new$|year|valentine)', 'i'), CLK_NAME_IN = /^(?:of|in|on|and|the|a|an|to|for|with|at|from|by|&)$/;
+function clkIsName(art, rest) {
+  const w = rest.split(/\s+/), run = []; for (const x of w) { if (!/^["'\u201c(]?[A-Z\d]/.test(x) && !CLK_NAME_IN.test(x)) break; run.push(x); }
+  const next = w[run.length]; if (!run.length || CLK_NAME_IN.test(run[0]) || (next && !CLK_NAME_IN.test(run[run.length - 1]))) return false;   // "The Toyota service": the service is a thing
+  if (/^a/i.test(art) && !(run[1] && (/^["'\u201c(]?[A-Z]/.test(run[1]) || (/^(?:in|of|to|the)$/.test(run[1]) && /^[A-Z]/.test(run[2] || ''))))) return false;   // "A Zoom with Ann"
+  return run.some((x) => /[a-z]/.test(x) && !CLK_NAME_IN.test(x) && !CLK_NAME_NOT.test(x));
+}
+// "A few errands", "An hour before the game", "The end of the party" don't read without it
+const CLK_ART_KEEP = /^(?:(?:and|or|&|\/)(?:\s|$)|(?:few|lot|couple|bit)\b|little\s+(?:bit|more|time|while)\b|(?:half\s+)?(?:minute|hour|day|night|morning|afternoon|evening|week|weekend|month|year)\s+(?:before|after|of)\b|(?:first|last|end|start|middle|rest)\s+of\b)/i;
+function clkName(s) {
+  let x = String(s || '').trim(); const m = x.match(/^(an?|the)\s+(?=\S)/i), rest = m ? x.slice(m[0].length) : '';
+  if (m && /[a-z\d]/i.test(rest) && !CLK_ART_KEEP.test(rest) && !clkIsName(m[1], rest)) x = rest;
+  return /^[a-z]+[A-Z]/.test(x) ? x : x.slice(0, 1).toUpperCase() + x.slice(1);
+}
+// "every night at 9" is 9pm, and "every morning at 7" is 7am: the am or pm is written on the time
+const CLK_EVERY = /\b(?:every|each)\s+(?:single\s+)?((?:week\s?day|(?:sun|mon|tues|wednes|thurs|fri|satur)day)\s+|week(?=night))?(morning|afternoon|evening|night)(?![a-z'\u2019])/i;
+const CLK_NUMS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+function clkEvery(s) {
+  s = String(s); const m = s.match(CLK_EVERY); if (!m || /\d\s*[ap]\.?\s?m\b|\b(?:noon|midday|midnight)\b/i.test(s)) return s;
+  { const q = s.slice(m.index + m[0].length).match(new RegExp('^(\\s*,?\\s+(?:at|from|around|by)\\s+)(half\\s+past|(?:a\\s+)?quarter\\s+(past|after|to|till?|of))\\s+(' + CLK_HW + '|\\d{1,2})', 'i'));   // "every night at half past nine"
+    if (q) { let h = +q[4] || CLK_NUMS.indexOf(q[4].toLowerCase()); const mi = /^half/i.test(q[2]) ? '30' : /past|after/i.test(q[3]) ? '15' : '45'; if (mi === '45') h = h === 1 ? 12 : h - 1; const i = m.index + m[0].length; return h >= 1 && h <= 12 ? clkEvery(s.slice(0, i) + q[1] + h + ':' + mi + s.slice(i + q[0].length)) : s; } }
+  const at = m.index + m[0].length, T = s.slice(at).match(new RegExp('^(\\s*,?\\s+(?:at|from|around|by)\\s+)(\\d{1,2}|' + CLK_HW + ')((?:[:.]\\d{2}|[\\s-]+(?:thirty|fifteen|forty[\\s-]five)\\b)?)(?![\\d:])', 'i')); if (!T) {   // "Every night lock the doors at 10": the one time in the line
+    const all = [...s.matchAll(new RegExp('\\b(?:at|from|around|by)\\s+(?:half\\s+past\\s+|(?:a\\s+)?quarter\\s+(?:past|after|to|till?|of)\\s+)?(\\d{1,2}|' + CLK_HW + ')((?:[:.]\\d{2}|[\\s-]+(?:thirty|fifteen|forty[\\s-]five)\\b)?)(?![\\d:])', 'gi'))]; if (all.length !== 1 || all[0].index > m.index && all[0].index < at) return s;
+    const x = all[0], e = x.index + x[0].length, y = clkEvery('every ' + m[2] + ' ' + x[0]); return y === 'every ' + m[2] + ' ' + x[0] ? s : s.slice(0, x.index) + y.slice(('every ' + m[2] + ' ').length) + s.slice(e); }
+  const h = +T[2] || CLK_NUMS.indexOf(T[2].toLowerCase()), p = m[2].toLowerCase(); if (!(h >= 1 && h <= 12)) return s;
+  if (h === 12) return p === 'night' && !T[3] ? s.slice(0, at) + T[1] + 'midnight' + s.slice(at + T[0].length) : s;
+  const ap = p === 'morning' ? 'am' : p === 'afternoon' ? (h <= 6 ? 'pm' : '') : h >= 4 ? 'pm' : p === 'night' ? 'am' : ''; return ap ? s.slice(0, at) + T[1] + h + (/thirty/i.test(T[3]) ? ':30' : /fifteen/i.test(T[3]) ? ':15' : /five/i.test(T[3]) ? ':45' : T[3]) + ap + s.slice(at + T[0].length) : s;
+}
+// "Gym Monday, Wednesday and Friday at 6am": the days, when each one is meant, as "Mondays, Wednesdays and Fridays" would be. { days, one: the line on that day alone }
+function clkManyDays(s) {
+  s = String(s); const D = '(?:sun|mon|tues|wednes|thurs|fri|satur)day\\b(?![\'\u2019])', m = s.match(new RegExp('\\b(?:on\\s+)?(?:(?:this|next)\\s+)?(' + D + '(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*|\\s+)(?:on\\s+)?' + D + ')+)', 'i')); if (!m) return null;
+  const a = s.slice(0, m.index), b = s.slice(m.index + m[0].length), days = [...new Set(m[1].match(new RegExp(D, 'gi')).map((x) => x[0].toUpperCase() + x.slice(1).toLowerCase()))];
+  if (days.length < 2 || days.length === 2 && /,/.test(m[1]) && !/\band\b|&/i.test(m[1]) || /\b(?:every|each|next|last|or|between|either|from|through|thru|to|other|not)\s*$/i.test(a) || /\b(?:compare|choose|pick\s+between|decide|discuss)\b/i.test(a) || /^\s*(?:or|to|through|thru|until|till|nights?|mornings?|afternoons?|evenings?|[-\u2013])/i.test(b) || new RegExp('\\b' + CLK_DAY, 'i').test(a + ' ' + b)) return null;
+  const out = (x) => x.replace(/\b(?:this|next)\s+week\b/gi, ' '); if (!clkPlurals(out(a) + days.map((d) => d + 's').join(', ').replace(/, ([^,]*)$/, ' and $1') + out(b))) return null;
+  return { days, one: (d) => (a + d + b).replace(/\s{2,}/g, ' '), every: a + 'every ' + days.join(', ').replace(/, ([^,]*)$/, ' and $1') + b };
+}
 const clkTurn = (s) => { const m = String(s).match(CLK_TURN); return m ? m[2].replace(/[\s.!?]+$/, '') + ' ' + m[1][0].toLowerCase() + m[1].slice(1) : s; };
 // the days in s that are meant to repeat, in order, or null. o.rem: a reminder, whose "remind me" is taken off first
 function clkPlurals(s, o = {}) {
@@ -724,7 +778,7 @@ function clkPlurals(s, o = {}) {
   const own = o.rem && all[0].index === lead && !/\b(?:about|to|that|of|for)[\s:,]*$/i.test(s.slice(0, lead));   // "Remind me on Mondays to tell Rob": the reminder's own day
   if (o.rem && !own && all[0].index === lead) return null;   // brief 1701: "Remind me about Mondays" is about them
   let first = s.slice(lead, all[0].index), is = first.match(/\s+(?:is|are)\s*$/i); if (is) first = first.slice(0, is.index); first = first.replace(/[\s,]+$/, '');
-  const end = all[all.length - 1].index + all[all.length - 1][0].length, tail = s.slice(end).replace(/^\s+to\s+.*$/i, own ? ' ' : '$&'), drop = (x) => x.replace(/\b(?:half|quarter|five|ten|twenty)\s+past\b/gi, ' ').replace(/\bdropp?(?:ing)?\s+(?:\S+\s+){0,3}?off\b/gi, ' ').replace(new RegExp('\\b(?:every|each)\\s+(?:sun|mon|tues|wednes|thurs|fri|satur)day\\b', 'gi'), ' ');
+  const end = all[all.length - 1].index + all[all.length - 1][0].length, tail = s.slice(end).replace(new RegExp('^(\\s+(?:at|by)\\s+' + CLK_PD_TIME + ')?\\s+(?:to|about|that)\\s+.*$', 'i'), own ? '$1 ' : '$&'), drop = (x) => x.replace(/\b(?:half|quarter|five|ten|twenty)\s+past\b/gi, ' ').replace(/\bdropp?(?:ing)?\s+(?:\S+\s+){0,3}?off\b/gi, ' ').replace(new RegExp('\\b(?:every|each)\\s+(?:sun|mon|tues|wednes|thurs|fri|satur)day\\b', 'gi'), ' ');
   // two sets of days are only "Mondays at 6 and Wednesdays at 7"
   for (let i = 1; i < all.length; i++) if (!new RegExp('^\\s*' + CLK_PD_TIME + '(?:\\s*(?:to|until|till|[-\u2013])\\s*' + CLK_PD_TIME + ')?\\s*(?:,\\s*(?:and\\s+)?|\\s+and\\s+|&\\s*)$', 'i').test(s.slice(all[i - 1].index + all[i - 1][0].length, all[i].index) )) return null;
   const rest = drop(first + ' ; ' + tail.replace(/^\s*(?:in\s+the\s+)?/i, ' ')); if (CLK_PD_NOT.test(rest) || /\b(?:is|are|am)\b/i.test(tail)) return null;
@@ -975,15 +1029,18 @@ const upper = (t) => t[0].toUpperCase() + t.slice(1);
 function dayOut(title, day, raw) {
   if (!day || day.two) return title;
   const x = clkNth(title, { on: true, rem: /^\s*(?:remind\b|(?:on\s+)?(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day,?\s+)?(?:on\s+)?the\s)/i.test(title) }), m = x ? null : [...title.matchAll(MON_DAY)][0], cut = x && !x.keep && x.key === day.key ? [x.i, x.text.length] : m && !raw.toLowerCase().includes(m[0].toLowerCase()) ? [m.index, m[0].length] : null; if (!cut) return title;
-  const every = (x && x.text.match(/(?:every|each)\s+month$/i)) || '', head = title.slice(0, cut[0]).replace(/\b(?:on|at)\s*$/i, ''), rest = title.slice(cut[0] + cut[1]), t = clean((head.trim() ? head + ' ' + every + ' ' + rest : rest + ' ' + every).replace(/\s+([,.;])/g, '$1').replace(/,(?:\s*,)+/g, ',').replace(/^(?:remind\s+me)?[\s,.;:]+|[\s,;]+$/gi, ''), MAX_TEXT);
+  const every = (x && x.text.match(/(?:every|each)\s+month$/i)) || '', head = title.slice(0, cut[0]).replace(/\b(?:on|at|by|for)\s*$/i, ''), rest = title.slice(cut[0] + cut[1]), t = clean((head.trim() ? head + ' ' + every + ' ' + rest : rest + ' ' + every).replace(/\s+([,.;])/g, '$1').replace(/,(?:\s*,)+/g, ',').replace(/^(?:remind\s+me)?[\s,.;:]+|[\s,;]+$/gi, ''), MAX_TEXT);
   return t ? (head.trim() ? t : upper(t.replace(/^(?:to|that|about)\s+/i, ''))) : title;   // "The 21st at 9 to call Rob" is "Call Rob"
 }
 // brief 1355: "Gym on Mondays and Wednesdays at 6" is on each of those days, as "every Monday and Wednesday" is. The same rule as vaPluralDays in index.html.
+// "12/24", given as the day: "December 24"
+const slashRef = (r) => (typeof r === 'string' && /^\s*(?:(?:on|by|for)\s+)?\d{1,2}\/\d/i.test(r) ? clkSlash(/^\s*\d/.test(r) ? 'on ' + r.trim() : r) : r);
 function pluralDays(said) {
   // one thing at a time, by the commas and full stops, but "Mondays, Wednesdays and Fridays" stays together
   const cut = String(said).split(/([.;!?]+(?=\s|$)|\n+|,\s+(?:(?:and|then)\s+)*|\s+(?:and\s+)?then\s+)/i), parts = [cut[0]]; let before = '';
-  for (let i = 1; i < cut.length; i += 2) { if (/^,/.test(cut[i]) && new RegExp('\\b' + CLK_PD + '$', 'i').test(parts[parts.length - 1]) && new RegExp('^' + CLK_PD + '\\b', 'i').test(cut[i + 1])) parts[parts.length - 1] += cut[i] + cut[i + 1]; else parts.push(cut[i], cut[i + 1]); }
-  return parts.map((x, i) => { if (i % 2) { if (!/^,/.test(x)) before = ''; return x; } const seg = /^\s*should\b/i.test(x) ? x : x.replace(LEAD_RE, ''), out = /^\s*(?:tell|let|text|e-?mail|call|ask|message|write|phone)\b/i.test(before) && /\b(?:is|are)\b/i.test(seg) ? seg : clkPluralDays(seg, { days: true }); before = seg; return x.slice(0, x.length - seg.length) + out; }).join('');
+  for (let i = 1; i < cut.length; i += 2) { if (/^,/.test(cut[i]) && new RegExp('\\b' + CLK_PD.replace('days', 'days?') + '$', 'i').test(parts[parts.length - 1]) && new RegExp('^' + CLK_PD.replace('days', 'days?') + '\\b', 'i').test(cut[i + 1])) parts[parts.length - 1] += cut[i] + cut[i + 1]; else parts.push(cut[i], cut[i + 1]); }
+  return parts.map((x, i) => { if (i % 2) { if (!/^,/.test(x)) before = ''; return x; } const seg = /^\s*should\b/i.test(x) ? x : x.replace(LEAD_RE, ''), out = /^\s*(?:tell|let|text|e-?mail|call|ask|message|write|phone)\b/i.test(before) && /\b(?:is|are)\b/i.test(seg) ? seg : ((y) => { const d = y === seg && clkManyDays(seg); return d ? d.every : y; })(clkPluralDays(seg, { days: true }));   // brief 2016: "Gym Monday, Wednesday and Friday at 6am" is on each of them
+    before = seg; return x.slice(0, x.length - seg.length) + out; }).join('');
 }
 // brief 1355: "Call Ann an hour before the meeting at 3" is at 2, "Buy ice the day before the party on Saturday" is for Friday, "Clean the garage this weekend" is for Saturday, whatever the
 // model made of them. Each is found by its own part of what they said, and by the first words of its title. Only when the words settle it; otherwise the model's answer stands.
@@ -1032,6 +1089,16 @@ function shiftDay(tasks, appointments, said, today) {
 // brief 1031: "Gym every Monday and Wednesday at 6". A brain dump books each thing once, so there's one for each day said: a day the model left out is added, one it got wrong is put right, and a
 // second one on the same day goes. A day of its own choosing is never before today. "every Monday to Friday" and "every Monday at 6 and Wednesday at 7" are left as the model gave them.
 const EVERY_DAYS = new RegExp('\\b(?:every|each)\\s+(' + CLK_DAY.slice(0, -2) + '\\b(?:(?:\\s*,\\s*(?:and\\s+|&\\s*)?|\\s+and\\s+|\\s*&\\s*|\\s+)(?:(?:every|each)\\s+)?' + CLK_DAY.slice(0, -2) + '\\b)*)(?!\\s*(?:to|through|thru|until|till|[-\u2013])\\s*' + CLK_DAY + '|[\'\u2019]s)', 'i');
+// brief 2016: "every night at 9" is 9pm and "every morning at 7" is 7am, whichever half the model gave. "Gym Monday, Wednesday and Friday": never today for a day's own name, and the days aren't in the title
+function plainDays(tasks, appointments, said, today) {
+  for (const seg of String(said).split(/[.;!?]+\s+|\n+|,\s+(?!(?:and\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)day)/i)) {
+    const low = seg.toLowerCase(), has = (x) => { const w = (x.toLowerCase().replace(CLK_EVERY, ' ').match(/[a-z\d'\u2019]+/g) || []).filter((y) => !new RegExp('^(?:' + CLK_DAY + '|and|on)$', 'i').test(y)); return w.length && w.every((y) => new RegExp('(?:^|[^a-z\\d])' + y.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z\\d])').test(low)); };
+    const one = clkEvery(seg); if (one !== seg) { const m = one.match(/(\d{1,2})(?:[:.](\d{2}))?\s*([ap])m\b/i); if (m && (one.match(new RegExp(CLK_EVERY.source, 'gi')) || []).length === 1) for (const a of appointments) if (a.timeStart && has(a.title) && mins(a.timeStart) % 720 === (+m[1] % 12) * 60 + +(m[2] || 0)) {
+      const from = (+m[1] % 12) * 60 + +(m[2] || 0) + (/p/i.test(m[3]) ? 720 : 0); if (from === mins(a.timeStart)) continue; const long = a.timeEnd ? (mins(a.timeEnd) - mins(a.timeStart) + 1440) % 1440 : 0; a.timeStart = clock(from); a.timeEnd = long && from + long < 1440 ? clock(from + long) : ''; } }
+    if (!clkManyDays(seg)) continue;
+    for (const [list, k] of [[tasks, 'text'], [appointments, 'title']]) for (const x of list) { if (!has(x[k])) continue; const d = clkManyDays(x[k]); if (d) x[k] = clean(upper(d.one('').replace(/\s+([,.;])/g, '$1').trim()), MAX_TEXT) || x[k]; if (x.date === today) x.date = addDays(today, 7); }
+  }
+}
 function everyDay(tasks, appointments, said, today) {
   const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], dow = (k) => new Date(k + 'T12:00:00Z').getUTCDay(), groups = [];
   const name = (x) => ('title' in x ? 'title' : 'text'), night = (x) => (x.timeStart && x.timeStart < '01:00' ? 1 : 0), base = (x) => x[name(x)].replace(EVERY_DAYS, ' ').replace(new RegExp('\\b(?:(?:on|every|each)\\s+)?' + CLK_DAY, 'gi'), ' ').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -1062,7 +1129,8 @@ export function validateProposal(raw, today, said = '', onMoved) {
   if (!raw || typeof raw !== 'object') return null;
   if (!Array.isArray(raw.tasks) || !Array.isArray(raw.appointments)) return null;
 
-  CLK_DAYS.today = today; CLK_DAYS.years = {}; const spoken = String(said || ''); said = clkMonthFirst(spoken); const names = [...raw.tasks.map((t) => (t && t.text) || ''), ...raw.appointments.map((a) => (a && a.title) || '')].map((x) => clean(typeof x === 'string' ? clkMonthFirst(x) : x, MAX_TEXT)), but = (x) => { const i = names.indexOf(x); return names.filter((_, n) => n !== i); };   // brief 2307: the other items
+  CLK_DAYS.today = today; CLK_DAYS.years = {}; const spoken = String(said || ''); said = clkMonthFirst(clkSlash(spoken)); raw = { ...raw, tasks: raw.tasks.map((t) => (t && typeof t.text === 'string' ? { ...t, text: clkSlash(t.text), dayRef: slashRef(t.dayRef) } : t)), appointments: raw.appointments.map((a) => (a && typeof a.title === 'string' ? { ...a, title: clkSlash(a.title), dayRef: slashRef(a.dayRef) } : a)) };   // brief 2016: "on 12/24"
+  const names = [...raw.tasks.map((t) => (t && t.text) || ''), ...raw.appointments.map((a) => (a && a.title) || '')].map((x) => clean(typeof x === 'string' ? clkMonthFirst(x) : x, MAX_TEXT)), but = (x) => { const i = names.indexOf(x); return names.filter((_, n) => n !== i); };   // brief 2307: the other items
   const tasks = [], timed = [];   // timed: given as a task, but a clock time was said for it, so it's an appointment (as when it's spoken)
   const alone = raw.tasks.length + raw.appointments.length === 1;
   for (const t of raw.tasks.slice(0, MAX_ITEMS)) {
@@ -1154,8 +1222,9 @@ export function validateProposal(raw, today, said = '', onMoved) {
   }
   for (const x of timed) if (!appointments.some((a) => a.date === x.date && a.timeStart === x.timeStart && (a.title.toLowerCase().includes(x.title.toLowerCase()) || x.title.toLowerCase().includes(a.title.toLowerCase())))) { appointments.push(x); moved++; }   // unless the model gave it both ways
   if (moved && onMoved) onMoved(moved);
-  shiftDay(tasks, appointments, said, today); everyDay(tasks, appointments, pluralDays(said), today);   // briefs 1031, 1355
+  shiftDay(tasks, appointments, said, today); everyDay(tasks, appointments, pluralDays(said), today); plainDays(tasks, appointments, said, today);   // briefs 1031, 1355, 2016
 
+  tasks.forEach((t) => { t.text = clkName(t.text); }); appointments.forEach((a) => { a.title = clkName(a.title); });   // brief 0621
   if (!tasks.length && !appointments.length) return null;
   return { tasks, appointments };
 }
