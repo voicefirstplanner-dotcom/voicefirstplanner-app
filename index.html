@@ -4407,6 +4407,15 @@ body.pv #schedule-grid .appt-seg { --appt-under: var(--pv-paper); }
 </div>
 
 <!-- PROJECTS REBUILT (10 Oct 2026): the planner asks which project, never guesses -->
+<div class="modal-overlay" id="sen-made-modal" onclick="if(event.target===this)closeSenMade()">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title">What was added</div>
+    <div id="sen-made-list" style="max-height:55vh;overflow-y:auto"></div>
+    <button class="modal-close-btn" onclick="closeSenMade()">Done</button>
+  </div>
+</div>
+
 <div class="modal-overlay" id="proj-pick-modal" onclick="if(event.target===this)closeProjPick()">
   <div class="modal-sheet">
     <div class="modal-handle"></div>
@@ -8204,9 +8213,9 @@ function vtRunTyped() {
 }
 
 function vtHandle(text, heard) {
-  const before = vtCounts();
+  const before = vtCounts(); vfpSenMade = null;
   try { if (heard) vfpSayHeard(text); else processVoice(text); } catch (e) {}
-  const summary = vtDiff(before);
+  const made = vfpSenMade, summary = made && made.length > 1 ? made.map(x => x.what + ': \u201c' + x.name + '\u201d').join(' \u00b7 ') : vtDiff(before);
   document.getElementById('vt-heard').textContent = 'Heard: \u201c' + text + '\u201d';
   document.getElementById('vt-did').textContent = summary || 'Heard you \u2014 if nothing appeared, tweak the wording to match the example above.';
   document.getElementById('vt-result').classList.add('show');
@@ -8467,7 +8476,7 @@ function clkIsTime(kind, prep, before, after) {
 const CLK_NIGHTS = "(?:(?:over)?night|graveyard)[\\s-]*shifts?";   // brief 2024: from 6 to 11 with no am or pm, the evening
 const CLK_EVE = CLK_NIGHTS + "|evenings?|dinners?|supper|drinks|cocktails|nightcap|happy\\s+hour|bedtime|(?:go|get|going|(?:kids|girls|boys|them|him|her|baby))\\s+to\\s+bed|put(?:ting)?\\s+(?:[\\w'\u2019]+\\s+){1,3}?(?:to|in)\\s+bed|before\\s+bed(?!\\s*(?:and\\s+breakfast|room|bath|frame|deliver))|^bed(?=\\s*(?:$|at\\b|by\\b|(?:on\\s+|this\\s+|next\\s+)?(?:" + CLK_DAY.slice(0, -2) + "|tomorrow|tonight|today|every|each)(?![a-z\u2019])|\\s*(?:on\\s+)?(?:the\\s+)?(?:" + CLK_MON + "\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s*(?:$|at\\b|by\\b)))|(?:be|kids|girls|boys|them|him|her|baby)\\s+in\\s+bed|after\\s+work|(?!(?:last|one|two|three|four|per|a|an|the|all|first|that|another|good)\\s)[a-z'\u2019]+\\s+night(?![\\s-]*shifts?\\b)|night\\s+(?:out|market)";
 const CLK_CLUB = "clubs?|book\\s+groups?|choirs?|rehearsals?|practices?|poker|bowling|trivia|pta(?:\\s+meetings?)?";
-const CLK_COVERS = "(?:book(?:ed)?\\s+(?:a|the|our|my)\\s+table(?!\\s+tennis)|(?:tables?|reservations?)\\s+for\\s+(?:\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?!\\s*(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|[:.]\\d)))";   // brief 1327: "Table for 4 at 7"
+const CLK_COVERS = "(?:book(?:ed)?\\s+(?:a|the|our|my)\\s+table(?!\\s+tennis)|(?:tables?|reservations?)\\s+for\\s+(?:\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?!\\s*(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|[:.]\\d))|reservations?\\s+(?:at|with)\\s+(?!(?:the\\s+)?(?:\\d|noon|midnight|front|desk))[a-z][\\w'\u2019&-]*(?:\\s+(?!(?:at|for|on|from|by|to|tonight|today|tomorrow)\\b)[a-z][\\w'\u2019&-]*){0,3})";   // brief 1327: "Table for 4 at 7"
 const CLK_COVERED = new RegExp("^" + CLK_COVERS + "$", "i"), CLK_COVERS_NOT = /\b(?:breakfast|brunch|lunch|mornings?|coffee|hotel|motel|room|car|rental|campsite|camping|flight|train|spa|call|phone|ring|make|confirm|cancel|change|move|check|set|buy|build|assemble|deliver(?:y|ed)?)\b/i;
 const CLK_EVE9 = CLK_CLUB + "|" + CLK_COVERS + "|movies?|concerts?|gigs?|part(?:y|ies)|opera|theat(?:er|re)|karaoke|gala|prom|fireworks|bonfire|sunset|after\\s+school|(?:the|a|comedy|magic|variety|talent|school|broadway|drag|light|" + CLK_DAY.slice(0, -2) + "(?:['\u2019]s)?|(?:tomorrow|tonight)['\u2019]s|[q-z]\u0002)\\s+show|the\\s+play(?!\\s*(?:dates?|groups?|areas?|grounds?|dough|rooms?|pens?|school|time|therapy|test|by)\\b)|(?:school|(?:kids|children|girls|boys)['\u2019]s?|(?:kid|child|children|girl|boy)['\u2019]s|(?:the|our|my)\\s+kids)\\s+play(?!\\s*(?:dates?|groups?|areas?|grounds?|dough|rooms?|pens?|time|therapy|test|by|structure|set|with|together|outside|inside|(?:at|in|on)\\s+(?!(?:the\\s+\\d|" + CLK_DAY.slice(0, -2) + "|" + CLK_MON + "\\s+\\d))\\w+)\\b)";   // brief 1355: "the play", and any day's show; brief 1527: the school play and the kids' play
 // brief 1701: "Wake up at 6", "Get up at 5 tomorrow" and "Alarm at 5:30" are the morning. "Wake Dad up", "Wake up from my nap" and "Alarm company" aren't settled, so they're as they were
@@ -8555,7 +8564,7 @@ function clkHalfOf(before, after, hour) {
   for (const m of [...own.matchAll(CLK_HALF)].reverse()) {
     const lead = own.slice(0, m.index), rest = own.slice(m.index + m[0].length);
     if (CLK_TITLE.test(m[0])) { const x = clkTitle(m[0], lead, rest, own, job, h); if (x) return x; continue; }
-    if (CLK_COVERED.test(m[0])) { if (h > 9 || CLK_COVERS_NOT.test(before.replace(CLK_LEAD, '') + ' ' + after)) continue; return 'pm'; }
+    if (CLK_COVERED.test(m[0])) { if (h > 9 || CLK_COVERS_NOT.test(before.replace(CLK_LEAD, '').replace(/^\s*make\s+(?=(?:an?|the|our|my)\s+(?:[a-z]+\s+)?reservations?\b)/i, '') + ' ' + after)) continue; return 'pm'; }
     if (CLK_IS_CLUB.test(m[0])) { const x = clkClub(m[0], lead, rest, own, job, h, before + ' ' + after); if (x) return x; continue; }
     if (CLK_NS.test(m[0])) {
       if (CLK_NS_OVER.test(lead) || CLK_NS_ENDS.test(rest)) { over = true; continue; }
@@ -9377,12 +9386,18 @@ function vaTaskBell(t, tail, lead, mins, part, every) {   // part: 'afternoon' o
     const d = vaAskWhen(on + tail), sure = /[ap]\.?\s?m\b|\b(?:noon|midday|midnight|morning|afternoon|evening|night)\b/i.test(tail); if (d && part && !sure && d.getHours() && d.getHours() < (part === 'afternoon' ? 8 : 12)) { const f = at(d.getHours() * 60 + d.getMinutes() + 720); return f > now || t.date !== tk ? f : d; }
     if (every && !sure) return d; const e = d && new Date(d.getTime() - 12 * 3600000); return e && t.date === tk && dateKey(d) !== tk && dateKey(e) === tk && e > now && !/[ap]\.?\s?m\b|\b(?:noon|midday|midnight|morning|afternoon|evening|night)\b/i.test(tail) ? e : d;
   }
-  if (lead.once) return lead.at(at(mins === null ? 1439 : mins));
+  if (lead.once) { const x = vaAskToday(tail, +at(mins === null ? 540 : mins)); if (x) return x; return lead.at(at(mins === null ? 1439 : mins)); }
   const d = lead.at(at(mins === null ? 540 : mins)); return d <= now && dateKey(d) === tk ? (dateKey(soon) === tk ? soon : at(540)) : d;   // too late tonight for an hour from now: 9am on its day
 }
 function vaAskLeads(t) {   // more than one time for the reminder: each has to read as one
   if (!/,|\sand\s/i.test(t) || vaAskLead(t)) return null; const L = t.split(/\s*,\s*(?:and\s+)?(?:also\s+)?|\s+and\s+(?:also\s+|again\s+)?/i).filter(Boolean).map((x, i, a) => (i && vaAskRe('^' + VA_ASK_T + '$').test(x) && /^at\s/i.test(a[0]) ? 'at ' + x : x));
   return L.length > 1 && L.length < 5 && L.every(vaAskLead) ? L : null;
+}
+// a reminder for a weekday that is today, for something later this week: an hour from now, or its own time today (brief 0443). Null when it's any other day, or the day comes round again in time
+function vaAskToday(tail, start) {
+  const now = new Date(), m = String(tail || '').match(vaAskRe('^(?:on\\s+|this\\s+)?(sun|mon|tues|wednes|thurs|fri|satur)day(?:\\s+(morning|afternoon|evening|night))?(?:\\s+at\\s+(' + VA_ASK_T + '))?$')); if (!m || ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(m[1].toLowerCase()) !== now.getDay() || !start || start - now > 7 * 86400000 || start <= +now) return null;
+  const was = vaAskWhen(tail); if (was && was > now && +was < start) return null; let d = null; if (m[3]) { d = vaAskWhen('today at ' + m[3] + (m[2] ? (/^morning/i.test(m[2]) ? ' in the morning' : ' in the evening') : '')); if (d && dateKey(d) !== dateKey(now)) d = null; } else if (m[2] && !/^morning/i.test(m[2])) d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), /^after/i.test(m[2]) ? 14 : 19);
+  if (!d || d <= now) d = new Date(+now + VA_ASK_SOON); return +d < start ? d : null;
 }
 function vaAskRemind(s) {
   let cal = ''; s = s.replace(VA_CAL_END, m => { cal = m.replace(/[\s.!]+$/, ''); return ''; });
@@ -9418,7 +9433,7 @@ function vaAskRemind(s) {
       return;
     }
     let first = null, gone = null; for (const a0 of groups.values()) {
-      if (lead.once && first) break; let a = a0, off = late(a0) !== null ? late(a0) : lead.off; const own1 = lead.once && a0.allDay ? vaTaskBell({ date: a0.date }, tail, lead, null, part, false) : null; if (own1 && dateKey(own1) > a0.date) { gone = gone || a; continue; } if (own1) off = Math.round((apptStartMs(a0) - own1.getTime()) / 60000) - (used.has(own1.getTime()) && /^at\s/i.test(tail) ? 720 : 0);   // "Meeting tonight and remind me at 5"
+      if (lead.once && first) break; let a = a0, off = late(a0) !== null ? late(a0) : lead.off; { const d = !a0.allDay && vaAskToday(tail, apptStartMs(a0)); if (d) { const r = set(a0.title, d, a0.seriesId || !a0.id ? null : { type: 'appt', id: a0.id }); if (!r) { full(); return; } if (r.link) r.offset = Math.round((apptStartMs(a0) - +d) / 60000); first = +d; used.add(first); break; } } const own1 = lead.once && a0.allDay ? vaTaskBell({ date: a0.date }, tail, lead, null, part, false) : null; if (own1 && dateKey(own1) > a0.date) { gone = gone || a; continue; } if (own1) off = Math.round((apptStartMs(a0) - own1.getTime()) / 60000) - (used.has(own1.getTime()) && /^at\s/i.test(tail) ? 720 : 0);   // "Meeting tonight and remind me at 5"
       if (off === undefined) off = Math.round((apptStartMs(a) - lead.at(new Date(apptStartMs(a))).getTime()) / 60000);
       if (off !== 'morning' && off < 0 && lead.once && !own1) { gone = gone || a; continue; }
       if (a.seriesId) a = seriesReminderTarget(a.seriesId, off) || a; let when = whenMsFromOffset(a, off); if (when <= Date.now() && lead.at && !lead.once && dateKey(new Date(when)) === dateKey(new Date())) { off = dateKey(new Date(Date.now() + VA_ASK_SOON)) === dateKey(new Date()) ? Math.floor((apptStartMs(a) - Date.now()) / 60000) - 60 : 60; when = whenMsFromOffset(a, off); if (off < 0) when = 0; }   // the day before is today, and 9am has gone: an hour from now, as "Remind me the day before" does. Too late tonight for that: an hour before it
@@ -9518,7 +9533,7 @@ function vaAskTwo(s) {
 function vaTwoDump(data, text) {
   const low = s => clkName(String(s || '').trim()).toLowerCase(), mins = v => +v.slice(0, 2) * 60 + +v.slice(3), hm = v => vaAskHM(((v % 1440) + 1440) % 1440);
   for (const part of String(text).split(/[;!?\n]+|\.(?=\s|$)/)) for (let q = part.trim(); q; q = q.includes(',') ? q.slice(q.indexOf(',') + 1).replace(/^\s*(?:and|then|also)\s+/i, '').trim() : '') { try {
-    const own = q.replace(/^(?:(?:and|then|also|so|plus)\s+)+/i, ''); if (/\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(own) && vaRemTwoDump(data, own)) break; const plan = vaTwoParse(own); if (!plan) continue; const { out } = plan, list = data.appointments || []; if (out.some(x => vaAskRe('^' + VA_TWO_EV).test(x.day))) break;
+    const own = q.replace(/^(?:(?:and|then|also|so|plus)\s+)+/i, ''); vaRemThingDump(data, own); if (/\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(own) && vaRemTwoDump(data, own)) break; const plan = vaTwoParse(own); if (!plan) continue; const { out } = plan, list = data.appointments || []; if (out.some(x => vaAskRe('^' + VA_TWO_EV).test(x.day))) break;
     const of = out.map(x => list.filter(a => a && !a.allDay && a.timeStart && low(a.title) === low(x.name) && mins(a.timeStart) % 720 === x.t.m % 720)); if (of.some(a => !a.length) || (!out[0].day && of.some(a => Math.abs(new Date(a[0].date) - new Date(of[0][0].date)) > 864e5))) continue;
     const rows = [], all = out.every(x => x.day === out[0].day), one = (x, date, m) => { const a = of[out.indexOf(x)][0], len = a.timeEnd ? (mins(a.timeEnd) - mins(a.timeStart) + 1440) % 1440 : 0; rows.push({ ...a, date, timeStart: hm(m), timeEnd: len ? hm(m + len) : '' }); return { x, date, m }; };
     const start = (x, date) => { const m = x.pm ? x.t.m : mins(of[out.indexOf(x)][0].timeStart), n = new Date(); return one(x, x.wake && date === nowKey() && m < 720 && m <= n.getHours() * 60 + n.getMinutes() && !/\btoday\b/i.test(q) ? vaKeyPlus(date, 1) : date, m); }, key = (d, x) => { const k = d ? vaTwoKey(d) : of[out.indexOf(x)][0].date; if (!k) throw 0; return k; };
@@ -9561,11 +9576,19 @@ function vaAsk(s) {
   if ((m = s.match(VA_ASK_LIST))) { const w = m[1]; if (w.split(/\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*/i).filter(Boolean).every(x => VA_ASK_STORE.test(x.trim()))) return again('Add ' + w + ' to my shopping list', true); return again('Add ' + w, true); }
   if ((m = s.match(VA_ASK_TOP)) || (m = s.match(VA_ASK_TOP2))) { const [d, w] = m.length > 3 || !m[2] ? [m[2], m[1]] : [m[1], m[2]]; if (!/^(?:today|tonight|this\s)/i.test(d) && !/^(?:it|that|this|they)$/i.test(w)) return { go: () => vaTitled(clkName(w), () => voiceCreateTask('Go ' + d + ' as an A priority', 'go ' + d.toLowerCase() + ' as an a priority')) }; }   // brief 1057
   if (!vaTitle && (m = s.match(VA_ASK_BTW_DAYS))) { const y = s.slice(0, m.index) + ' ' + m[1] + ' ' + s.slice(m.index + m[0].length), cal = s.match(VA_CAL_END), name = (cal ? s.slice(0, cal.index) : s).replace(/^\s*(?:please\s+)?(?:add\s+(?:an?\s+)?(?:task\s+)?(?:to\s+)?)?/i, '').replace(vaAskRe('\\s+(?:at|from)\\s+' + VA_ASK_T + '(?:' + VA_TO + VA_ASK_T + ')?(?=[\\s.!?]|$)'), '').replace(/[\s.!?]+$/, ''); if (!vaIsNote(s.toLowerCase()) && !/\b(?:tasks?|to-?\s?do|list|calendar)\b/i.test(name)) return { go: () => vaTitled(clkName(name), () => processVoice(y.replace(/\s{2,}/g, ' ').trim())) }; }   // "Call Rob between Monday and Friday"
-  const see = vaAskSee(s) || vaAskChange(s) || vaAskTwo(s) || vaAskFor(s); if (see) return see;
+  const see = vaAskSee(s) || vaAskChange(s) || vaAskTwo(s) || vaCalThing(s) || vaAskFor(s); if (see) return see;
+  // brief 0443: "Tomorrow I have yoga at 7" is "Yoga"
+  if (!vaIsNote(s.toLowerCase()) && (m = s.match(vaAskRe('^\\s*((?:' + VA_ASK_D + '|(?:on\\s+)?(?:this|next)\\s+(?:week|weekend)|(?:at|by)\\s+' + VA_ASK_T + ')(?:\\s+(?:' + VA_ASK_D + '|(?:at|by)\\s+' + VA_ASK_T + '))?)\\s*,?\\s+(?=(?:(?:i|we)\\b|there))')))) { const r = s.slice(m[0].length), h = r.match(VA_ASK_HAVE), to = vaAskClock(s) && r.match(VA_HAVE_TO); if (to) return again(m[1] + ' ' + r.slice(to[0].length), true); if (h && (vaAskClock(s) || VA_ASK_APPT.test(r) || VA_GO_TO.test(r))) return again(m[1] + ' ' + r.slice(h[0].length).replace(/^(?:an?|the|my|our)\s+/i, ''), true); }
+  // "Tonight at 7 dinner with Sue" was 7 in the morning: the thing first, as "Dinner with Sue tonight at 7" is right
+  if (!vaIsNote(s.toLowerCase()) && !/\b(?:list|tasks?|to-?\s?do|every|each)\b/i.test(s) && (m = s.match(vaAskRe('^\\s*((?:' + VA_ASK_D + '))\\s*,?\\s+(at\\s+\\d{1,2}(?::\\d{2})?(?:\\s*o[\'\u2019]?\\s*clock)?)\\s*[,.]?\\s+(?!(?:[ap]\\.?\\s?m\\b|in\\s+the|at\\s|to\\s|for\\s|on\\s|and\\s|or\\s|until|till|sharp|is\\b|was\\b|works?\\b|with\\b|[-\\u2013]))(?=[a-z])'))) && /\b(?:tonight|morning|afternoon|evening|night)$/i.test(m[1]) && !vaAskClock(s.slice(m[0].length))) { const c = s.match(VA_CAL_END), r = s.slice(m[0].length, c ? c.index : s.length).replace(/[\s.!]+$/, ''); if (r) return again(r + ' ' + m[1].replace(/^(?:On|This|Tonight|Tomorrow|Today|Next)\b/, x => x.toLowerCase()) + ' ' + m[2] + (c ? c[0] : ''), false); }
+  // "Pay the bill by 5" is a job for today, not $5
+  if ((m = s.match(vaAskRe('^\\s*(?:please\\s+)?(?:' + VA_ASK_D + '\\s*,?\\s+)?(?:(?:i|we)\\s+(?:need|have|want)\\s+to\\s+)?(pay\\b[^\\d$]*\\bby\\s+(\\d{1,2}|' + VA_HW + ')(?:\\s+' + VA_ASK_D + ')?)[\\s.!]*$'))) && (!/^\d/.test(m[2]) || +m[2] >= 1 && +m[2] <= 12)) { const d = (s.slice(0, s.search(/\bpay\b/i)).match(vaAskRe(VA_ASK_D)) || [''])[0], y = vaCap(m[1]) + (d ? ' ' + d.toLowerCase() : ''); return { go: () => voiceCreateTask(y, y.toLowerCase()) }; }
+  // "Put gym on the calendar for 6"
+  if ((m = s.match(vaAskRe('^(\\s*(?:please\\s+)?(?:put|add|schedule|book|get)\\s+(?!(?:it|that|this|them)\\b)\\S.*?)(\\s+(?:to|on|onto|in|into)\\s+(?:our|my|the)\\s+(?:(?!(?:on|in|to|at|for|with|from|of|and)\\b)[\\w\'\u2019&-]+\\s+){0,5}?calendar)\\s+(?:for|at)\\s+(' + VA_ASK_T + '(?:' + VA_TO + VA_ASK_T + ')?)((?:\\s+(?:on\\s+)?' + VA_ASK_D + ')?)[\\s.!]*$'))) && !vaAskClock(m[1]) && !/\b(?:tasks?|to-?\s?do|list)\b/i.test(m[1]) && !(/^\d+$/.test(m[3]) && +m[3] > 12)) return again(m[1] + (m[4] ? ' ' + m[4].trim() : '') + (/\d\s*(?:to|until|till|-)/i.test(m[3]) ? ' from ' : ' at ') + m[3] + m[2], false);
   if (s.search(VA_MEET_THING) > 0 && VA_ASK_JOB.test(s) && !vaAskClock(s) && !/\blist\b/i.test(s)) return { go: () => (vaAskRe('\\sfrom\\s+(?:' + VA_ASK_D + '|yesterday|last\\s+\\w+)[\\s.!]*$').test(s) ? vaTitled(clkName(s.replace(/[\s.!]+$/, '')), () => voiceCreateTask('Go today', 'go today')) : voiceCreateTask(s, s.toLowerCase(), s.toLowerCase())) };   // brief 0621: "Delete the meeting notes"
   // brief 0621: the words before what it is. "I have a dentist appointment at 2", "Let's do lunch with Ann at 12", "Hey Bob's party is Friday at 7"
   if ((m = s.match(VA_ASK_HEY))) return again(s.slice(m[0].length), true);
-  if ((m = s.match(VA_ASK_HAVE) || s.match(VA_ASK_LETS))) { const y = s.slice(m[0].length); if (!vaIsNote(s.toLowerCase()) && (vaAskClock(y) || vaAskRe(VA_ASK_D).test(y) && (/^\s*let\S*\s+(?:do|have)\s/i.test(s) || VA_ASK_APPT.test(y)))) return again(y, true); }
+  if ((m = s.match(VA_ASK_HAVE) || s.match(VA_ASK_LETS))) { const y = s.slice(m[0].length); if (!vaIsNote(s.toLowerCase()) && (vaAskClock(y) || vaAskRe(VA_ASK_D).test(y) && (/^\s*let\S*\s+(?:do|have)\s/i.test(s) || VA_ASK_APPT.test(y) || VA_GO_TO.test(y) && !/^\s*there/i.test(s)))) return again(y, true); }
   if ((m = s.match(VA_ASK_DATES)) && !VA_ASK_CHOOSE.test(s.slice(0, m.index))) return again(s.slice(0, m.index) + m[1] + ' to ' + m[2] + s.slice(m.index + m[0].length), false);   // "Trip between June 5 and June 9"
   if ((m = s.match(VA_ASK_BETWEEN)) && !VA_ASK_CHOOSE.test(s.slice(0, m.index))) { const y = s.slice(0, m.index) + 'from ' + m[1] + ' to ' + m[2] + s.slice(m.index + m[0].length); if (vaAskClock(y)) return again(y, false); }
   const e = s.match(VA_CAL_END), w = e ? s.slice(0, e.index) : s, x = vaAskSpan(w); return x !== w ? again(x + (e ? e[0] : ''), false) : null;
@@ -9602,7 +9625,7 @@ function vfpHeardJoin(s) {
 function vfpHeardLead(text) {
   let s = vfpHeardJoin(String(text).trim()).replace(/^(\s*my\s+(?:main\s+|big\s+)?focus)\s*,\s+(?=(?:for\s+)?(?:today|this)\b)/i, '$1 '), m;
   if ((m = s.match(/^\s*(?:(?:an?\s+)?([abc])\s+priority|priority\s+([abc]))\s*[,:;.\u2013\u2014-]+\s+(?:to\s+)?(\S.*)$/i)) && !/\bpriority\b/i.test(m[3])) s = m[3] + ' as an ' + (m[1] || m[2]).toUpperCase() + ' priority';
-  else if ((m = s.match(/^\s*(?:my\s+|today['\u2019]?s\s+|daily\s+)?focus(?:\s+(?:for\s+)?today)?\s*[,:;\u2013\u2014-]+\s+(\S.*)$/i)) && !vaAskClock(m[1])) s = 'Set my focus to ' + m[1];
+  else if ((m = s.match(/^\s*(?:my\s+|today['\u2019]?s\s+|daily\s+)?focus(?:\s+(?:for\s+)?today)?\s*[,:;\u2013\u2014-]+\s+(\S.*)$/i))) s = 'Set my focus to ' + m[1];
   else if ((m = s.match(/^\s*(?:add\s+)?(?:(?:an?|another|my|new)\s+){0,2}(value|habit|role)s?\s*[,:;.\u2013\u2014-]+\s+(\S.*)$/i)) || (m = s.match(/^\s*(?:add|put)\s+to\s+my\s+(value|habit|role)s\s*[,:;.\u2013\u2014-]+\s+(\S.*)$/i))) s = 'Add ' + m[2] + ' to my ' + m[1].toLowerCase() + 's';
   else if ((m = s.match(/^\s*(?:add|put)\s+(?:this\s+)?(?:to|on)\s+my\s+goals(?:\s+list)?\s*[,:;.\u2013\u2014-]+\s+(\S.*)$/i))) s = 'Add goal ' + m[1];
   else if ((m = s.match(/^\s*(notes?(?:\s+to\s+self)?|(?:new\s+)?idea|capture|remember)\s*[,;.\u2013\u2014-]+\s+(\S.*)$/i))) s = m[1] + ': ' + m[2];   // "Idea, lunch for the crew at 12" is a note, as "Idea:" is
@@ -9618,10 +9641,490 @@ function vfpHeardLead(text) {
     if (!said.test(before) && (day ? dayB && !/\bin\s+the\s/i.test(m[1]) : tB && !/\b(?:for|before|about|after)\s+\S/i.test(before.slice(tB.index)) && !/\bin\s+\S+\s+(?:days?|weeks?|months?)$/i.test(before) && !vaAskRe('\\s' + D).test(before.slice(tB.index + tB[0].length)) && !/\band\s+[a-z]/i.test(before.slice(tB.index + tB[0].length)))) continue; out = before + ' '; at = m.index + m[0].length; }
   return (out + s.slice(at)).replace(/\s{2,}/g, ' ').trim();
 }
+// ---------- Two sentences in one go (27 Dec 2026, brief 1805) ----------
+// "Dentist Friday at 2. Call Ann at 5.": each sentence that can stand alone is its own entry. One that can't ("The one on Main St.") stays with the one before it, and a note keeps all of its sentences
+const VFP_SEN_NOT = /(?:^|[\s("])(?:dr|mr|mrs|ms|prof|rev|gen|sgt|capt|mt|ft|no|nos|vs|approx|apt|dept|e\.g|i\.e|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.$/i;
+const VFP_SEN_TAIL = /(?:^|[\s.])(?:st|ave|blvd|rd|ln|hwy|pkwy|inc|ltd|corp|co|jr|sr|etc|[a-z])\.$/i, VFP_SEN_VERB = /^(?:add|put|set|remind|reminder|new|create|make|schedule|book|start|begin|log|mark|find|show|open|fix|water|mow|return|sort|replace|repair|talk|speak|invoice|measure|paint|sweep|vacuum|dust|empty|fold|drop|turn|switch|lock|unlock|charge|refill|renew|cancel|move|reschedule|change|delete|remove|swim|work|exercise|stretch|relax|rest|sleep|nap|help|visit|teach|learn|try|invite|consider|research|discuss|decide|choose|hang|install|assemble|build|weed|rake|shovel|trim|cut|sew|knit|donate|sell|list|deposit|transfer|withdraw|submit|complete|update|follow\s+up|sign\s+up|check\s+(?:in|out|on)|don['\u2019]?t\s+forget|remember|block|hold|tick|cross|stop|wash|brush|feed|floss|journal|exercise|count|email|print|wipe|dry|boil|grill|pre-?heat|chill|freeze|unpack|untie|knock|ring|warn|congratulate|wish|apologi[sz]e|celebrate|attend|host|reach|contact|download|upload|scan|copy|save|backup|restart|reset|test|review|clear|rinse|soak|shampoo|groom|bathe|upgrade|harvest|prune|fertili[sz]e|rotate|inflate|adjust|tighten|restock|swap|compare|refund|dispute|notify|inform|verify|double-?check|greet|babysit|jog|hike|reply|respond|fetch|deliver|lease|hire|memori[sz]e|pray|meditate|breathe|unload|load|refuel|inspect|examine|monitor|unwrap|carry|lend|borrow|repay|volunteer|pour|blend|mix|slice|peel|roast|fry|steam|grate|taste|hydrate|shave|travel|pull|push|drag|lower|close|shut|declutter|toss|throw|dump|burn|bury|dig|spread|mulch|repot|transplant|brew|steep|finali[sz]e|approve|reject|brainstorm|debug|deploy|merge|launch|publish|announce|negotiate|settle|resolve|escalate|assign|delegate|nudge|chase|nominate|elect|enroll|unsubscribe|subscribe|extend|shorten|postpone|delay|rebook|polish|enter|ping|vote|lift|thank(?!\s+(?:you|god|goodness)\b)|(?:oil|grease|seal|sand|label|stock|quote|bill|claim|report|ship|fax|exchange|rent|fire|interview|train|coach|gas\s+up|fill|top\s+up|track|film|shoot|photograph|frame|mount|drill|hammer|screw|glue|tape|tip|cater|toast|season|shower|park|raise|air|heat|cool|light|dim|spray|stake|pot|pickle|bottle|grind|outline|sketch|design|code|present|pitch|page|tutor|grade|score|rate|rank|vote\s+(?:for|on|in)|plant|compost|recycle|hem|tweet|facetime)\s+(?:the|my|our|an?|some|all|his|her|their|this|that|these|those|\d+)(?=\s))\b(?!['\u2019]s\b)/i;
+const VFP_SEN_REF = /^(?:it|its|it['\u2019]s|that|that['\u2019]s|this|these|those|he|she|they|he['\u2019]s|she['\u2019]s|they['\u2019]re|there|there['\u2019]s|which|who|because|cause|so|but|or|not|no|yes|yeah|ok|okay|thanks|thank\s+(?:you|god|goodness)|please|sorry|same|with|near|by|for|from|the\s+(?:one|same|other|usual|new\s+one|address|number|code|place)|(?:his|her|their|its)\s)(?=\W|\s|$)/i;
+const vfpSenVerb = s => VFP_SEN_VERB.test(s) || CLK_JOB.test(s) || VA_FOR_PREP.test(s) || VA_FOR_GO.test(s) || VA_ASK_JOB.test(s) || VA_TH_AT.test(s);
+const VFP_SEN_HM = /^(?:ok(?:ay)?|so|right|al(?:l\s+)?right|hi|hey|hello|um+|uh+|well|yes|yeah|hmm+|let['\u2019]?s\s+see|(?:hi|hey|hello|ok(?:ay)?)\s+(?:claude|there|planner))[.!,\s]*$/i;
+// the command with nothing after it: "Add goal.", "Priority A.", "Remind me."
+const VFP_SEN_LEAD = /^(?:(?:add|new|set|make|create|take)\s+)?(?:(?:an?|my|the|another)\s+)?(?:goal|habit|value|(?:life\s+)?role|task|to-?\s?do|reminder|appointment|meeting|event|note|idea|focus|bucket\s+list|priority\s+[abc]|[abc]\s+priority)[.!\s]*$|^(?:please\s+)?(?:remind\s+me|my\s+(?:goal|focus)(?:\s+today)?\s+is|note\s+to\s+self|capture|remember)[.!\s]*$|^(?:add|put)\s+(?:this\s+)?(?:to|on|in)\s+(?:my|the|our)\s+(?:\S+\s+){0,2}?(?:list|values|roles|goals|habits|tasks|calendar)[.!\s]*$/i;
+// can this sentence stand alone?
+function vfpSenAlone(s) {
+  const x = String(s).trim().replace(/[.!?\s]+$/, ''), w = x.split(/\s+/); if (!/[a-z]{2}/i.test(x) || w.length < 2) return false;
+  if (VFP_SEN_LEAD.test(x) || vaAskRe('^(?:please\\s+)?remind\\s+me\\s+(?:' + VA_TWO_EV + '|' + VA_ASK_D + '|(?:at|by)\\s+' + VA_ASK_T + '|in\\s+' + VA_REL + ')(?:\\s+at\\s+' + VA_ASK_T + ')?$').test(x)) return false;
+  if (/^(?:please\s+)?remind\s+me\s+\S/i.test(x)) return true;
+  if (/^(?:i|we)(?:['\u2019]d)?\s+(?:want|need|have|hope|plan|like)\s+to\s+\S+\s+(?:it|that|this|them)\b/i.test(x)) return false;   // "I want to do it by October."
+  if (/^(?:(?:i|we)(?:\s+also)?(?:['\u2019](?:ll|ve))?\s+(?:need|have|want|must|should|got|spent|paid|bought|gotta)\b|my\s+(?:goal|focus|big\s+goal|main\s+\w+)\b|today['\u2019]?s\s+focus|focus\b|priority\s+[abc]\b|[abc]\s+priority\b|spent\b|paid\b|bought\b|what(?:['\u2019]s|\s+(?:is|do|have))\b|(?:can|could|would|will)\s+you\b|(?:notes?|ideas?|capture)\b|next\s+step\b|goal\b|habit\b|value\b|role\b|bucket\s+list\b|(?:task|to-?\s?do|reminder|appointment|meeting|event)\s*:)/i.test(x)) return true;
+  if (VFP_SEN_REF.test(x) || /^(?:starts|ends|begins|opens|closes|lasts|takes|finishes|runs|there)\b/i.test(x)) return false; { const m = x.match(/^(?:leaving|departing|arriving|returning|coming(?:\s+back)?|starting|ending|back|due|home)\s+(\S.*)$/i); if (m && vfpSenOnly(m[1])) return false; }   // "Leaving March 3"
+  if (/^(?:\S+\s+){1,3}(?:is|are|was|were)\b/i.test(x) && !/\b(?:if|that|whether|what|who|where|when|how|why|which)\s+(?:\S+\s+){0,3}(?:is|are|was|were)\b/i.test(x) && !vaAskClock(x)) return false;   // "Test results are in the mail"
+  if (vfpSenVerb(x)) return !/^\S+(?:\s+(?:up|off|in|out|on|back|down|over|to|for|with|at))?\s+(?:it|him|them|her)\b/i.test(x) || vaAskClock(x) || vaAskRe('\\b' + VA_ASK_D).test(x);   // "Ask her about the trip" is about the one before it
+  const WD = '(?:sun|mon|tues|wednes|thurs|fri|satur)days?', D = '(?:' + VA_TWO_EV + '|(?:every|each)\\s+(?:morning|afternoon|evening|night)\\b|(?:on\\s+)?' + WD + '\\b(?:\\s*(?:,|and)\\s*' + WD + '\\b)*(?![\'\\u2019])|(?:this|next)\\s+(?:week|weekend|month)\\b|weekends\\b|weekdays\\b|(?:by|on)\\s+\\d{1,2}/\\d{1,2}\\b|' + VA_ASK_D + ')', when = vaAskRe('^(?:(?:' + D + '|(?:at|by)\\s+' + VA_ASK_T + '|in\\s+' + VA_REL + ')\\s*,?\\s+)+').exec(x);
+  if (when) { const r = x.slice(when[0].length); return vfpSenAlone(r) || (!VFP_SEN_REF.test(r) && !/^(?:at|on|in|for|with|or|if|and|sharp|please|is|works|would|suits|might|may|will|could|should|(?:does|wo|is|ca|did|was|wo|would|could)n['\u2019]?t)\b/i.test(r) && (r.split(/\s+/).length > 1 || vfpSenVerb(r) || vaAskClock('Go ' + when[0]))); }   // "On Friday call Ann", "Tomorrow lunch with Rob"
+  if (/^(?:at|on|in|and|if|when|where|is|are|was|were|do|does|did|a\s+lot|very|really|just|maybe|probably)\b/i.test(x)) return false;
+  if (!(vaAskClock(x) || vaAskRe('\\b' + D).test(x))) return false;                                                    // "Eggs too", "Blue door": nothing to go on
+  const left = x.replace(vaAskRe('\\b(?:' + D + '|(?:at|by|from|around)\\s+' + VA_ASK_T + '(?:' + VA_TO + VA_ASK_T + ')?|in\\s+' + VA_REL + ')', 'gi'), ' ').replace(/\b(?:on|at|in|the|and|a|an|to|is|or|maybe)\b/gi, ' '); return /[a-z]{2}/i.test(left);
+}
+function vfpSplitSentences(text) {
+  const s = String(text).trim(), out = []; let at = 0; const re = /([.!?]+)(["\u201d)]*)\s+(?=["\u201c(]?[A-Za-z\d$])/g; let m;
+  while ((m = re.exec(s))) {
+    const before = s.slice(at, m.index + 1), next = s.slice(m.index + m[0].length), w = next.match(/^\S+/)[0];
+    if (m[1] === '.') {
+      if (VFP_SEN_NOT.test(before) && !/\d\s*(?:[ap]m\s+)?MT\.$/.test(before)) continue;   // "Class at 10 MT."
+      if (/\b[ap]\.\s?m\.$/i.test(before)) { if (!/^[A-Z$]/.test(w) && (!vfpSenVerb(next) || vfpHdWhen(before)) || /^(?:eastern|central|mountain|pacific|atlantic|hawaii|alaska|(?:new\s+york|chicago|denver|la|london|boston)\s+time|[ecmpah][sd]?t|gmt|utc|sharp)\b/i.test(next)) continue; if (/^(?:on|at|to|in|and|for|with|until|till|from)\b/.test(w)) continue; }
+      else if (VFP_SEN_TAIL.test(before)) { if (!/\b(?:priority|an?)\s+[abc]\.$/i.test(before) && (/['\u2019]s$/i.test(w) || !vfpSenVerb(next) && !/^(?:remind|note|idea|i\s|we\s|my\s)/i.test(next))) continue; }   // "J.P. Morgan", "14 Main St. at 3"
+      else if (/\d\.$/.test(before) && /^\d/.test(w) && !/\s/.test(m[0].slice(1))) continue;
+    }
+    out.push(s.slice(at, m.index + m[1].length + m[2].length)); at = m.index + m[0].length;
+  }
+  out.push(s.slice(at)); return out.map(x => x.trim()).filter(Boolean);
+}
+// "six thirty", "ten past three", "two fifteen": as figures, to see what a piece holds
+const vfpSenFig = x => vaVoiceTimes(vaClockWords(vaApos(String(x)))).replace(/\u0001/g, '').replace(new RegExp('\\b((?:at|by|until|till|from)\\s+(?:' + VA_HW + '|\\d{1,2}))[\\s-]+(ten|fifteen|twenty|thirty|forty(?:[\\s-]five)?|fifty)\\b', 'gi'), (m, a, b) => a + ':' + ({ ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50 }[b.toLowerCase()] || 45)).replace(new RegExp('\\b(' + VA_HW.replace('(?![a-z])', '') + ')(?=:\\d\\d)', 'gi'), w => ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'].indexOf(w.toLowerCase()) + 1);
+const vfpSenOnly = x0 => { const x = vfpSenFig(x0); const day = '(?:' + VA_TWO_EV + '|' + VA_ASK_D + '|(?:at|by)\\s+' + VA_ASK_T + '|in\\s+' + VA_REL + ')'; return vaAskRe('^(?:(?:' + day + '|\\d{1,2}(?::\\d{2})?\\s*[ap]\\.?\\s?m\\b\\.?|noon\\b|midnight\\b|(?:on\\s+)?the\\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|twentieth)(?:\\s+of\\s+' + CLK_MONS + ')?\\b)[\\s,.!]*){1,3}$').test(x); };   // nothing in it but a day or a time
+// A sentence that says something about the one before it: "Remind me an hour before.", "It's due Friday.", "Every week.", "Until 3.", "Put it on the family calendar.". It's read as if it had been said in the same breath. '' when it isn't one
+const VFP_SEN_BEF = "(?:(?:an?|one|two|three|four|five|six|seven|ten|fifteen|twenty|thirty|forty(?:[\\s-]five)?|half\\s+an|a\\s+couple(?:\\s+of)?|a\\s+few|\\d+)\\s+(?:minutes?|mins?|hours?|hrs?|days?|nights?|weeks?)(?:\\s+and\\s+a\\s+half)?\\s+(?:before(?:hand)?|ahead|early|earlier|prior|in\\s+advance)(?:\\s+(?:of\\s+)?(?:it|that|time))?|(?:the|that)\\s+(?:day|night|morning|afternoon|evening|week)(?:\\s+(?:before|of))?(?:\\s+(?:it|that))?(?:\\s+at\\s+\\d{1,2}(?::\\d{2})?(?:\\s*[ap]\\.?\\s?m\\.?)?)?|before(?:hand)?)";
+const VFP_SEN_DAYISH = /\b(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|week(?:s|ends?|days?|ly)?|months?|daily|eve|christmas|easter|thanksgiving|halloween|new\s+year|\d{1,2}\/\d{1,2}|\d{1,2}(?:st|nd|rd|th)|(?:today|tonight|tomorrow)['\u2019]s|on\s+the\s+(?:first|second|third|fourth|fifth|tenth|fifteenth|twentieth|last))\b/i;
+function vfpSenTail(g0, p0) {
+  const pr = String(g0).match(/(?:,\s+(?:top|high|medium|low)\s+priority|\s+as\s+an\s+[ABC]\s+priority)(?=[.!\s]*$)/i); if (pr && !/\b(?:remind|alert|notice)/i.test(p0)) { const t = vfpSenTail(g0.slice(0, pr.index), p0); return typeof t === 'string' && t ? t + (/\bpriority$/i.test(t) ? '' : pr[0]) : t ? [g0, t[1]] : ''; }
+  const p = String(p0).trim().replace(/[.!?\s]+$/, '').replace(/^(?:(?:and|also|then|plus|oh|please)[\s,]+)+/i, '').replace(/^(?:don['\u2019]?t\s+forget|remember)\s+to\s+(?=remind\s+me\b)/i, ''), g = String(g0).replace(/[.!\s]+$/, ''); if (!p || /\?$/.test(g) || vaIsNote(g.toLowerCase())) return '';
+  // a goal, a habit, something for the bucket list: it has no reminder of its own, so it gets one by name
+  if (/^\s*(?:(?:add|new|set|my|a|start|create)\s+){0,3}(?:goal|habit|value|role|focus|idea)\b|\b(?:goals|values|roles|habits|bucket\s+list|focus)\b/i.test(g)) {
+    const m = p.match(/^(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:remind\s+me|(?:set|add)\s+(?:an?\s+)?reminder(?:\s+for)?)\b\s*(.*)$/i), w = m && m[1].replace(/^(?:about|of|to\s+do)\s+(?:it|that|this)\b\s*/i, '').replace(/\s+(?:about|of|to\s+do)\s+(?:it|that|this)$/i, '').replace(/^(?=\d{1,2}(?::\d{2})?$)/, 'at ').trim(), x = m && g.replace(/^\s*(?:please\s+)?(?:(?:add|new|set|my|a|an|start|create|big|main|the)\s+)*(?:goal|habit)s?(?:\s+(?:is|to|called|of))?(?:\s*[:,])?\s+(?:to\s+)?/i, '').replace(/^\s*(?:please\s+)?(?:add|put)\s+/i, '').replace(/\s+(?:to|on|in)\s+(?:my|the|our)\s+(?:goals?|habits?|bucket\s+list)(?:\s+list)?$/i, '').trim();
+    if (!m || !x || /^\s*(?:(?:add|my|a|new|set|today['\u2019]?s)\s+)*(?:value|role|focus|idea)\b|\b(?:values|roles|focus)\b/i.test(g)) return ''; return !w || vfpSenOnly(w) || !vfpSenPast(w).rest || vaAskWhen(w) ? [g0, 'Remind me ' + (w ? w + ' ' : '') + 'to ' + x[0].toLowerCase() + x.slice(1)] : ''; }
+  const any = vaAskRe('\\b(?:' + VA_TWO_EV + '|' + VA_ASK_D + ')'), hasDay = any.test(g) || VFP_SEN_DAYISH.test(g), hasT = !!vaAskClock(g), every = /\b(?:every|each|daily|weekly|weekdays|weekends|(?:sun|mon|tues|wednes|thurs|fri|satur)days)\b/i.test(g), range = /\d\/\d|\bbetween\b/i.test(g) || (/\d\s*(?:to|until|till|-)\s*\d/i.test(g) && !hasT), odd = range || /\b(?:before|after|eastern|central|mountain|pacific|[ecmp][sd]?t)\b/i.test(g) || !!vaTwoParse(g) || (/\bremind/i.test(g) && !!vaRemTwoPlan(g));
+  let m = p.match(/^(?:(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?remind\s+me|(?:(?:can|could)\s+you\s+)?(?:(?:set|add|make|create|give\s+me|i(?:['\u2019]d\s+like|\s+need|\s+want)|with)\s+)?(?:an?\s+|the\s+)?(?:reminder|alert))\b\s*(.*)$/i), r = m ? m[1] : '';
+  if (!m && (m = p.match(/^(?:give\s+me|i\s+(?:need|want))\s+(.*?)(?:['\u2019]s?)?\s+notice$/i))) r = m[1] + ' before';
+  if (!m && (m = p.match(/^(\S.*?)\s*,?\s+(?:please\s+)?remind\s+me$/i))) { if (new RegExp('^' + VFP_SEN_BEF + '$', 'i').test(m[1]) || vfpSenOnly(m[1])) r = m[1]; else m = null; }   // "An hour before, remind me."
+  if (!m && /\bremind/i.test(g) && (m = p.match(/^(?:(?:set|add|and)\s+)?(?:another(?:\s+(?:one|reminder))?|again)\s+(\S.*)$/i))) r = m[1];
+  if (m) {
+    r = r.replace(/^again\b\s*|\s+(?:again|too|as\s+well)$/gi, '').replace(/^(?:about|of|for)\s+(?:it|that|this|them)\b\s*/i, '').replace(/^for\s+/i, '').replace(/\s+(?:about|of)\s+(?:it|that|this)$/i, '').trim().replace(/^(?=\d{1,2}(?::\d{2})?$)/, 'at ');
+    if (/^(?!to\b).*\sto\s+[a-z]/i.test(r) && !new RegExp('^' + VFP_SEN_BEF + '\\s+to\\s', 'i').test(r)) return '';   // "Remind me before lunch to call Ann." has its own job
+    r = r.replace(/\b(and|,)\s+also\s+/gi, '$1 '); if (/^(?:later(?:\s+(?:on|today))?|soon|in\s+a\s+(?:bit|while|little\s+while))$/i.test(r)) r = '';
+    const bef = r && new RegExp('^' + VFP_SEN_BEF + '(?:\\s*(?:,|and)\\s*' + VFP_SEN_BEF + ')*$', 'i').test(r), when = !r || bef || vfpSenOnly(r) || !!vaAskLead(r) || !!vaAskLeads(r) || !!vaAskWhen(r), job = () => 'to ' + g[0].toLowerCase() + g.slice(1), plain = !hasT && !hasDay && vfpSenVerb(g) && !/\bremind|\blist$/i.test(g);
+    if (when && !bef && /\bremind/i.test(g) && /\b(?:before|after|ahead)\s+\S/i.test(r)) return '';   // "an hour before kickoff"
+    if (!when && !vaAskClock(r) && !/^before/i.test(r) && new RegExp('^' + VFP_SEN_BEF + '\\s+\\S', 'i').test(r)) return [g0, ''];   // "an hour before we leave"
+    if (!when && (hasT || hasDay) && !every && !range && !/\bremind/i.test(g) && /^(?:to\s+)?\S+\s+\S/i.test(r) && !/^(?:about|that|when|if)\b/i.test(r) && !vaAskClock(r) && !any.test(r) && !vfpSenPast(r).when && !VFP_SEN_DAYISH.test(r) && !new RegExp(CLK_HOL, 'i').test(r) && !/\bday\b(?!\s+(?:before|after))/i.test(r)) { const y = g + ' and remind me ' + (/^to\s/i.test(r) ? '' : 'to ') + r; if (vaAskRemind(y)) return y; }   // "Dentist Friday at 2. Remind me to bring the forms."
+    if (!when) { if (vaAskClock(r) || /\b(?:to|about|that)\s+\S/i.test(r) || !/^(?:when|once|if|whenever|as\s+soon\s+as|after|before|at|around|during|twice|again|early|every|each)\b/i.test(r)) return ''; return [g0, plain && !/^(?:twice|again|early)\b/i.test(r) ? 'Remind me ' + job() + ' ' + r : '']; }   // "Buy stamps. Remind me when I get home."
+    if (/^(?:every|each|daily|weekly)\b/i.test(r) && !/\bremind/i.test(g)) return [g0, plain ? 'Remind me ' + r + ' ' + job() : ''];
+    if (bef && !hasDay && !hasT && !/\bremind|\d\s*(?:to|until|till|-)\s*\d/i.test(g)) return [g0, ''];   // before what?
+    if (/\bremind/i.test(g)) { if (!r || bef) return r || !m[1] ? [g0, ''] : ''; const two = vaRemTwoPlan(g), t = two ? (g.match(/\bremind\s+me\b.*?\bto\s+([a-z].*)$/i) || [])[1] : (parseReminderVoice(g) || {}).text; return t ? [g0, 'Remind me ' + r + ' to ' + t[0].toLowerCase() + t.slice(1)] : ''; }   // "Remind me to call Ann at 5. Remind me again at 6."
+    const l = g.match(/^\s*(?:please\s+)?(?:add|put)\s+(\S.*?)\s+(?:to|on)\s+(?:the|my|our)\s+(?:\S+\s+){0,2}?list$/i); if (l && !/\b(?:to-?\s?do|task)\s+list$/i.test(g)) return [g0, 'Remind me ' + (r ? r + ' ' : '') + 'to get ' + l[1]];   // "Add milk to the shopping list. Remind me at 5."
+    const y = g.replace(/^\s*(?:please\s+)?remember\s+to\s+/i, '') + ' and remind me' + (r ? ' ' + r : ''); if (!range && (vaAskRemind(y) || vaTwoParse(y)) || bef && /\d\s*(?:to|until|till|-)\s*\d/i.test(g)) return y;
+    if (!r || bef) return [g0, '']; return [g0, 'Remind me ' + r + (vfpSenVerb(g) && !/^\s*(?:i|we|went)\b/i.test(g) ? ' ' + job() : '')];
+  }
+  if (!hasT && vaAskRe('^(?:(?:it|that|this)(?:[\'\u2019]s|\\s+is)\\s+)?(?:from\\s+)?' + VA_ASK_T + VA_TO + VA_ASK_T + '$').test(p)) return g + ' ' + p.replace(/^(?:it|that|this)(?:['\u2019]s|\s+is)\s+/i, '');   // "Meeting tomorrow. 9 to 10."
+  const say = /\bremind/i.test(g); if (odd || (say && !/\bremind\s+me\b.*?\b(?:to|about)\s/i.test(g))) return '';
+  if (!say && (m = p.match(/^(?:(?:add|put|save)\s+(?:it|that|this)|it\s+goes)\s+(?:to|on|in)\s+((?:my|the|our)\s+(?:\S+\s+){0,3}?calendar)$/i))) return hasDay || hasT ? (/\bcalendar\b/i.test(g) ? '' : g + ' on ' + m[1]) : vfpCalVoiceTarget(g + ' on ' + m[1]) ? g + ' on ' + m[1] : '';
+  if (!say && (m = p.match(/^(?:(?:make|mark)\s+(?:it|that|this)|(?:it|that)(?:['\u2019]s|\s+is))\s+(?:as\s+)?(?:an?\s+)?(?:(?:priority\s+)?([abc])(?:\s+(?:priority|task))?|((?:(?:top|high|medium|low)\s+)?priority))$/i))) return m[1] ? g + ' as an ' + m[1].toUpperCase() + ' priority' : g + ', ' + (/\s/.test(m[2]) ? m[2] : 'top ' + m[2]);
+  if (!every && (m = p.match(/^(?:(?:(?:it|that|this)\s+)?(?:repeats?|recurs|happens)\s+|(?:make|have)\s+it\s+(?:repeat\s+)?|(?:it|that|this)(?:['\u2019]s|\s+is)\s+)?((?:every|each)\s+(?:day|week|weekday)|weekly|daily)$/i)) && hasT) return g + ' ' + (/^(?:weekly|daily)$/i.test(m[1]) ? 'every ' + (/^w/i.test(m[1]) ? 'week' : 'day') : m[1].toLowerCase());
+  if (every && !/\bstarting\b/i.test(g) && (m = p.match(/^(?:(?:it|that)\s+)?(?:start(?:s|ing)?|beginning|begins)\s+(\S.*)$/i)) && (/^next\s+(?:week|month)$/i.test(m[1]) || vfpSenOnly(m[1]))) return g + ' starting ' + m[1];
+  if (!say && hasT && !every && !/\b(?:for|to|until|till|from)\s+(?:an?\s+(?:half|hour)|half|\d|noon)/i.test(g)) {
+    if ((m = p.match(/^(?:(?:(?:it|that)(?:['\u2019](?:s|ll\s+(?:be|last|take))|\s+(?:is|lasts?|runs?|goes|takes|(?:will|should)\s+(?:be|last|take|run)))|(?:should\s+)?(?:lasts?|takes?|be))\s+(?:for\s+)?|for\s+)((?:(?:about\s+)?(?:an?|one|two|three|four|five|six|half\s+an|\d+(?:\.5)?)\s+(?:and\s+a\s+half\s+)?(?:minutes?|mins?|hours?|hrs?)(?:\s+and\s+a\s+half)?))(?:\s+long)?$/i))) return g + ' for ' + m[1].replace(/^about\s+/i, '');
+    if ((m = p.match(/^(?:(?:it|that)(?:['\u2019]ll|\s+will)?\s+(?:ends?|finish(?:es)?|is\s+over|goes|runs?|lasts?)\s+(?:at|until|till|by|to)\s+|(?:ends?|finish(?:es|ing)?)\s+at\s+|(?:until|till)\s+)(\S.*)$/i)) && vaAskRe('^' + VA_ASK_T + '$').test(m[1])) return g + ' until ' + m[1];
+  }
+  if ((m = p.match(/^(?:(?:(?:it|that|this)(?:['\u2019]s|\s+is)\s+)?(due|needed)\s+|(?:the\s+)?(?:deadline|due\s+date)(?:['\u2019]s|\s+is)\s+|(?:it|that|this)\s+(?:needs|has)\s+to\s+be\s+(?:done|paid|finished|sent|in|ready)\s+|(?:i\s+(?:need|have|want)\s+to\s+)?(?:do|finish|get)\s+(?:it|that|this)(?:\s+done)?\s+|(?:it|that|this)(?:['\u2019]s|\s+is)\s+)?(?:(by|before|on|for)\s+)?(\S.*)$/i)) && !hasDay && !every) {
+    if (!vfpSenPast(p).rest) return ''; const w = m[3].replace(/^on\s+/i, ''), day = vaAskRe('^(?:' + VA_TWO_EV + '|' + VA_ASK_D + ')').test(w); if (day && vfpSenOnly(w) && !(hasT && vaAskClock('Go ' + w))) return g + (/^(?:today|tonight|tomorrow|this|next|every|each)\b/i.test(w) && !/^(?:by|before)$/i.test(m[2] || '') ? ' ' : m[2] && /^(?:by|before)$/i.test(m[2]) && !(/^by$/i.test(m[2]) && /^the\s/i.test(w)) ? ' ' + m[2].toLowerCase() + ' ' : m[1] && !/^the\s/i.test(w) ? ' by ' : ' on ') + w.replace(/^(?:Today|Tonight|Tomorrow|This|Next|Every|Each)\b/, x => x.toLowerCase());
+  }
+  return '';
+}
+// ---- where a sentence ends (brief 2328). A pause isn't always an end: "Take my pills. Every morning at 8.", "Add milk. To my shopping list." ----
+const VFP_SEN_WD = '(?:sun|mon|tues|wednes|thurs|fri|satur)days?\\b(?![\'\\u2019])', VFP_SEN_NTH = '(?:first|second|third|fourth|last|1st|2nd|3rd|4th)', VFP_SEN_CLOCK = '(?:(?:half\\s+past|(?:a\\s+)?quarter\\s+(?:past|after|to|till?))\\s+(?:\\d{1,2}|' + VA_HW + ')|' + VA_ASK_T + ')(?:\\s+sharp)?';
+// words that only say when: "every other Friday", "the first Monday of the month", "at half past six", "July 3 to July 10"
+const vfpSenWhenRe = () => '(?:(?:on\\s+)?(?:every|each)\\s+(?:(?:other|single|' + VFP_SEN_NTH + ')\\s+)?(?:' + VFP_SEN_WD + '|morning\\b|afternoon\\b|evening\\b|night\\b|day\\b|weekday\\b|weeknight\\b|weekend\\b|week\\b|month\\b|year\\b)(?:\\s+(?:morning|afternoon|evening|night)s?\\b)?|(?:on\\s+)?(?:the\\s+)?' + VFP_SEN_NTH + '\\s+' + VFP_SEN_WD + '|(?:of|in)\\s+(?:the|this|next|each|every)\\s+month\\b|in\\s+' + CLK_MONS + '(?=\\s|$)|(?:on\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + CLK_MONS + '(?=[\\s,.]|$)|(?:on\\s+)?(?:weekends|weekdays|weeknights)\\b|(?:once\\s+a\\s+(?:day|week|month)|daily|weekly|monthly|yearly)\\b|(?:on|by|before|after|until)\\s+' + CLK_HOL + '|' + CLK_HOL + '|in\\s+the\\s+(?:morning|afternoon|evening)\\b|at\\s+night\\b|(?:on\\s+)?(?:this|next)\\s+(?:week|weekend|month|year)\\b|(?:from\\s+|to\\s+|through\\s+|until\\s+|till\\s+|by\\s+|for\\s+|before\\s+|after\\s+)?' + VA_ASK_D + '|(?:on\\s+)?' + VFP_SEN_WD + '|(?:at|by|around|until|till)\\s+' + VFP_SEN_CLOCK + '(?:' + VA_TO + VFP_SEN_CLOCK + ')?|(?:from\\s+|between\\s+)?' + VFP_SEN_CLOCK + '(?:' + VA_TO + '|\\s+and\\s+)' + VFP_SEN_CLOCK + '(?=\\s*(?:$|[,.]|(?:on|every|each)\\s))|(?:for\\s+)?(?:\\d{1,2}(?::\\d{2})?\\s*[ap]\\.?\\s?m\\b\\.?|\\d{1,2}:\\d{2}|(?:\\d{1,2}|' + VA_HW + ')\\s*o[\'\\u2019]?\\s*clock|noon\\b|midnight\\b)|in\\s+' + VA_REL + ')';
+const vfpSenPast = x => { const W = vfpSenWhenRe(), re = vaAskRe('^(?:(?:' + W + ')(?=[\\s,.!]|$)[\\s,.!]*(?:(?:and|or|&)\\s+(?=(?:' + W + ')))?)'); let y = vfpSenFig(x).trim(), m, n = 0, h = ''; while (n < 6 && (m = y.match(re)) && m[0]) { h += m[0]; y = y.slice(m[0].length); n++; } return { rest: y.trim(), when: n > 0, head: h.trim() }; };
+const VFP_SEN_DANGLE = /(?:^|\s)(?:an?|the|my|our|your|his|her|their|every|each|and|or|of|with|about|at|for|from|until|is|are|half|past|quarter|around|to|if|whether|during|since|between|into|onto|till)$/i, VFP_SEN_ORD = /(?:^|\s)(?:first|second|third|fourth|last|other|on|by|next|this|before|after)$/i, VFP_SEN_PREP = /^(?:to|for|with|of|or|about|from|until|till|by|in|at|on|before|after|than|near|inside|under|next\s+to|as|if|while|when|because|unless)\b/i, VFP_SEN_OFF = /^(?:(?:an?|one|two|three|four|five|six|ten|fifteen|twenty|thirty|half\s+an|\d+)\s+(?:minutes?|hours?|days?|nights?|weeks?|months?)|the\s+(?:day|night|morning|evening|week))(?:\s+(?:before|after)(?:\s+(?:the|my|our|a)\b)?(?:\s+[a-z][\w'\u2019-]*){1,2})?$/i;
+const vfpSenGlue = (g, p) => String(g).replace(/[.!\s]+$/, m => (/\b[ap]\.\s?m\.$/i.test(g) ? '.' : '')) + ' ' + String(p).trim().replace(/[.!\s]+$/, m => (VFP_STOP_KEEP.test(p) ? '.' : '')).replace(/^(?:To|For|With|Of|Or|About|From|Until|Till|By|In|At|On|Before|After|Than|Near|Inside|Under|Next|And|Every|Each|This|The|Today|Tonight|Tomorrow|Noon|Midnight|Daily|Weekly|Monthly|Weekends|Weekdays|Half|Quarter|First|Second|Third|Fourth|Last|Once|A|An|My|Our)\b/, x => x.toLowerCase());
+const vfpSenHasT = x => { const y = String(x).replace(/[.!\s]+$/, '').replace(/^midnight\s+(?=snack)/i, ''), g = vaThing(y, !/\bremind/i.test(y)); return !!vaAskClock(g ? g.s : y); };   // "the 8 am pill" has no time of its own
+const VFP_SEN_CONT = /^(?:please|thanks|thank\s+you|then|starting|except|excluding|through|during|ends|but|not|got|moved|\d|(?:an?|\S+)\s+(?:hour|minute|day|week)s?\s+before|since|so|that|because|and|it|is|was|are|were|[ecmp][sd]?t|eastern|central|mountain|pacific|[abc]$|(?:top|high|medium|low)\s+priority$)\b/i, VFP_SEN_REMW = x => { const m = String(x).replace(/[.!\s]+$/, '').match(/^(?:and\s+)?(?:please\s+)?(?:remind\s+me|(?:set|add)\s+(?:an?\s+)?reminder(?:\s+for)?)\b\s*(.*)$/i); return !!m && (!m[1] || vfpSenOnly(m[1]) || new RegExp('^' + VFP_SEN_BEF + '$', 'i').test(m[1])); };
+// does this piece hold a job of its own? "And buy stamps", "After lunch call Ann"
+const vfpSenJob = x => { const y = String(x).trim(); return /\s/.test(y) && !/^(?:to|about|that)\b/i.test(y) && (vfpSenVerb(y) || /^(?:(?:i|we)\b|remind\b|note\b|idea\b)/i.test(y)); };
+// Does p belong to g? The two as one line when it does, '' when p can stand by itself
+function vfpSenJoin(g, p) {
+  const a = String(g).trim(), b = a.replace(/[.!\s]+$/, ''), x = String(p).trim().replace(/[.!\s]+$/, ''); if (!x || /\?$/.test(a) || /\?$/.test(x) || VFP_SEN_LEAD.test(b) && !/\bremind\s+me$|^(?:appointment|meeting|event)$/i.test(b)) return ''; const D = vaAskRe('\\b' + VA_ASK_D), w = vfpSenPast(x), gw = vfpSenPast(b), T = vfpSenHasT(b), own = /^(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day|today|tonight|tomorrow)['\u2019]s\b/i.test(x), more = w.when || own || VFP_SEN_PREP.test(x);
+  const dayish = t => D.test(t) || VFP_SEN_DAYISH.test(t) || new RegExp('\\b' + CLK_HOL, 'i').test(t) || /\b(?:every|each)\b/i.test(t);
+  const y = () => { const u = VFP_SEN_PREP.test(x) && !w.when && b.match(vaAskRe('^(.*\\S)(\\s+until\\s+' + VA_ASK_T + '|\\s+for\\s+\\S+(?:\\s+(?:and\\s+a\\s+half|an))?\\s+(?:minutes?|hours?)(?:\\s+and\\s+a\\s+half)?)$')); return u ? vfpSenGlue(u[1], x) + u[2] : vfpSenGlue(a, p); }, lead = b.match(/^(?:please\s+)?remind\s+me\b\s*(.*)$/i), bare = lead && (!lead[1] || !vfpSenPast(lead[1]).rest);
+  if (/\b(?:my|the|(?:to)?day['\u2019]s|tomorrow['\u2019]s|tonight['\u2019]s)\s+\d{1,2}(?::\d{2})?\s*[ap]\.?\s?m$|day['\u2019]s$|tomorrow['\u2019]s$/i.test(b)) return y();   // "Take my 8 am. And 8 pm pills."
+  if (w.when && /^(?:please\s+)?(?:add|new|set|make|schedule|book|create)\s+(?:an?\s+|new\s+)*(?:appointment|meeting|event|task|reminder)\s+\S/i.test(b) && !vfpSenPast(b.replace(/^.*?\b(?:appointment|meeting|event|task|reminder)\s+/i, '')).rest) return y();   // "Add appointment tomorrow. At 3 physio."
+  if (VFP_SEN_DANGLE.test(b) || (VFP_SEN_ORD.test(b) && (w.when || own) && !(/\bremind/i.test(b) && /\b(?:hour|minute|day|night|week)s?\s+(?:before|after)$/i.test(b)) && !(/(?:before|after)$/i.test(b) && vfpSenJob(w.rest)))) return y();                                    // "Remind me about. Fridays at the pool.", "The first. Monday of the month."
+  if (vaAskRe('\\bfrom\\s+' + VA_ASK_T + '$').test(b) && /^(?:to|until|till)\s/i.test(x) || /\bremind/i.test(b) && T && /^for\s/i.test(x)) return y();   // "From 10:30. To 11:15."
+  if (lead && lead[1] && !/\b(?:to|about|that)\s/i.test(lead[1]) && w.when && /^(?:to|about)\s/i.test(w.rest)) return y();   // "Remind me a week after the interview. On Friday to follow up."
+  if (/\b(?:hour|minute|day|night|week)s?$/i.test(b) && /^(?:before|after|ahead|early|earlier)\b/i.test(x) && /\bremind|\ban?\s+\S+$|\d\s+\S+$|\bthe\s+\S+$/i.test(b) && !(/^\S+\s+(?:that|this|it|lunch|dinner|breakfast|work|school)\s/i.test(x) && vfpSenJob(x.split(/\s+/).slice(2).join(' ')))) return y();   // "Remind me to leave an hour. Before band practice at 8:30."
+  if (new RegExp('^(?:please\\s+)?remind\\s+me\\s+' + VFP_SEN_BEF + '$', 'i').test(b) && more && !vfpSenJob(w.rest) || /\bto\s+\S+$/i.test(b) && own) return y();   // "Remind me an hour before. Friday's show at 8."
+  if (/\bremind\s+me$/i.test(b) && more && !/^(?:every|each|daily|weekly|until|till)\b/i.test(x) || /\bbetween\b(?!.*\band\b)/i.test(b) && /^and\b/i.test(x)) return y();        // "Dentist Friday at 2 remind me. At noon."
+  if (w.when && VFP_SEN_REMW(w.rest) && (!T || !dayish(b) && !vaAskClock('Go ' + w.head))) return y();                                                                   // "Dentist. Friday at 2 remind me at 10am."
+  if (T && vaAskRe('^(?:to|until|till)\\s+' + VFP_SEN_CLOCK + '(?=[\\s,.]|$)').test(vfpSenFig(x)) && !vfpSenJob(x.replace(/^\S+\s+\S+\s*/, '')) && !(/^(?:until|till)\b/i.test(x) && !w.rest)) return y();   // "Yoga 9:30. To 11am."
+  if (/^at\s+\S+\s+\S/i.test(x) && /^at\s+\d/i.test(vfpSenFig(x)) && !vaAskClock('Go ' + x) && !D.test(x)) return y();   // "Mail the package. At 4 Elm Street."
+  if (vaAskRe('^at\\s+(?:1[3-9]|[2-9]\\d|\\d{3,})(?::(?!\\d))?\\s+(?![ap]\\.?m)[a-z]').test(x) || /^on\s+the\s+\S+\s+(?:floor|street|avenue|ave|st|level)\b/i.test(x)) return y();   // "Fix the light. At 14 Oak Road."
+  if (bare && (more || /^and\b/i.test(x))) return y();                                                                    // "Remind me. At 8 on Mondays to water the plants."
+  if (!gw.rest && gw.when && more) return y();                                                                            // "Second Tuesday of the month. At 7 book club."
+  if (VFP_SEN_OFF.test(b) && !T && !D.test(b)) return y();                    // "The day before the party. On Saturday buy ice."
+  if (/^\S+(?:\s+(?:up|down|by|in|out|on|off|over|back|me|us))?$/i.test(b) && vfpSenVerb(b + ' the') && (more || /^and\b/i.test(x)) && !vfpSenJob(w.when ? w.rest : x)) return y();   // "Call. At 1 Eastern with Lisa.", "Print. Tomorrow's slides."
+  if (w.when && !w.rest) { const rep = /^(?:every|each|daily|weekly|monthly)\b/i.test(x), has = /\b(?:every|each|weekly|daily|weekdays|weekends|(?:sun|mon|tues|wednes|thurs|fri|satur)days)\b/i.test(b);
+    if (/^(?:every\s+(?:single\s+)?week|weekly)$/i.test(x) && has) return b;                                              // "Remind me about trash on Mondays. Every week."
+    const far = /^(?:until|till)\b/i.test(x) && !vaAskRe('^\\S+\\s+' + VA_ASK_T + '$').test(x) && !has && !/\bremind/i.test(b) && !vaTwoParse(b); if (far && T) return y();   // "Soccer from quarter to six. Until half past seven."
+    if (vaAskRe('^(?:until|till)\\s+' + VFP_SEN_CLOCK + '$').test(x) && (T || has && /\d/.test(b)) || (rep || /^(?:until|till)\b/i.test(x)) && (vaTwoParse(b) || /\band\s+remind\s+me\b/i.test(b) || /\bremind/i.test(b) && vaRemTwoPlan(b) || /\b(?:hour|minute|day|night|week)s?\s+(?:before|after)\b/i.test(b)) || rep && !T && /\b(?:before|after)\s+\S/i.test(b)) return ''; }
+  if (T && /,|\b(?:and|then|for|about)\b/i.test(b) && !vfpSenHasT(b.split(/,|\b(?:and|then|for|about)\b/i).pop()) && (w.when ? !w.rest || VFP_SEN_PREP.test(w.rest) || VFP_SEN_CONT.test(w.rest) || /,|\b(?:and|then)\b/i.test(b) && (/^\S+\s+\S+\s*,/.test(x) || /^and\s+remind\b/i.test(w.rest)) : VFP_SEN_PREP.test(x) && vaAskClock(x))) return y();                 // "Wake up at 6 and meet Rob. At 7."
+  const clash = T && !!vaAskClock(/^(?:at|by|from|for|until|till|to|around)\s/i.test(x) ? 'Go ' + x : x);
+  if (T && w.when && !w.rest && dayish(b) && dayish(x) && vaAskClock(/^at\s/i.test(x) ? 'Go ' + x : x) && !/\bremind/i.test(b)) { const e = /^[A-Z][a-z]+day/.test(x) ? x : x[0].toLowerCase() + x.slice(1), z = [b + ' and ' + e, b + ', ' + e].find(q => vaTwoParse(q)) || (/\band\b/i.test(x) || [b, x].every(q => /\b(?:sun|mon|tues|wednes|thurs|fri|satur)days\b/i.test(q)) ? b + ', ' + e : ''); if (z) return z; }   // "Yoga Mondays at 6. Wednesdays at 7."
+  if (w.when && !w.rest) return clash || (/\b(?:every|each)\b/i.test(b) && /^(?:every|each)\b/i.test(x)) ? '' : y();       // "Every morning at 8.", "This weekend."
+  { const m = x.match(/^(?:and\s+)?(?:then\s+)?again\s+(\S.*)$/i); if (m && T && !/\bremind/i.test(b) && vfpSenOnly(m[1])) return [b.replace(vaAskRe('\\s+(?:at|by)\\s+' + VFP_SEN_CLOCK), '') + ' ' + m[1]]; if (m && /\bremind/i.test(b) && /^and\b/i.test(x) && vfpSenOnly(m[1])) return y(); }   // "Take meds at 8. And again at 9."
+  if (T && /^and\s+(?:morning|afternoon|evening|night|noon|midnight)\b/i.test(x) && vaAskClock(x)) return y();             // "Take meds every morning at 8. And night at 9."
+  if (/^and\b/i.test(x)) {
+    if (/\bremind/i.test(b) && new RegExp('^and\\s+' + VFP_SEN_BEF + '$', 'i').test(x)) return y();                          // "Remind me to pay rent on February 1. And a week before."
+    const z = x.replace(/^and\s+/i, ''), zw = vfpSenPast(z), verb = b.match(/^\S+/)[0]; if (/^(?:please\s+)?remind\b/i.test(z)) return ''; if (zw.when && !zw.rest) return y();   // "Dentist Monday at 3. And Wednesday at 4."
+    if (vfpSenJob(z) || vfpSenJob(zw.rest)) return !vaAskClock(z) && !zw.when && !vfpSenAlone(z) ? y() : ''; if (T && vaAskClock(z)) return vaTwoParse(y()) ? y() : '';
+    if (!zw.when && (D.test(z) || VFP_SEN_DAYISH.test(z)) && (D.test(b) || VFP_SEN_DAYISH.test(b))) { const rv = b.match(/^(?:please\s+)?remind\s+me\b.*?\bto\s+(\S+(?:\s+(?:up|off|out|in|down))?)\s/i); if (rv) return ['Remind me to ' + rv[1] + ' ' + z]; return vfpSenVerb(verb + ' the') ? [verb + ' ' + z] : ''; }   // "Call Rob Monday. And Ann Tuesday."
+    return y();
+  }
+  if (w.when && w.rest && dayish(b) && dayish(w.head)) return '';                              // "Dinner Friday at 7. Sunday at Mom's."
+  if (w.when && /^and\b/i.test(w.rest) && vaTwoParse(y())) return y();                                                    // "Wake up at 6. Tuesday and gym at 7."
+  { const c = w.when && x.match(/^[^,]+,\s*(\S.*)$/), h = c && x.slice(0, x.length - c[1].length).replace(/[,\s]+$/, ''); if (c && vfpSenOnly(h) && !vaAskClock(/^at\s/i.test(x) ? 'Go ' + h : h) ? !dayish(b) && D.test(c[1]) : c && vfpSenOnly(h) && !T && !dayish(h) && (vaAskClock(c[1]) || D.test(c[1]))) return y(); }   // "Wash the car. Saturday, mow the lawn Sunday.", "Remind me to leave. At 5, the game is at 6."
+  if (/^(?:before|after)\b/i.test(x) && !w.when && !vfpSenPast(x.replace(/^\S+\s+(?:the\s+|my\s+|our\s+)?\S+\s*/i, '')).rest) return y();   // "Before the game at 8."
+  if (T && vaAskClock(x)) { if (w.when ? VFP_SEN_PREP.test(w.rest) && !vaAskClock('Go ' + w.head) : VFP_SEN_PREP.test(x) && !/^(?:at|by|on|in|until|till|from|if|when|while|as|or|unless|than)\b/i.test(x) && !own && !vfpSenJob(x.replace(/^(?:\S+\s+){2}/, '')) || /^to\s/i.test(x)) return y(); if (clash) return ''; }   // "Leave at 5. For the game at 6."
+  if (clash) return '';
+  if (w.when) return (/^(?:to|for|of|about)\s/i.test(x) && !vfpSenJob(w.rest)) || (/\s(?:for|before|after)\s+(?:the\s+)?\S+$/i.test(w.head) && !vfpSenJob(w.rest)) || VFP_SEN_PREP.test(w.rest) || VFP_SEN_CONT.test(w.rest) || (/^(?:at|by|around)\s/i.test(x) && !vfpSenJob(w.rest) && !vfpSenJob(b) && !D.test(b)) || !vfpSenAlone(x) && !/^(?:works|suits|might|may|will|could|should|would|(?:does|wo|is|ca|did|was|could|would)n['\u2019]?t)\b/i.test(w.rest) ? y() : '';   // "Every other Friday to water the plants.", "Lunch. At 1 Central Park."
+  if (VFP_SEN_PREP.test(x)) { const t = x.split(/\s+/); if (!/^(?:to|about)$/i.test(t[0])) for (let i = 2; i < Math.min(t.length - 1, 5); i++) if (vfpSenJob(t.slice(i).join(' ')) && vfpSenPast(t.slice(i + 1).join(' ')).rest && !/^(?:the|my|our|an?|his|her|their|of|and|to)$/i.test(t[i - 1])) return ''; return y(); }   // "To my shopping list.", but "After lunch call Ann."
+  return '';
+}
+// words that aren't a job: "Thanks.", "Great.", "Okay so.", "Brain dump."
+const VFP_SEN_FILL = /^(?:(?:(?:many\s+)?thanks(?:\s+(?:a\s+lot|so\s+much))?|thank\s+you(?:\s+(?:very|so)\s+much)?|great|perfect|please|ok(?:ay)?|so|well|right|al(?:l\s+)?right|cool|awesome|nice|good|excellent|wonderful|lovely|got\s+it|sure|yes|yeah|yep|cheers|bye|hi|hey|hello|good\s+(?:morning|afternoon|evening|night)|um+|uh+|hmm+|now|don['\u2019]?t\s+forget|brain\s+dump|let['\u2019]?s\s+see|(?:hi|hey|hello|ok(?:ay)?)\s+(?:claude|there|planner)|that['\u2019]?s\s+(?:it|all))[\s,.!]*)+$/i, VFP_SEN_PRI = /^(?:(?:it|that)(?:['\u2019]s|\s+is)\s+)?(?:as\s+)?(?:an?\s+|my\s+)?((?:(top|high|medium|low)\s+priority|([abc])\s+priority|priority\s+([abc])))[\s.!]*$/i;
+// "Add milk. Eggs. And bread to the shopping list.", "Shopping list. Milk. Eggs.", "Add milk to the shopping list. And eggs.": one line, with commas
+const VFP_SEN_LIST = '((?:to|on|onto|in)\\s+(?:the|my|our)\\s+(?:(?!to-?\\s?do\\b|task|bucket\\b)\\S+\\s+){0,2}?list)';
+function vfpSenLists(P) {
+  const bare = x => String(x).trim().replace(/[.!\s]+$/, ''), strip = x => bare(x).replace(/^(?:and|also|plus|oh|then)[\s,]+/i, '').replace(/[\s,]+(?:too|as\s+well|also|please)$/i, ''), item = x => { const y = strip(x), n = y.split(/\s+/).length; return !!y && n < 6 && /[a-z]{2}/i.test(y) && !/[?:]/.test(y) && !VFP_SEN_FILL.test(y) && !VFP_SEN_LEAD.test(y) && !VFP_SEN_PRI.test(y) && !VFP_SEN_REF.test(y) && !/^the\b|\blist\b|\bremind/i.test(y) && (n === 1 || !vfpSenVerb(y)) && !vaAskClock(y) && !VFP_SEN_DAYISH.test(y) && !VFP_SEN_PREP.test(y) && !vfpSenPast(y).when; };
+  const end = new RegExp('^(?:(.*\\S)\\s+)?' + VFP_SEN_LIST + '$', 'i'), full = new RegExp('^(?:please\\s+)?(?:add|put|get)\\s+(\\S.*?)\\s+' + VFP_SEN_LIST + '$', 'i'), O = [], low = x => (/^[A-Z][a-z]+(?:\s|$)/.test(x) ? x[0].toLowerCase() + x.slice(1) : x), all = L => (L.length > 1 ? L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1] : L[0]);
+  for (let i = 0; i < P.length; i++) {
+    const x = bare(P[i]), h = x.match(/^(?:(?:add|put)\s+(?:this\s+|these\s+)?(?:to|on)\s+)?(?:(the|my|our)\s+)?((?:shopping|grocery)\s+list)$/i); let j = i + 1;
+    if (h) { while (j < P.length && item(P[j])) j++; if (j > i + 1) { O.push('Add ' + all(P.slice(i + 1, j).map(y => low(strip(y)))) + ' to the ' + h[2].toLowerCase() + '.'); i = j - 1; continue; } }
+    if (/^(?:please\s+)?(?:add|put|get)\s+\S/i.test(x) && !/\blist\b/i.test(x) && !vaAskClock(x)) { while (j < P.length && item(P[j]) && !end.test(bare(P[j]))) j++; const e = j < P.length && bare(P[j]).match(end); if (e && j > i + 1 || e && e[1] && item(e[1])) { if (!e[1] || item(e[1])) { O.push(x.replace(/^((?:please\s+)?\S+\s+)(.*)$/, (m, a, b) => a + all([b, ...P.slice(i + 1, j).map(y => low(strip(y))), ...(e[1] ? [low(strip(e[1]))] : [])])) + ' ' + e[2].toLowerCase() + '.'); i = j; continue; } } j = i + 1; }
+    const f = x.match(full); if (f) { const more = [], add = y => { const m = bare(y).match(/^(?:(?:and|also|plus|then)[\s,]+)*(?:add|put|get)\s+(\S.*)$/i); return m && /(?:^\s*also\b|\b(?:too|also|as\s+well)$)/i.test(bare(y)) && !/\b(?:list|calendar|tasks?|values?|roles?|goals?|habits?)\b/i.test(m[1]) && !vaAskClock(m[1]) ? strip(m[1]) : null; }; let k = j; while (k < P.length && (add(P[k]) || item(P[k]))) { more.push([P[k], add(P[k])]); k++; }
+      if (more.length && (more.length > 1 || more.some(m => m[1] || /^\s*(?:and|also|plus)\b|\b(?:too|as\s+well)[.!\s]*$/i.test(m[0])))) { O.push('Add ' + all([f[1], ...more.map(m => low(m[1] || strip(m[0])))]) + ' ' + f[2] + '.'); i = k - 1; continue; } }
+    O.push(P[i]);
+  }
+  return O;
+}
+// The entries in what was said, or null when it's one, as it was. A sentence that can't stand alone is kept in rest, and goes on the name of the one before it
+const vfpSenNote = x => /^\s*(?:(?:(?:make|take|add)\s+)?(?:an?\s+|the\s+)?(?:new\s+)?(?:notes?|ideas?|memo)\b|capture\b|remember\b(?![.,!]?\s+to\b)|(?:start|begin)\s+(?:an?\s+)?(?:new\s+)?note\b)/i.test(x);
+// text: what was said, or its pieces. front: words like Urgent, for the entry that starts with them. apart: each timed thing by itself. solo: pieces that are a thing on their own, because a day was said for them
+function vfpSenCore(text, front, apart, solo) {
+  const pieces = Array.isArray(text), said = pieces ? text.join(' ') : String(text || '').trim(); if (!pieces && !/[.!?]["\u201d)]*\s+\S/.test(said)) { const c = said.match(/^(.*\S)\s*,\s*((?:(?:and|then|please)\s+)*remind\s+me\b.*)$/i), t = c && !vaAskClock(c[1]) && !/,/.test(c[1]) && vfpSenTail(c[1], c[2]); if (!t || Array.isArray(t)) return null; const L = [t]; L.rest = []; return L; }   // "Pay the rent Friday, remind me at 9"
+ let moved0 = !!(front && front.length); const isNote = vfpSenNote, U = {};
+  const P0 = pieces ? [...text] : vfpSplitSentences(said); let pend = null; const urgent = () => { if (pend && G.length > pend[0]) { U[pend[0]] = pend[1]; pend = null; } }; if (P0.length < 2) return null;
+  if (/^remember[.!\s]*$/i.test(P0[0]) && /^to\s/i.test(P0[1])) { P0.splice(0, 2, vfpSenGlue(P0[0], P0[1]) + '.'); moved0 = true; }
+  for (let i = 0; i + 1 < P0.length; i++) while (i + 1 < P0.length && (/^my\s+(?:goal|focus)(?:\s+(?:today|this\s+year))?\s+is[.\s]*$/i.test(P0[i]) || /\b(?:every|each)(?:\s+(?:other|first|second|third|fourth|last))?[.\s]*$/i.test(P0[i]) && vfpSenPast(P0[i + 1]).when || /\bremind\b.*\b(?:hour|minute|day|night|week)s?[.\s]*$/i.test(P0[i]) && /^(?:before|ahead|early|earlier)\b/i.test(P0[i + 1]))) { P0.splice(i, 2, vfpSenGlue(P0[i], P0[i + 1]) + '.'); moved0 = true; }   // "Trash every other. Monday.", "And remind me an hour. Before."
+  for (let i = 0; i + 1 < P0.length; i++) if (/^(?:and\s+)?(?:please\s+)?remind\s+me[.!\s]*$/i.test(P0[i]) && (/^(?:to|about)\s/i.test(P0[i + 1]) || new RegExp('^' + VFP_SEN_BEF + '[.!\\s]*$', 'i').test(P0[i + 1]) || vfpSenPast(P0[i + 1]).when)) { P0.splice(i, 2, vfpSenGlue(P0[i], P0[i + 1]) + '.'); moved0 = true; }   // "Remind me. An hour before."
+  const P = isNote(P0[0]) ? P0 : vfpSenLists(P0), any = vaAskRe('\\b(?:' + VA_TWO_EV + '|' + VA_ASK_D + ')'), G = [], R = []; let open = false, note = isNote(P[0]), moved = moved0 || P.length < P0.length, pri = ''; if (note) { const m = P[0].match(/^\s*(?:(?:make|take|add|start|begin|write)\s+)?(?:an?\s+|the\s+)?(?:new\s+)?(note|idea|memo)(?:\s+to\s+(?:self|myself))?[.!\s]*$/i); if (!m) return null; const L = [(/^i/i.test(m[1]) ? 'Idea: ' : 'Note: ') + P.slice(1).join(' ')]; L.rest = []; return L; }   // once it's a note, all of it is
+  // "Buy stamps. Dinner. Friday at 7.": the dinner and its day go together before either is put with the stamps
+  if (!note) for (let i = 1; i + 1 < P.length; i++) { const a = P[i].replace(/^(?:(?:oh|and|also|then|plus|next(?!\s+(?:week|weekend|month|year|(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b))[\s,]+)+(?=\S)/i, ''), rem = /^(?:please\s+)?remind\s+me\s+\S/i.test(a); if (!a || VFP_SEN_LEAD.test(P[i - 1]) || isNote(a)) continue;
+    if (rem) { if (/\bme\s+(?:.*\s)?(?:to|about|that)\s+\S/i.test(a) || new RegExp('^(?:please\\s+)?remind\\s+me\\s+' + VFP_SEN_BEF + '[.!\\s]*$', 'i').test(a)) continue; let n = 0; for (let k = 1; k < 5 && i + k < P.length; k++) { const q = P[i + k], w = vfpSenPast(q), is = w.when || VFP_SEN_PREP.test(q) || /^and\b/i.test(q); if (!is) break; if (/^(?:to|about)\s+\S/i.test(w.when ? w.rest : q) || /\s(?:to|about)\s+[a-z]/i.test(q) && (!w.rest || !vfpSenJob(w.rest))) { n = k; break; } if (w.rest) break; if (/\b(?:before|after|of)\s+\S/i.test(a)) n = k; }   // "Remind me every night. At 9:30 to take my pills.", "Remind me 15 minutes before the call. At 2:30."
+      if (n) { let y = a; for (let k = 1; k <= n; k++) y = vfpSenGlue(y, P[i + k]); P.splice(i, n + 1, y + '.'); moved = true; } continue; }
+    if (/^and\b/i.test(P[i])) { if (vfpSenJob(a) && !vaAskClock(a) && vfpSenOnly(P[i + 1]) && vaAskClock(/^at\s/i.test(P[i + 1]) ? 'Go ' + P[i + 1] : P[i + 1])) { P.splice(i, 2, vfpSenGlue(P[i], P[i + 1]) + '.'); moved = true; } continue; }   // "And email Sarah. At 11."
+    const pw = vfpSenPast(a); if (VFP_SEN_FILL.test(a) || VFP_SEN_LEAD.test(a) && !/^(?:appointment|meeting|event)[.!\s]*$/i.test(a) || VFP_SEN_PRI.test(a) || vfpSenAlone(a) || VFP_SEN_REF.test(a) || VFP_SEN_PREP.test(a) || pw.when && !pw.rest && !vfpSenJob(vfpSenPast(P[i + 1]).rest)) continue;
+    let y = a, n = 0; while (i + n + 1 < P.length) { const q = P[i + n + 1]; if (!vfpSenPast(q).when && !VFP_SEN_PREP.test(q) && !/^and\b|^\S+day['\u2019]s\b|^tomorrow['\u2019]s\b/i.test(q)) break; const j = VFP_SEN_LEAD.test(y) ? vfpSenGlue(y, q) : vfpSenJoin(y, q); if (typeof j !== 'string' || !j) break; y = j; n++; if (vfpSenAlone(y) && !(i + n + 1 < P.length && vfpSenOnly(P[i + n + 1]))) break; }
+    if (n && vfpSenAlone(y)) { P.splice(i, n + 1, y + (/[.!?]$/.test(y) ? '' : '.')); moved = true; } }
+  for (const p0 of P) {
+    urgent(); { const u = front && front.find(f => vfpHdBare(p0).startsWith(f[0])); if (u) pend = [G.length, u[1]]; } let p = p0; const last = G.length - 1;
+    if (note) { G[last] += ' ' + p; continue; }
+    if (last < 0 && P.length > 1 && (/^(?:yes|yeah|yep|(?:(?:hey|please|oh|ok(?:ay)?)[\s,]+)*don['\u2019]?t\s+forget)[,.!\s]*$/i.test(p) && /^to\s/i.test(P[1]) || /^(?:(?:please\s+)?(?:set|add)\s+(?:an?\s+)?reminder|next\s+step)[.!\s]*$/i.test(p) && /^for\s/i.test(P[1]))) { G.push(vfpSenGlue(p, P[1])); P[1] = ''; open = moved = true; continue; }
+    if (solo && solo.has(p0) && !(last >= 0 && (VFP_SEN_DANGLE.test(vfpHdBare(G[last])) || VFP_SEN_ORD.test(vfpHdBare(G[last])) || /^\S+$/.test(vfpHdBare(G[last])) && !VFP_HD_SOLO.test(vfpHdBare(G[last])) && vfpSenVerb(vfpHdBare(G[last]) + ' the')))) { G.push(vfpCapWhen(p.replace(/^(?:(?:and|then|after\s+that)[\s,]+)+/i, ''))); open = moved = true; continue; }   // "Monday. Groceries. Laundry."
+    if (VFP_SEN_FILL.test(p) && (P.length > 1 || last >= 0)) { moved = true; continue; }
+    if (!p) continue; if (last < 0 && P.length > 1 && /^(?:my|our|the|today['\u2019]?s)\s+(?:(?:top|main|number\s+one|big)\s+)?(?:priority|focus)[.!\s]*$/i.test(p)) { G.push(vfpSenGlue(p, P[1])); P[1] = ''; open = moved = true; continue; }
+    { const q = (last < 0 || !open && VFP_SEN_LEAD.test(G[last])) && p.match(VFP_SEN_PRI); if (q && P.length > 1 && last < 0) { pri = q[2] ? ', ' + q[2] + ' priority' : ' as an ' + (q[3] || q[4]).toUpperCase() + ' priority'; moved = true; continue; } }   // "High priority. Call the bank."
+    if (last < 0 && /^(?:(?:i\s+(?:need|want)|set|add|create|make|give\s+me)\s+)?an?(?:nother)?\s+(?:new\s+)?reminder[.!\s]*$/i.test(p)) { G.push('Remind me'); moved = true; continue; }
+    let to = last; if (last > 0 && open && /\b(?:before(?:hand)?|ahead|early|earlier|prior|advance|notice|that\s+(?:day|morning|afternoon|evening|night))\b/i.test(p)) while (to >= 0 && !(vaAskClock(G[to]) || vaAskRe('\\b' + VA_ASK_D).test(G[to]))) to--; if (to < 0) to = last;   // "Dentist Friday at 2. Bring the forms. Remind me an hour before."
+    if (last >= 0 && open && to === last && /^and\s+(?:please\s+)?remind\s+me\b/i.test(p) && (vaAskClock(G[last]) || VFP_SEN_REMW(p)) && !/\bremind/i.test(G[last])) { const y = vfpSenGlue(G[last], p); if (vaAskRemind(y) || vaTwoParse(y) || /\d\s*(?:to|until|till|-)\s*\d/i.test(G[last])) { G[last] = y; moved = true; continue; } }   // "Dentist Friday at 2. And remind me to leave at 1."
+    const tail = last >= 0 && open && vfpSenTail(G[to], p); if (tail) { if (Array.isArray(tail)) { if (tail[1]) G.push(tail[1]); else R[to] = (R[to] ? R[to] + ' ' : '') + p0; } else G[to] = tail; moved = true; continue; }
+    const one = last >= 0 && vfpSenJoin(G[last], p); if (Array.isArray(one)) { G.push(one[0]); moved = true; continue; } if (one) { G[last] = one; open = moved = true; continue; }   // "Take my pills. Every morning at 8."
+    // a day carries on to the times after it: "Tomorrow gym at 7. Breakfast at 9.", "Work from home tomorrow. Plumber comes at 10."
+    let ref = last; while (ref > 0 && !vaAskClock(G[ref]) && !any.test(G[ref]) && !VFP_SEN_DAYISH.test(G[ref])) ref--;
+    const p1 = p.replace(/^(?:(?:oh|and|also|then|plus|next(?!\s+(?:week|weekend|month|year|(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b))[\s,]+)+(?=\S+\s)/i, ''); if (last >= 0 && open && vaAskClock(p1) && !any.test(p1) && !VFP_SEN_DAYISH.test(p1) && vfpSenAlone(p1) && !/\bremind/i.test(p + G[ref])) { const c = vaAskClock(G[ref]), d = G[ref].match(vaAskRe('^((?:' + VA_ASK_D + '))[\\s,]+(?=\\S)')), all = c ? [] : G[ref].match(vaAskRe('\\b(?:' + VA_ASK_D + ')', 'gi')) || [], day = c ? d && d[1] : all.length === 1 && !vaAskRe('\\b' + VA_TWO_EV).test(G[ref]) && !/\b(?:due|cancel\w*|closed|by|before|after|until|month|(?:first|second|third|fourth|last|other)\s+(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b/i.test(G[ref]) ? all[0] : '';
+      if (day && !/^today$|days$/i.test(day.trim())) { p = p1; const z = day.trim().replace(/^on\s+/i, ''); G.push(c ? z + ' ' + p[0].toLowerCase() + p.slice(1) : p.replace(/[.!\s]+$/, m => (/\b[ap]\.\s?m\.$/i.test(p) ? '.' : '')) + ' ' + z.replace(/^(?:Today|Tonight|Tomorrow|This|Next|The)\b/, q => q.toLowerCase())); moved = true; continue; } }
+    const its = last >= 0 && open && p.match(/^(?:it|that|this)(?:['\u2019]s|\s+(?:is|starts?|begins?))\s+((?:at|on|from|in)\s+\S.*)$/i);
+    if (its && !vaAskClock(G[last]) && (vaAskClock('Go ' + its[1]) || vaAskRe('^' + VA_ASK_D).test(its[1]))) { G[last] = G[last].replace(/[.!?\s]+$/, '') + ' ' + its[1]; moved = true; continue; }   // "Dentist Friday. It's at 2."
+    const and = last >= 0 && open && p.match(/^(?:and|then|and\s+then)\s+(\S.*)$/i); if (and) { const y = G[last].replace(/[.!?\s]+$/, '') + ' and ' + and[1]; if (vaTwoParse(y) || (/\bremind/i.test(y) && vaRemTwoPlan(y))) { G[last] = y; moved = true; continue; } }
+    p = p.replace(/^(?:(?:oh|and|also|then|plus|next(?!\s+(?:week|weekend|month|year|(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b))[\s,]+)+(?=\S+\s)/i, '').replace(/^(i|we)\s+also\s+/i, '$1 ');
+    if (last < 0 && VFP_SEN_HM.test(p)) { moved = true; continue; }
+    if (last >= 0 && open && /^(?:(?:many\s+)?thanks|thank\s+you(?:\s+(?:very|so)\s+much)?|please|ok(?:ay)?|cheers|bye|that['\u2019]?s\s+(?:it|all))[\s.!?]*$/i.test(p)) { moved = true; continue; }
+    { const q = last >= 0 && open && p.match(/^(?:(?:it|that)(?:['\u2019]s|\s+is)\s+)?(?:as\s+)?(?:an?\s+|my\s+)?((?:(top|high|medium|low)\s+priority|([abc])\s+priority|priority\s+([abc])))[\s.!]*$/i); if (q) { G[last] = G[last].replace(/[.!\s]+$/, '') + (q[2] ? ', ' + q[2] + ' priority' : ' as an ' + (q[3] || q[4]).toUpperCase() + ' priority'); moved = true; continue; } }   // "Send the invoice. It's an A priority."
+    const rem = last >= 0 && !open && G[last].match(/^((?:please\s+)?remind\s+me)\b\s*(.*?)[\s.!]*$/i); if (rem && (!rem[2] || vfpSenOnly(rem[2]))) { G[last] = rem[1] + (rem[2] ? ' ' + rem[2] : '') + (/^(?:to|about|that)\s/i.test(p) ? ' ' : ' to ') + (/^[A-Z][a-z]/.test(p) && vfpSenVerb(p) ? p[0].toLowerCase() + p.slice(1) : p); open = moved = true; continue; }   // "Remind me Friday. Call the bank."
+    if (last >= 0 && !open && vfpSenOnly(G[last])) { G[last] = G[last].replace(/[.!\s]+$/, '') + ' ' + p; open = moved = true; note = isNote(p); continue; }   // "Tomorrow. Call Ann."
+    if (last >= 0 && vfpSenOnly(p) && !vaAskClock(G[last]) && !/\?$/.test(G[last]) && !vaIsNote(G[last].toLowerCase())) { G[last] = G[last].replace(/[.!\s]+$/, '') + ' ' + (/^(?:\d|noon|midnight)/i.test(p) ? 'at ' : '') + p.replace(/^(?:Noon|Midnight|Today|Tonight|Tomorrow|At|In|On|By|This|Next|The|Every|Each)\b/, x => x.toLowerCase()); open = moved = true; continue; }   // "Dentist. Friday at 2."
+    // "Gym at 6. Yoga at 7. Dinner at 8.": times with no day, one after the other, are read together, as "and" would be
+    if (!apart && last >= 0 && open && !R[ref] && !R[last] && vfpSenAlone(p) && [G[ref], p].every(x => vaAskClock(x) && !vaAskRe('\\b' + VA_ASK_D).test(x) && !/\bremind|\b(?:list|calendar|notes?|goal|focus)\b|\$/i.test(x))) { const y = G[ref].replace(/[.!\s]+$/, '') + ' and ' + p.slice(0, 1).toLowerCase() + p.slice(1); if (!/^[A-Z][a-z]+\s+(?:and|&)\s/.test(p) && vaTwoParse(y)) { G[ref] = G[ref].replace(/[.!\s]+$/, '') + ' and ' + p; moved = true; continue; } }
+    if (last >= 0 && /^(?:after|before|during|when|once|if|while)\s+\S/i.test(G[last]) && G[last].split(/\s+/).length < 5 && !vaAskClock(G[last]) && !vfpSenVerb(G[last].replace(/^\S+\s+/, '')) && !VFP_SEN_LEAD.test(p)) { G[last] = vfpSenGlue(G[last], /^[A-Z][a-z]/.test(p) && vfpSenVerb(p) ? p[0].toLowerCase() + p.slice(1) : p); open = moved = true; continue; }   // "After lunch. Call Ann."
+    if (vfpSenAlone(p)) { if (last >= 0 && !open && (VFP_SEN_LEAD.test(G[last]) || /^(?:for|on|at|in|with|and|so|also|if|when)\b|[:,]$/i.test(G[last]))) { G[last] = G[last].replace(/(\bis)[.\s]+$/i, '$1') + ' ' + p0; } else G.push(p); open = true; note = isNote(p); }
+    else if (last >= 0 && open) { R[last] = (R[last] ? R[last] + ' ' : '') + p0; } else if (last >= 0) G[last] = G[last].replace(/(\bis)[.\s]+$/i, '$1') + ' ' + p0; else { G.push(p0); open = !VFP_SEN_LEAD.test(p0) && !/^(?:please\s+)?remind\s+me\b/i.test(p0) && p0.split(/\s+/).length > 2 && !vfpHdWhen(p0); }
+  }
+  urgent(); for (const k in U) if (G[k]) G[k] = /^remind\s+me\b/i.test(G[k]) ? G[k].replace(/\bto\s+(\S)/i, (m, x) => 'to ' + U[k] + '. ' + x.toUpperCase()) : U[k] + '. ' + G[k];
+  if (pri && G.length) G[0] = G[0].replace(/[.!\s]+$/, '') + pri;   // "High priority. Call the bank."
+  if (G.length < 2 && !moved && !R.length) return null; if (G.length > 40 || !G.length) return null; G.rest = R; return G;
+}
+// ---- a day, a time or a repeat by itself, and changing your mind (28 Dec 2026, brief 0443) ----
+// "Tomorrow. Call Ann. Pay the rent.": the day belongs to what comes next, and to everything after it until another day is said. A time by itself is for the one thing after it
+// the day a while after another: '+day', '+week', '+fri'
+function vfpHdAfter(was, n) {
+  was = String(was || '').replace(/^\*.*\s/, ''); const b = was && !/^today$/i.test(was) && vaAskWhen(was) || new Date(), d = new Date(b.getFullYear(), b.getMonth(), b.getDate() + (n === '+week' ? 7 : 1)); if (n !== '+day' && n !== '+week') { const k = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(n.slice(1)); while (d.getDay() !== k) d.setDate(d.getDate() + 1); } return vaMonDay(d);
+}
+const vfpHdMany = L => '*' + L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1];
+const vfpHdBare = x => String(x).trim().replace(/[.!,:;\s]+$/, m => (/^\./.test(m) && VFP_STOP_KEEP.test(String(x).trim().replace(/[!,:;\s]+$/, '')) ? '.' : ''));
+const VFP_HD_N = '(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|\\d{1,2}|a\\s+couple\\s+of|a\\s+few)', VFP_HD_ORD = '(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty[\\s-](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|thirtieth|thirty[\\s-]first)';
+const vfpHdDays = () => '(?:(?:on\\s+)?(?:the\\s+)?' + VFP_SEN_NTH + '\\s+(?:sun|mon|tues|wednes|thurs|fri|satur)day\\s+(?:of|in)\\s+(?:(?:the|next|this)\\s+month|' + CLK_MONS + ')(?=[\\s,.]|$)|(?:on\\s+)?(?:this|next)\\s+(?:week|weekend|month|year)\\b|' + VA_ASK_D + '|(?:on\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + CLK_MONS + '(?=[\\s,.:]|$)|(?:on\\s+)?' + CLK_HOL + '|in\\s+' + VFP_HD_N + '\\s+(?:days?|weeks?|months?)\\b|on\\s+the\\s+' + VFP_HD_ORD + '\\b(?:\\s+of\\s+' + CLK_MONS + ')?)';
+const VFP_HD_EVERY = /\b(?:every|each|daily|nightly|weekly|weekdays|weekends|weeknights|once\s+an?\s+(?:day|week)|(?:sun|mon|tues|wednes|thurs|fri|satur)days)\b/i;
+const vfpHdClock = x => !!(vaAskClock(/^(?:at|by|from|for|until|till|to|around)\s/i.test(x) ? 'Go ' + x : x) || vaAskClock('Go at ' + String(x).replace(/^(?:at|by|around|from)\s+/i, '')));
+// A piece that's nothing but when: its day, its part of the day, its time, its repeat. Null when it says anything else
+function vfpHdWhen(x0) {
+  let x = vfpHdBare(x0), and = false; x = x.replace(/\?+$/, ''); if (!x || x.split(/\s+/).length > 9) return null;
+  x = x.replace(/^(?:(?:and(?:\s+then)?|then|also|so|ok(?:ay)?|now|plus|well|right|all\s+right|um+|uh+)[\s,]+|next\s*,\s*|for\s+(?=(?:today|tonight|tomorrow|(?:sun|mon|tues|wednes|thurs|fri|satur)day|this|next)\b))+/i, m => { and = /\band\b/i.test(m); return ''; }).replace(/^(?:(?:over|for|at|on)\s+)?the\s+weekend$/i, 'this weekend').replace(/^first\s+thing\s+(?:in\s+the\s+morning|tomorrow(?:\s+morning)?)$/i, 'tomorrow morning').replace(/^(?:later(?:\s+on)?\s+)today$/i, 'today').replace(new RegExp('^(?=the\\s+' + VFP_HD_ORD + '$)', 'i'), 'on ');
+  const p1 = x.match(/^(?:(?:in\s+)?the\s+)?(morning|afternoon|evening|night)$|^at\s+(night)$/i); if (p1) return { and, day: '', time: '', rep: '', part: (p1[1] || p1[2]).toLowerCase() };
+  { const n = x.match(/^(?:on\s+)?the\s+(?:(day)\s+(?:after(?:\s+that)?|following)|(?:next|following)\s+(day)|(week)\s+after(?:\s+that)?|following\s+(week)|(sun|mon|tues|wednes|thurs|fri|satur)day\s+after(?:\s+that)?|following\s+(sun|mon|tues|wednes|thurs|fri|satur)day)$/i); if (n) return { and, day: '+' + (n[1] || n[2] || n[3] || n[4] || n[5] || n[6]).toLowerCase(), part: '', time: '', rep: '' }; }   // counted from the day said before it
+  if (/^(?:of|to|until|till|through|by|before|after|starting|during|since)\b/i.test(x)) return null;
+  { const wd = '(?:sun|mon|tues|wednes|thurs|fri|satur)day', tm = x.match(vaAskRe('^(.*day)\\s+(?:at|around)\\s+(' + VFP_SEN_CLOCK + ')$')), d = (tm ? tm[1] : x).replace(/^on\s+/i, ''), to = d.match(new RegExp('^(' + wd + ')\\s+(?:to|through|thru|till?|until)\\s+(' + wd + ')$', 'i')), N = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], at = w => N.findIndex(y => y.toLowerCase() === w.toLowerCase()); let L = null;   // more than one day: "Monday and Wednesday. Gym at 6."
+    if (to) { L = []; for (let k = at(to[1]); L.length < 7; k = (k + 1) % 7) { L.push(N[k]); if (k === at(to[2])) break; } } else if (new RegExp('^' + wd + '(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*|\\s+)(?:on\\s+)?' + wd + ')+$', 'i').test(d)) L = [...new Set(d.match(new RegExp(wd, 'gi')).map(w => N[at(w)]))]; if (L && L.length > 1) return { and, day: vfpHdMany(L), part: '', time: tm ? tm[2] : '', rep: '' }; }
+  const every = VFP_HD_EVERY.test(x); if (every) { const t = vfpSenPast(x.replace(/^(?:both|all|each)(?:\s+of\s+(?:them|those|these))?[\s,]+(?=\S)/i, '')); if (!t.when || t.rest) return null; return { and, day: '', part: '', time: vfpHdClock(x) ? '1' : '', rep: x.replace(/^(?:both|all)(?:\s+of\s+(?:them|those|these))?[\s,]+/i, '') }; }
+  const rel = vaAskRe('^in\\s+(?:' + VA_REL + ')$').test(x) && !/\b(?:days?|weeks?|months?)$/i.test(x); if (rel) return { and, day: '', part: '', rep: '', time: x };
+  const D = []; let r = x.replace(vaAskRe('(^|[\\s,])(' + vfpHdDays() + ')(?=[\\s,]|$)', 'gi'), (m, a, d) => (D.push(d), a + ' ')).replace(/^[\s,]*(?:on\s+)?|[\s,]+$/gi, '').replace(/\s{2,}/g, ' '); if (D.length > 2 || (!D.length && !r)) return null;
+  if (D.length === 2 && !(/^(?:on\s+)?(?:(?:this|next)\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i.test(D[0]) && /\d|\bthe\s/i.test(D[1]))) return null;   // "Monday the 25th" is one day, "Monday Wednesday" is two
+  if (r && !(vaAskRe('^(?:(?:at|around|from|between)\\s+)?' + VFP_SEN_CLOCK + '(?:(?:' + VA_TO + '|\\s+and\\s+)' + VFP_SEN_CLOCK + ')?$').test(r) && vfpHdClock(r) && (/^(?:at|around|from|between)\s|[:\s]?\d{2}\b.*|[ap]\.?\s?m\b|clock|noon|midday|midnight|past|quarter/i.test(r)))) return null;
+  let day = D[D.length - 1] || '', part = ''; day = day.replace(/^on\s+/i, ''); const q = day.match(/\b(morning|afternoon|evening|night)$/i); if (/^tonight$/i.test(day)) { day = 'today'; part = 'night'; } else if (q) { part = q[1].toLowerCase(); day = day.slice(0, q.index).trim().replace(/^this$/i, 'today'); }
+  if (r) { const w = r.match(/\s+(?:in\s+the\s+(morning|afternoon|evening)|at\s+(night))$/i); if (w) { part = (w[1] || w[2]).toLowerCase(); r = r.slice(0, w.index); } } return { and, day, part, time: r, rep: '' };
+}
+const VFP_HD_SKIP = /^\s*(?:(?:make|take|add|write|start|new|an?|the|my|set|create|today['\u2019]?s)\s+)*(?:notes?|ideas?|memo|goal|habit|value|(?:life\s+)?role|focus)\b|^\s*(?:capture|spent|paid|bought|went|did|finished|got|had|ate|took|walked|ran|called|made|(?:i|we)\s+(?:spent|paid|bought|went|did|finished|had|ate|took|walked|ran|called|made))\b|\b(?:goals|values|roles|habits|bucket\s+list|(?:shopping|grocery|hardware|packing)\s+list|project)\b|\?\s*$|^\s*(?:what|show|open|find|search|move|reschedule|delete|cancel|when|where|who)\b/i;
+const VFP_HD_FRONT = /^((?:Urgent|Important|Critical|ASAP)\.\s+)/i, VFP_HD_NEW = /^(?:(?:add|create|make|set)\s+)?(?:(?:an?|the|my)\s+)?(?:(?:new|next|another|other|second|third)\s+)?(?:task|to-?\s?do|appointment|event|meeting|reminder)(?:\s+(?:one|two|three|four|five|\d))?[.:!,\s]*$/i;
+const VFP_HD_NOTE = /^(?:(?:make|take|add|write|start)\s+)?(?:an?\s+|the\s+)?(?:(?:new|another|quick)\s+)?(?:note|idea|memo)(?:\s+to\s+(?:self|myself))?$/i;
+// has it a day of its own? A name isn't one: "Christmas party", "Sunday school", "the Mondays club"
+const vfpHdHasDay = e0 => { const n = vaDayNm(e0), e = String(n ? String(e0).replace(n[0], ' ') : e0).replace(new RegExp('(^|\\bon\\s+|\\bthis\\s+)?' + CLK_HOL, 'gi'), (m, a) => (a ? m : ' ')).replace(/\b(?:sun|mon|tues|wednes|thurs|fri|satur)days\s+(?!(?:at|and|or|from|until|till|by|in|for|with|to|on|before|after)\b)(?=[a-z])/gi, (m, i, all) => (/(?:^|\bon\s+)$/i.test(all.slice(0, i)) && i ? m : i ? ' ' : /^\S+\s+(?:club|crew|group|gang|team|band|class|circle)\b/i.test(all) ? ' ' : m)); return vaAskRe('\\b' + vfpHdDays()).test(e) || /\b(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days|weekends|weekdays)\b/i.test(e.replace(/\bTGI\s+Fridays/i, ' ')) || VFP_HD_EVERY.test(e); };
+// the day a line starts with: "Tomorrow, call Ann", "Monday: dentist at 2"
+function vfpHdFront(e) {
+  const x = String(e).replace(VFP_HD_FRONT, '').replace(/^(?:(?:and|then|also|so|ok(?:ay)?)[\s,]+)+/i, ''), m = !vaDayNm(x) && x.match(vaAskRe('^(' + vfpHdDays() + ')(?:\\s*[,:\\u2013\\u2014-]+\\s*|\\s+)(?=[a-z\\d$])')); if (!m || new RegExp('^' + CLK_HOL, 'i').test(m[1]) && !/[,:]/.test(m[0]) || /^(?:is|was|are|were|works|would|will|might|may|and|or|to|through|until|suits|the\s+\d)\b/i.test(x.slice(m[0].length)) || /\?\s*$/.test(x)) return ''; return (vfpHdWhen(m[1]) || {}).day || '';
+}
+// c: the day in force, its part, the time (for the first thing), or the repeat. The entry with its day said
+function vfpHdPut(e0, c, time, week) {
+  // a weekday in the week that was said: "Next week. Dentist Tuesday at 2."
+  if (week && c.wk) { const own = vfpHdHasDay(e0), y = own || !/^next\s+week$/i.test(c.day) ? vfpHdPut(e0, c, time) : null, D = '\\b(?:on\\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)day\\b(?![\'\u2019])'; if (y !== null) return VFP_HD_SKIP.test(y) || !vaAskRe(D).test(y) || /\b(?:next|this|last|every|each)\s+(?:week|(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b/i.test(y) ? y : y.replace(vaAskRe(D), m => { const t = new Date(), k = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(m.replace(/^on\s+/i, '').slice(0, -3).toLowerCase()); return 'on ' + vaMonDay(new Date(t.getFullYear(), t.getMonth(), t.getDate() + ((8 - t.getDay()) % 7 || 7) + (k + 6) % 7)); }); }
+  const keep = VFP_STOP_KEEP.test(e0) ? '.' : '', e = String(e0).trim().replace(/[.!\s]+$/, '') + keep, own = vfpHdHasDay(e.replace(/\s+and\s+remind\s+me\b.*$/i, '')) || !!vaDayNm(e) && /^(?:sun|mon|tues|wednes|thurs|fri|satur)day\b/i.test(e), have = c.day && !own && (e.match(VA_HAVE_TO) || e.match(/^\s*(?:(?:please|oh)[\s,]+)*(?:remember\s+to|(?:please\s+)?don['\u2019]?t\s+(?:let\s+me\s+)?forget\s+to|(?:can|could|will|would)\s+you\s+(?:please\s+)?(?=remind\b)|make\s+sure\s+(?:to|(?:i|we)(?:\s+remember\s+to)?)|please)\s+(?=[a-z])/i)), clock = vfpSenHasT(e.replace(/\s+and\s+remind\s+me\b.*$/i, '')); if (time && clock) time = ''; if (VFP_HD_SKIP.test(e) && !/^\s*(?:(?:can|could|will|would)\s+you\s+)?(?:please\s+)?remind\b/i.test(e)) return e0;
+  if (have && /^\s*remind\s+me\b/i.test(e.slice(have[0].length))) return vfpHdPut(e.slice(have[0].length), c, time);
+  const rm = e.match(/^((?:please\s+)?remind\s+me)\b\s*(.*)$/i), and = !rm && e.match(/^(.*?)(\s+and\s+remind\s+me\b.*)$/i), body = (and ? and[1] : e).slice(have ? have[0].length : 0).replace(/^[a-z]/, q => (have ? q.toUpperCase() : q)), end = and ? and[2] : '', at = time && (/^(?:at|around|from|between|in)\s/i.test(time) ? time : (/\d\s*(?:to|until|till|-|\u2013)\s*\S/i.test(time) ? 'from ' : 'at ') + time);
+  if (rm && vaAskRe('\\bin\\s+' + VA_REL).test(rm[2])) return e0; if (c.rep) return own ? e0 : body + (at ? ' ' + at : '') + ' ' + c.rep[0].toLowerCase() + c.rep.slice(1) + end;
+  if (own && !(vaAskRe('^\\s*(?:an?|\\S+)\\s+(?:hour|minute)s?\\s+before').test(e))) return at ? body + ' ' + at + end : e0;
+  let day = c.day || '', part = c.part || ''; if (part && (time || clock)) { const f = vfpSenFig(at || body), A = [...f.matchAll(/\b(?:at|from|around)\s+(\d{1,2})(?::\d{2})?(?!\d)(\s*[ap]\.?\s?m\b)?/gi)], m = A.pop(), h = m && !m[2] ? +m[1] % 12 : -1, ok = h >= 0 && !/\b(?:morning|afternoon|evening|night|noon|midnight|breakfast)\b/i.test(f) && (part === 'afternoon' ? h < 7 : part === 'morning' ? h > 3 : h > 3) && !(c.last > h); if (ok) c.last = h; else { if (h >= 0) c.last = 99; part = ''; } }
+  if (!day && !part && !at) return e0; const today = !day || /^today$/i.test(day); if (today && !part && !at && !clock && !rm) return e0;
+  if (/^\*/.test(day)) return rm ? rm[1] + ' ' + [day.slice(1), at, rm[2]].filter(Boolean).join(' ') : body + (at ? ' ' + at : '') + ' ' + day.slice(1) + end;
+  const when = today ? (part === 'night' ? 'tonight' : part ? 'this ' + part : day && (clock || at) ? 'today' : '') : /^(?:sun|mon|tues|wednes|thurs|fri|satur|tomorrow|this|next)/i.test(day) ? day + (part ? ' ' + part : '') : day, odd = /^(?:the\s|first|second|third|fourth|last|\d)|\b(?:month|year)$|^this\s+week$/i.test(day) || new RegExp('^' + CLK_HOL, 'i').test(day);
+  if (rm) return rm[1] + ' ' + [odd && /^the|^\d/i.test(when) || new RegExp('^' + CLK_HOL, 'i').test(day) ? 'on ' + when : when, at, rm[2]].filter(Boolean).join(' ');
+  const last = VFP_HD_FRONT.test(e) || odd || /^(?:(?:add|new|create|make)\s+)*(?:an?\s+)?(?:new\s+)?(?:task|to-?\s?do|appointment|event|meeting|reminder)\b[\s:.,]/i.test(e) || /\b(?:to-?\s?do|task)\s+list$/i.test(e) || part && !clock && !at || / to |[-\u2013]/.test(at || '') || /^from\s/i.test(at || '');
+  if (last && !VA_CAL_END.test(body)) return body.replace(/\.$/, keep) + (odd && !/^(?:this|next|in)\s/i.test(when) ? ' on ' : ' ') + when.replace(/^(?:This|Next|In|Today|Tonight|Tomorrow)\b/, q => q.toLowerCase()).replace(/^on\s+/i, '') + (at ? ' ' + at : '') + end;
+  // after the thing, which the app reads best: "Dinner with Sue tonight at 7"
+  if ((clock || at) && when && !VA_CAL_END.test(body) && !(/\sand\s/i.test(body) && vaTwoParse(body))) return body + (/^(?:sun|mon|tues|wednes|thurs|fri|satur)|^[a-z]{3,9}\.?\s+\d/i.test(when) ? ' on ' : ' ') + when.replace(/^(?:This|Next|In|Today|Tonight|Tomorrow)\b/, q => q.toLowerCase()) + (at ? ' ' + at : '') + end;
+  { const y = (vfpCapWhen(when) + ' ' + body).trim(); if (when && vaDayNm(y) && !vaDayNm(body)) return body + ' ' + when + (at ? ' ' + at : '') + end; }   // "Sunday lunch" is a name
+  return (vfpCapWhen(when) + (when && at ? ' ' : '') + (when ? at || '' : vfpCapWhen(at || ''))).trim() + ' ' + body + end;
+}
+const vfpCapWhen = w => (w ? w[0].toUpperCase() + w.slice(1) : '');
+// things that are a job or a plan in one or two words, when a day has been said for them: "Monday. Groceries. Laundry. Gym."
+const VFP_HD_SOLO = /^(?:the\s+|my\s+|some\s+)?(?:groceries|(?:grocery|food)\s+shop(?:ping)?|laundry|washing|dishes|vacuum(?:ing)?|clean(?:ing)?|ironing|cooking|baking|gardening|yard\s*work|errands|shopping|trash|recycling|homework|study(?:ing)?|church|school|work|yoga|gym|swim(?:ming)?|run(?:ning)?|walk(?:ing)?|work\s*out|dentist|doctor|haircut|oil\s+change|car\s+wash|physio|therapy|massage|breakfast|brunch|lunch|dinner|meeting|bank|post\s+office|pharmacy|library|vet|bills|taxes|budget|invoices|payroll|nap|meditat(?:e|ion)|journal(?:ing)?|reading|choir|\S+\s+(?:practice|lessons?|class|club|training|rehearsal|night|recital|game)|(?:breakfast|brunch|lunch|dinner|coffee|drinks|meeting|call|dance|golf|tennis)\s+with\s+\S+(?:\s+\S+){0,2})$/i;
+const VFP_HD_ONCE = /^(?:please\s+)?(?:buy|pay|send|order|return|book\s+(?:an?|the|my|our|some|flights?|tickets?|hotels?)|e-?mail|text|mail|ship|cancel|renew|sign|submit|fix|call\s+the)\b|\b(?:dentist|doctor|dr|appointment|interview|flight|party|wedding|surgery|haircut|vet|concert|funeral|graduation|movie|lunch|dinner|brunch|birthday|closing|inspection|tour)\b/i;
+const VFP_HD_TAIL = x => VFP_SEN_REMW(x) && !vfpSenOnly(String(x).replace(/^.*?\bme\b\s*/i, '').replace(/[.!\s]+$/, '')) || /^(?:and\s+)?(?:an?|\S+)\s+(?:hour|minute|day|week)s?\s+before[.!\s]*$/i.test(x);
+// "Take the blue pill at 8. Take the white pill at 9. Every day.": both. The repeat goes back over the things before it that could repeat
+function vfpHdBack(L, rep, timed) {
+  const am = /\bmorning/i.test(rep), pm = /\b(?:night|evening|nightly)/i.test(rep), ok = (e, k) => { const x = vfpHdBare(e); return (vfpSenHasT(x) !== timed || !timed && k === L.length - 1 && L.length > 1 && vfpSenHasT(L[k - 1])) && !vfpHdHasDay(x) && !VFP_HD_SKIP.test(x) && !VFP_HD_ONCE.test(x.replace(/^(?:please\s+)?remind\s+me\s+(?:.*?\bto\s+)?/i, '')) && !/\band\s+remind\s+me\b/i.test(x) && !(am && /\b\d{1,2}(?::\d{2})?\s*p\.?\s?m\b|\b(?:tonight|evening|night|noon)\b/i.test(x)) && !(pm && /\b\d{1,2}(?::\d{2})?\s*a\.?\s?m\b|\b(?:morning|noon)\b/i.test(x)); };
+  const wk = /^(?:every\s+(?:single\s+)?week|weekly)$/i.test(rep), own = e => { const x = vfpHdBare(e), d = x.match(/\b(?:on\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)day\b(?!['\u2019])/gi); return wk && d && d.length === 1 && vfpSenHasT(x) && !VFP_HD_SKIP.test(x) && !VFP_HD_ONCE.test(x) && !/\bremind|\bnext\b/i.test(x) ? x.replace(/\b(?:on\s+)?((?:sun|mon|tues|wednes|thurs|fri|satur)day)\b/i, 'every $1') : ''; };
+  if (wk && L.length > 1 && L.slice(-2).every(own)) { let n = L.length; while (n > 0 && !L.rest[n - 1] && own(L[n - 1])) n--; return L.map((e, k) => (k < n ? e : own(e))); }
+  let n = L.length; while (n > 0 && ok(L[n - 1], n - 1)) n--; const verb = x => vfpHdBare(x).replace(/^(?:please\s+)?remind\s+me\s+(?:to\s+)?/i, '').split(/\s+/)[0].toLowerCase(); if (timed) while (n < L.length && verb(L[n]) !== verb(L[L.length - 1])) n++;
+  if (L.length - n < 2) return null; return L.map((e, k) => (k < n ? e : vfpHdBare(e) + ' ' + rep[0].toLowerCase() + rep.slice(1)));
+}
+// The whole line, cut where a day, a time or a new task is said by itself. Null when nothing in it carries on, and then it's read as before
+function vfpSenDays(P, front) {
+  if (P.length > 120) return null; P = [...P]; for (let i = P.length - 2; i > 0; i--) if (vfpHdWhen(P[i]) && vaAskRe('^and\\s+(?:' + vfpHdDays() + '|(?:sun|mon|tues|wednes|thurs|fri|satur)days\\b)').test(P[i + 1]) && !vfpHdWhen(P[i + 1]) && !P.slice(0, i).some((y, k) => !k && vfpHdWhen(y))) P.splice(i, 2, vfpSenGlue(P[i], P[i + 1]) + '.');   // "Every Monday. And Wednesday gym at 6."
+  const W = P.map((x, i) => (/^(?:on\s+)?the\s+[a-z-]+[.!\s]*$/i.test(x) && /^(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day|of)\b/i.test(P[i + 1] || '') || /^the\s+day\s+after\b/i.test(x) && /^tomorrow\b/i.test(P[i + 1] || '') || i && /^for\b/i.test(x) && !vfpHdWhen(P[0]) ? null : vfpHdWhen(x))), segs = [], open = H => (segs.push({ H, P: [] }), segs[segs.length - 1]); let seg = open(null), cur = '', styled = false, timed = false, heads = 0, brk = 0, said = null;
+  const clock = x => vfpSenHasT(x), put = x => { if (!cur || VFP_HD_SOLO.test(vfpHdBare(x).replace(/^(?:(?:and|then|after\s+that)[\s,]+)+/i, '')) || (vfpSenAlone(x) && !VFP_SEN_REMW(x) && !vfpSenJoin(cur, x))) cur = x; else cur += ' ' + x; seg.P.push(x); };
+  for (let i = 0; i < P.length; i++) {
+    if (!W[i]) { if (i && (VFP_HD_NEW.test(P[i]) && !/^(?:meeting|event|appointment)\b/i.test(P[i]) && !W[i + 1] || VFP_HD_NOTE.test(vfpHdBare(P[i])) && vfpSenAlone(seg.P.join(' '))) && i + 1 < P.length) { seg = open(null); cur = ''; brk++; } put(P[i]); if (!i && vfpHdFront(P[i])) said = true; continue; }
+    if (/^next\s+week$/i.test(W[i].day) && !W[i].time && W[i + 1] && /^(?:\*|(?:sun|mon|tues|wednes|thurs|fri|satur)day$)/i.test(W[i + 1].day) && i + 2 < P.length && (!i || styled)) { seg = open({ ...W[i], open: true }); styled = true; heads++; cur = ''; continue; }
+    const noted = seg.P.length > 0 && vfpSenNote(seg.P[0]); let c = { ...W[i] }, j = i + 1; const ahead = c.time && !c.day && !c.rep && !c.and && styled && seg.P.length > 0 && P[i + 1] && !W[i + 1] && !(W[i + 2] && W[i + 2].time && !W[i + 2].day) && !clock(P[i + 1]) && (timed || !clock(cur) && vfpSenVerb(cur) && VA_GO_TO.test(P[i + 1]) && !vfpSenVerb(P[i + 1])), mine = !ahead && c.time && !c.day && !c.part && seg.P.length > 0 && !clock(cur) && !(seg.H && seg.H.time && seg.P.length === 1); while (!mine && j < P.length && W[j] && !W[j].and && !c.rep && !W[j].rep && !(W[j].day && (c.day || c.part)) && !(W[j].time && c.time) && !(W[j].part && c.part)) { c = { ...c, day: c.day || W[j].day, time: c.time || W[j].time, part: c.part || W[j].part }; j++; }
+    if ((!i || styled) && c.day && !c.time && !c.part) { const wd = /^(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i, L = [c.day]; let k = j; while (wd.test(L[0]) && k < P.length - 1 && W[k] && wd.test(W[k].day) && !W[k].part && !(W[k].time && W[k + 1])) { L.push(W[k].day); if (W[k].time) c.time = W[k].time; k++; } if (L.length > 1 && P[k] && !W[k]) { c.day = vfpHdMany(L); j = k; } }   // "Monday. Wednesday. Friday. Gym at 6."
+    const nx = P[j], H = seg.H || {}, has = seg.P.length > 0, part2 = cur.split(/,|\b(?:and|then)\b/i).pop(), whole = part2 === cur || !(vfpSenJob(part2.trim()) || clock(part2)) || vfpHdHasDay(part2), pDay = vfpHdHasDay(cur) && whole || !!(H.day || H.rep || (styled && !brk)), pTime = clock(cur) && (clock(cur.split(/,|\b(?:and|then|for|about|before)\b/i).pop()) || part2 === cur && !/\b(?:for|about|before)\b/i.test(cur)) || !!H.time && seg.P.length === 1, nT = nx && !W[j] && clock(nx), list = has && !c.rep && /\b(?:shopping|grocery|hardware)\s+list[.!\s]*$/i.test(vfpSenLists(seg.P).pop() || ''), last = !nx || W[j] || VFP_HD_TAIL(nx) || VFP_SEN_FILL.test(nx) && j + 1 >= P.length; let head = false;
+    if (last) head = false; else if (!i || seg.H && seg.H.open) head = !VFP_SEN_PREP.test(nx) && !/^and\b/i.test(nx) || false;
+    else if (list && !c.and) head = true;
+    else if (!styled && (/\bremind\s+me[.\s]*$/i.test(cur) || /\b(?:through|thru|to|until|till|by)[.\s]*$/i.test(cur) || c.time && !c.day && !c.rep && /\bremind/i.test(cur) && vfpSenVerb(nx) || c.time && (c.day || c.rep) && !clock(cur) && vfpHdHasDay(cur) && vfpSenVerb(nx) || c.time && part2 !== cur && !clock(part2) && !vfpHdHasDay(part2))) head = false;
+    else if (c.rep) { const wd = /(?:sun|mon|tues|wednes|thurs|fri|satur)days?/i.test(c.rep); head = H.rep || styled && wd && !/^(?:every\s+week|weekly)$/i.test(c.rep) ? true : styled && pDay && (c.time ? clock(cur) : nT) && !wd ? true : has && !c.and && (VFP_HD_EVERY.test(cur) || VFP_HD_ONCE.test(cur) && (clock(cur) || vfpHdHasDay(cur) || !c.time && nT)); }
+    else if (c.day) head = (styled || pDay && !c.and) && !(VFP_HD_EVERY.test(cur) && (/days\b|^\*/i.test(c.day) || !styled && /day$/i.test(c.day) && /\b(?:every|each)\s+\w+day[.\s]*$/i.test(cur))) && !(c.time && nT);
+    else if (ahead) head = true;
+    else if (c.time) head = !c.and && has && pTime && !nT || !has;
+    else head = styled || H.part ? true : false;
+    if (head && VFP_SEN_LEAD.test(vfpHdBare(cur)) && !(styled && /^(?:meeting|event|appointment)$/i.test(vfpHdBare(cur))) && has || noted && !(styled && c.day) || nx && (VFP_SEN_PREP.test(nx) && !vfpSenAlone(nx) || /^and\b/i.test(nx) || !vfpSenPast(nx).rest) || has && (VFP_SEN_DANGLE.test(vfpHdBare(cur)) || VFP_SEN_ORD.test(vfpHdBare(cur)) && !/\b(?:hour|minute|day|night|week|morning|evening)s?\s+before$/i.test(vfpHdBare(cur)) || (/^(?:please\s+)?remind\s+me\b\s*(.*)$/i.exec(vfpHdBare(cur)) || ['', 'to x'])[1].search(/(?:^|\s)(?:to|about|that)\s/i) < 0)) head = false;
+    if (head) { if (c.time) timed = true; seg = open(c); cur = ''; heads++; if (!i) styled = true; i = j - 1; continue; }
+    if (c.rep && has && !noted && !(nx && VFP_HD_TAIL(nx))) { let L = vfpSenCore(seg.P, front, true) || Object.assign([seg.P.join(' ')], { rest: [] }); { const z = L.length - 1, two = !c.time && !/\bremind/i.test(L[z]) && vfpHdBare(L[z]).match(vaAskRe('^(\\S+)(\\s.*?\\b(?:at|by)\\s+' + VFP_SEN_CLOCK + ')\\s*,?\\s+and\\s+(?:then\\s+)?(\\S.*?\\b(?:at|by)\\s+' + VFP_SEN_CLOCK + ')$')); if (two && !/\sand\s/i.test(two[3])) { const R0 = [...L.rest]; if (R0[z]) { R0[z + 1] = R0[z]; R0[z] = undefined; } L = [...L.slice(0, z), two[1] + two[2], (vfpSenJob(two[3]) || !vfpSenVerb(two[1] + ' the') ? '' : two[1] + ' ') + two[3]]; L.rest = R0; } }   // "The blue pill at 8 and the white pill at 9. Every day."
+      const B = L.length > 1 && vfpHdBack(L, c.rep, !!c.time); if (B) { B.rest = L.rest; seg.L = B; seg = open(null); cur = ''; brk++; i = j - 1; continue; } }
+    if (c.rep && has && !noted) { const L = vfpSenCore(seg.P, front, true); if (L && L.length > 1 && !L.rest[L.length - 1] && vfpSenHasT(L[L.length - 1]) !== !!c.time && vfpSenHasT(L[L.length - 2]) && !vfpHdHasDay(L[L.length - 1]) && !VFP_HD_SKIP.test(L[L.length - 1]) && !VFP_HD_ONCE.test(L[L.length - 1])) { L[L.length - 1] = vfpHdBare(L[L.length - 1]) + ' ' + c.rep[0].toLowerCase() + c.rep.slice(1); seg.L = L; seg = open(null); cur = ''; brk++; i = j - 1; continue; } }   // "Dentist at 2. Take the white pill at 9. Every day."
+    if (c.rep && /^(?:every\s+week|weekly)$/i.test(c.rep) && H.day && /^(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i.test(H.day) && seg.P.length === 1) { seg.H = { ...H, day: '', rep: 'every ' + H.day }; i = j - 1; continue; }   // "Monday. Gym at 6. Every week."
+    for (let k = i; k < j; k++) { seg.P.push(P[k]); cur += ' ' + P[k]; } i = j - 1;
+  }
+  { let wk = false; segs.forEach(s => { if (!s.H || !s.H.day) return; if (/^next\s+week$/i.test(s.H.day)) wk = true; else if (!/^\*|^(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i.test(s.H.day)) wk = false; s.H = { ...s.H, wk }; }); }   // "Next week. Monday. Dentist at 2. Tuesday. Gym at 6."
+  segs.forEach(s => { if (s.H && s.P.length === 1 && /^(?:nothing|none|nada)(?:\s+(?:planned|on|at\s+all|yet|else))?$/i.test(vfpHdBare(s.P[0]))) { s.P = []; s.H = null; } });
+  const S = segs.filter(s => (s.P.length || s.H) && !(s.H && s.H.open)); if (S.some(s => !s.P.length)) return null; if (!heads && !brk && !P.some(vfpHdFront)) return null;
+  const G = [], R = []; let c = {}, seen = '', moved = heads + brk > 0;
+  for (const s of S) {
+    const solo = s.H && (s.H.day || s.H.part || s.H.rep) || c.day ? new Set(s.P.filter(x => VFP_HD_SOLO.test(vfpHdBare(x).replace(/^(?:(?:and|then|after\s+that)[\s,]+)+/i, '')))) : s.P.some(x => vfpHdFront(x)) ? new Set() : null; if (solo) s.P.forEach(x => { if (vfpHdFront(x) && VFP_HD_SOLO.test(vfpHdBare(x).replace(vaAskRe('^' + vfpHdDays() + '[\\s,:]+'), ''))) solo.add(x); }); if (solo && solo.size > 1) s.P.forEach((x, k) => { const y = vfpHdBare(x); if (k && solo.has(s.P[k - 1]) && y.split(/\s+/).length < 4 && /^[a-z][a-z' -]+$/i.test(y) && !VFP_SEN_REF.test(y) && !VFP_SEN_PREP.test(y) && !VFP_SEN_FILL.test(y) && !VFP_SEN_LEAD.test(y) && !VFP_SEN_PRI.test(y) && !vfpHdWhen(y) && !/^(?:and|the|an?|if|when|it|too|also)\b/i.test(y)) solo.add(x); }); let L = s.L || (s.P.length > 1 ? vfpSenCore(s.P, front, !!(s.H && (s.H.rep || s.P.some(x => VFP_SEN_REMW(x)))), solo) : null); if (!L) { L = [s.P.join(' ')]; L.rest = []; const u = front && front.find(f => vfpHdBare(L[0]).startsWith(f[0])); if (u) L[0] = u[1] + '. ' + L[0]; }
+    if (s.H) { if (/^\+/.test(s.H.day)) s.H = { ...s.H, day: vfpHdAfter(seen, s.H.day) }; if (s.H.day) c = { day: s.H.day, part: s.H.part, wk: s.H.wk }; else if (s.H.rep) c = { rep: s.H.rep }; else if (s.H.part) c = { ...c, rep: '', part: s.H.part, last: 0 }; } if (solo && solo.size) moved = true;
+    if (s.H && s.H.time && !s.H.rep && VFP_HD_SKIP.test(L[0])) return null;   // the time would be lost
+    if (c.wk && /^\*/.test(c.day)) { const N = c.day.slice(1).split(/,\s*|\s+and\s+/); L.forEach((e, k) => N.forEach(d => { if (L.rest[k]) R[G.length] = L.rest[k]; G.push(vfpHdPut(e, { day: d, wk: true }, !k && s.H && !s.H.rep ? s.H.time : '', true)); })); seen = N.pop(); continue; }
+    L.forEach((e, k) => { const f = vfpHdFront(e) || vaDayNm(e) && !vfpHdHasDay(e) && (e.match(/^((?:sun|mon|tues|wednes|thurs|fri|satur)day)\b/i) || [])[1]; if (f && !(s.H && s.H.day && !k)) c = { day: f, part: '', wk: /^next\s+week$/i.test(f) || c.wk && /^(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i.test(f) }; const y = vfpHdPut(e, c, !k && s.H && !s.H.rep ? s.H.time : '', true).replace(/^((?:(?:add|create|make)\s+)?(?:(?:an?|the|my)\s+)?(?:(?:new|next|another)\s+)?(?:appointment|event|meeting))[.:]\s+(?=\S)/i, (m, a) => (/^(?:new|next|another)\s/i.test(a) ? 'New appointment ' : a + ' ')); if (y !== e) moved = true; if (L.rest[k]) R[G.length] = L.rest[k]; G.push(y); const d = c.day || (vfpHdBare(e).match(vaAskRe('\\b' + vfpHdDays() + '(?=[\\s,]|$)')) || [])[0]; if (d) seen = d; });
+  }
+  if (!moved || G.length < 2 && !/^\*/.test(c.day || '') && !(heads && S[0].P.length > 1 && /\sand\s/i.test(G[0]) && vaTwoParse(G[0])) || G.length > 40) return null; G.rest = R; return G;
+}
+// ---- "Pick up Leo at 3. No, 3:30.": the new time goes in the entry before it, and those words don't ----
+const VFP_FIX_W = '(?:no+|nope|wait|hang\\s+on|hold\\s+on|actually|sorry|oops|whoops|i\\s+mean|i\\s+meant|i\\s+should\\s+say|or\\s+rather|rather|correction|scratch\\s+that|strike\\s+that|my\\s+mistake|(?:let[\'\\u2019]?s\\s+)?(?:better\\s+)?make\\s+(?:that|it)|(?:let[\'\\u2019]?s|let\\s+me)\\s+(?:say|do|go\\s+with|make\\s+it)|(?:change|switch|move)\\s+(?:that|it)\\s+to|(?:it|that)(?:[\'\\u2019]?s|\\s+is|\\s+should\\s+be)|(?:it|that)\\s+was|should\\s+be|not\\s+that)', VFP_FIX_SOFT = '(?:oh|ah|and|but|um+|uh+|er+|well|ok(?:ay)?|please|instead)', VFP_FIX = new RegExp('^(?:' + VFP_FIX_SOFT + '[\\s,.!\\u2013\\u2014-]+)*(' + VFP_FIX_W + ')(?:[\\s,.!\\u2013\\u2014-]+(?:' + VFP_FIX_W + '|' + VFP_FIX_SOFT + ')(?![\\w\'\\u2019]))*(?:[\\s,.!:\\u2013\\u2014-]+|$)', 'i'), VFP_FIX_SURE = /\b(?:no+|nope|wait|hang\s+on|hold\s+on|actually|sorry|oops|whoops|mean|meant|should|rather|correction|scratch|strike|mistake|make|say|change|switch|move|let['\u2019]?s|let\s+me)\b/i;
+const vfpFixClock = () => '(?:' + VFP_SEN_CLOCK + ')(?:' + VA_TO + VFP_SEN_CLOCK + ')?';
+// what's said instead: { day, time, rep }, or null when it isn't a day or a time
+function vfpFixNew(x0) {
+  let x = vfpHdBare(x0).replace(/^not\s+(?:at\s+)?[\d:]+(?:\s*[ap]\.?m\b\.?)?[\s,.]+(?=\S)/i, '').replace(/\s+(?:is|would\s+be|works)\s+(?:better|best|fine|good)$/i, '').replace(/[\s,]+(?:instead|please|actually|sorry|rather|not\s+(?:at\s+)?\S+)$/i, '').replace(/^(?:for|to)\s+(?=\S)/i, ''); if (!x) return null; if (VFP_HD_EVERY.test(x)) { const w = vfpHdWhen(x); return w && w.rep ? { rep: w.rep, day: '', time: '' } : null; }
+  if (new RegExp('^' + VFP_SEN_BEF + '$', 'i').test(x)) return { bef: x, day: '', time: '' }; if (vaAskRe('^(?:' + VA_REL + ')$').test(x)) return { len: x, day: '', time: '' }; if (/^the\s+day\s+after$/i.test(x)) return { after: true, day: 'the day after tomorrow', time: '' };
+  if (vaAskRe('^(?:(?:at|around|by|from)\\s+)?' + vfpFixClock() + '$').test(x)) { const n = vfpSenFig('Go at ' + x.replace(/^(?:at|around|by|from)\s+/i, '')).match(/at\s+(\d{1,2})(?!\d)/i); return n && +n[1] > 12 ? null : { day: '', time: x.replace(/^(?:at|around|by|from)\s+/i, ''), num: new RegExp('^(?:\\d{1,2}|' + VA_HW + ')$', 'i').test(x) }; }
+  if (vaAskRe('^the\\s+' + VFP_HD_ORD + '$').test(x)) x = 'on ' + x; const w = vfpHdWhen(x); return w && (w.day || w.time) ? { day: (/^the\s/i.test(w.day) && !/^the\s+day/i.test(w.day) ? 'on ' : '') + (w.day === 'today' && w.part ? (w.part === 'night' ? 'tonight' : 'this ' + w.part) : w.day + (w.part ? ' ' + w.part : '')), time: w.time.replace(/^(?:at|around|from)\s+/i, ''), part: w.part } : null;
+}
+function vfpFixPut(s, n) {   // s with its time, or its day, changed. Null when it has neither
+  const stop = (String(s).match(/[.!]*\s*$/) || [''])[0]; let x = String(s).slice(0, String(s).length - stop.length), did = false, tail = VFP_STOP_KEEP.test(x + '.') && /^\./.test(stop) ? '.' : ''; const rm = x.match(/^(.*?)(\s+and\s+remind\s+me\b.*)$/i), end = rm ? rm[2] : ''; if (rm) { x = rm[1]; tail = ''; }
+  if (n.bef) { const r = new RegExp('\\b' + VFP_SEN_BEF + '(?!.*\\b' + VFP_SEN_BEF + ')', 'i'), all = x + end; return r.test(all) ? all.replace(r, () => n.bef) + '.' : null; }
+  if (n.len) { const r = vaAskRe('\\bin\\s+(?:' + VA_REL + ')'), b = new RegExp('\\b' + VFP_SEN_BEF, 'i'), all = x + end; return r.test(all) ? all.replace(r, 'in ' + n.len) + '.' : b.test(all) ? all.replace(b, m => m.replace(vaAskRe('^(?:' + VA_REL + ')'), n.len)) + '.' : null; }
+  if (n.rep) { const r = vaAskRe('\\b(?:(?:every|each)\\s+(?:day|week|weekday|weekend|morning|afternoon|evening|night|(?:sun|mon|tues|wednes|thurs|fri|satur)day)|daily|weekly|(?:sun|mon|tues|wednes|thurs|fri|satur)days|weekends|weekdays)\\b'); return r.test(x) ? x.replace(r, (/^(?:every|each|daily|weekly|week)/i.test(n.rep) ? n.rep[0].toLowerCase() + n.rep.slice(1) : n.rep)).replace(/\bon\s+(?=every|each|daily|weekly)/i, '') + end + '.' : null; }
+  // "Order 5 filters. No, 6.": how many, not when
+  if (n.num && !vaAskClock(x)) { const q = x.match(new RegExp('\\b(?:\\d{1,3}|an?(?=\\s+[a-z]+$)|' + VA_HW + ')\\b(?=\\s+[a-z])', 'i')); if (q) return x.slice(0, q.index) + n.time + x.slice(q.index + q[0].length) + end + '.'; }
+  if (n.time) {
+    const C = '(' + VFP_SEN_CLOCK + ')((?:' + VA_TO + VFP_SEN_CLOCK + ')?)', fig = x, m = [...fig.matchAll(vaAskRe('\\b(at|by|around|from)\\s+' + C, 'gi'))].pop() || [...fig.matchAll(vaAskRe('(^|\\s)(\\d{1,2}(?::\\d{2})?\\s*[ap]\\.?\\s?m\\b\\.?|\\d{1,2}:\\d{2}|\\d{1,2}\\s*o[\'\\u2019]?\\s*clock|noon|midnight)((?:' + VA_TO + VFP_SEN_CLOCK + ')?)', 'gi'))].pop() || (vaAskClock(x) ? [...fig.matchAll(vaAskRe('(^|\\s)(\\d{1,2})((?:' + VA_TO + '\\d{1,2})?)(?=\\s|$)', 'gi'))].pop() : null);
+    if (m) { let t = n.time; const a = m[2].match(/([ap])\.?\s?m/i), h = +(vfpSenFig('Go at ' + t).match(/at\s+(\d{1,2})/i) || [])[1]; if (a && h && !/[ap]\.?\s?m\b|noon|midnight|morning|afternoon|evening|night/i.test(t)) t += /a/i.test(a[1]) ? (h > 4 && h < 12 ? ' am' : ' pm') : h === 12 && /^11/.test(m[2]) ? ' am' : ' pm'; const o = +(vfpSenFig('Go at ' + m[2]).match(/at\s+(\d{1,2})/i) || [])[1], o24 = o % 12 + 12; if (!a && (o < 7 || o === 12) && h > 6 && h < 12 && h + 12 - o24 <= o24 - h && !/[ap]\.?\s?m\b|\b(?:morning|afternoon|evening|night)\b/i.test(t + ' ' + x) && clkHalf(x.slice(0, m.index) + ' at ', '', o) !== 'am') t += ' pm'; const pre = /^\s*$/.test(m[1] || '') ? m[1] || '' : (/^from$/i.test(m[1]) && !/\d\s*(?:to|until|till|-|\u2013)/i.test(t) ? 'at' : m[1]) + ' '; x = x.slice(0, m.index) + pre + t + x.slice(m.index + m[0].length); did = true; }
+  }
+  if (n.day) {
+    const r = vaAskRe('\\b' + vfpHdDays() + '(?=[\\s,.!]|$)', 'gi'), m = [...x.matchAll(r)].pop(); if (n.after && !(m && /tomorrow$/i.test(m[0]))) return null;
+    if (m) { let d = n.day; const p = m[0].match(/\s(morning|afternoon|evening|night)$/i); if (p && !/\b(?:morning|afternoon|evening|night|week|month)\b/i.test(d) && !/\d|\bthe\s/i.test(d)) d += ' ' + p[1]; if (/^on\s/i.test(m[0]) && /^(?:sun|mon|tues|wednes|thurs|fri|satur)|^the\s/i.test(d)) d = 'on ' + d; if (/^(?:the\s+)?(?:next|this)\s/i.test(m[0]) === false && /\b(?:every|each)\s+$/i.test(x.slice(0, m.index))) d = d.replace(/^on\s+/i, ''); x = x.slice(0, m.index) + (m.index ? d : vfpCapWhen(d)) + x.slice(m.index + m[0].length); did = true; }
+    else { const s2 = x.match(/\b(?:sun|mon|tues|wednes|thurs|fri|satur)days\b/i); if (s2 && /^(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i.test(d0(n.day))) { x = x.replace(s2[0], n.day + 's'); did = true; } else if (did || vaAskClock(x)) { x += ' ' + n.day.replace(/^(?:Today|Tonight|Tomorrow|This|Next|On)\b/, q => q.toLowerCase()); did = true; } }
+  }
+  if (!did) return null; if (n.time && !vaAskClock(x)) x += ' at ' + n.time; return x + end + (/[ap]\.\s?m\.$/i.test(x) && !end ? '' : '.');
+}
+const d0 = d => String(d).replace(/^on\s+/i, '');
+function vfpSenFix(P0) {
+  if (P0.length > 120) return null; const P = [...P0]; let did = false; const W = '(?:' + VFP_FIX_W + '|' + VFP_FIX_SOFT + ')';
+  // in the one breath: "Pick up Leo at 3, no, 3:30"
+  for (let i = 0; i < P.length; i++) { const m = P[i].match(new RegExp('^(.*?\\S)\\s*[,;\\u2013\\u2014-]*\\s+((?:' + VFP_FIX_SOFT + '[\\s,]+)*' + VFP_FIX_W + '\\b(?:[\\s,.]+' + W + ')*[\\s,:]+(\\S.*))$', 'i')); if (!m || !VFP_FIX_SURE.test(m[2]) || /\b(?:it|that)$/i.test(m[1]) || !vfpFixNew(m[3]) || VFP_HD_SKIP.test(m[1])) continue; const n = vfpFixNew(m[3]), a = vfpHdBare(m[1]); if (!vaAskRe('(?:' + vfpHdDays() + '|' + VFP_SEN_CLOCK + '|days?|before)$').test(a) || !(n.time ? vaAskClock(a) || vfpHdHasDay(a) : true)) continue; const y = vfpFixPut(a, n); if (y) { P[i] = y; did = true; } }
+  if (P.length > 1 && /^(?:(?:actually|wait|sorry|oops|oh|hang\s+on|hold\s+on|no\s+wait|let\s+me\s+(?:see|think))[\s,.!]*)+$/i.test(P[0]) && !VFP_SEN_PREP.test(P[1])) { P.shift(); did = true; }
+  for (let i = 1; i < P.length; i++) {
+    let m = P[i].match(VFP_FIX); if (!m || !VFP_FIX_SURE.test(m[0])) continue; let r = P[i].slice(m[0].length), used = 1; if (!vfpHdBare(r) && i + 1 < P.length) { if (vfpFixNew(P[i + 1])) { r = P[i + 1]; used = 2; } else if (!/^(?:no+|nope)\b/i.test(vfpHdBare(P[i]))) { P.splice(i, 1); i--; did = true; continue; } }
+    const n = r && vfpFixNew(r); if (!n) { if (!r || /^(?:make|change|switch|move|let)\b/i.test(m[1]) || /^no+$/i.test(m[1]) && !/^\S+[,.!]/.test(P[i].slice(m[0].search(/\bno/i))) || vfpSenTail(P[i - 1], P[i])) continue; const w = vfpHdBare(P[i - 1]).replace(/^(?:please\s+)?(?:remind\s+me\s+to\s+)?/i, '').split(/\s+/)[0].toLowerCase(), v = vfpHdBare(r).split(/\s+/)[0].toLowerCase(), sure = /\b(?:no+|nope|mean|meant|make|scratch|strike|change|switch|move|rather|correction|say|should|mistake)\b/i.test(m[0]);
+      const plain = q => vfpHdBare(q).replace(vaAskRe('\\b' + vfpHdDays(), 'gi'), ' ').replace(vaAskRe('\\b(?:at|by|around|from)\\s+' + vfpFixClock(), 'gi'), ' ').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+      if (plain(r) && plain(r) === plain(P[i - 1]) && (vaAskClock(r) || vfpHdHasDay(r))) { const t = vaAskClock(r) && !vfpHdHasDay(r) && (P[i - 1].match(vaAskRe('\\b' + vfpHdDays())) || [])[0]; P[i - 1] = vfpCapWhen(vfpHdBare(r)) + (t ? ' ' + t : '') + '.'; P.splice(i, 1); i--; did = true; continue; }   // "No, pick up Leo at 3:30."
+      { const l = vfpHdBare(P[i - 1]).match(new RegExp('^((?:please\\s+)?(?:add|put|get)\\s+)(\\S.*?)(\\s+' + VFP_SEN_LIST + ')$', 'i')); if (l) { if (/,|\band\b/i.test(l[2]) || vfpSenVerb(r) || vfpHdBare(r).split(/\s+/).length > 3) { if (!sure) { P[i] = vfpCapWhen(r); did = true; } continue; } P[i - 1] = l[1] + vfpHdBare(r) + l[3] + '.'; P.splice(i, 1); i--; did = true; continue; } }   // "Add milk to the shopping list. No, oat milk."
+      const about = q => vfpHdBare(q).split(/\s+(?:at|on|by|from)\s+/i)[0].split(/\s+/).pop().toLowerCase();
+      if (!sure && v !== w && about(r) !== about(P[i - 1]) && vfpSenAlone(r) && vfpSenVerb(r)) P[i] = vfpCapWhen(r); else { P[i - 1] = P[i - 1].replace(/[.!\s]+$/, '') + '. ' + P[i]; P.splice(i, 1); i--; } did = true; continue; }   // "Oh wait, remind me to call Ann." is something new. "Call Ann. No, Bob." is one entry, with the words
+    if (n.day && !n.time && i > 1 && !vfpHdHasDay(P[i - 1]) && (vfpHdWhen(P[i - 2]) || {}).day) { const y = vfpFixPut(P[i - 2], n); if (y) { P[i - 2] = y; P.splice(i, used); i--; did = true; continue; } }   // "Friday. Dentist at 2. No, Thursday."
+    let k = i - 1, y = null; for (; k >= 0; k--) { y = vfpFixPut(P[k], n); if (y || !vfpHdWhen(P[k]) && !(k && VFP_SEN_REMW(P[k]) && !vaAskClock(P[k]))) break; } if (!y && k >= 1 && vfpHdWhen(P[k - 1]) && (y = vfpFixPut(P[k - 1], n))) k--; if (y) P[k] = y; else P[i - 1] = P[i - 1].replace(/[.!\s]+$/, '') + ' ' + [d0(n.day) && n.day, n.time && 'at ' + n.time, n.rep || n.bef].filter(Boolean).join(' ') + '.';
+    P.splice(i, used); i--; did = true;
+  }
+  return did ? P : null;
+}
+// ---- the words in front: "First. Call the bank. Second. Buy stamps.", "Urgent. Call the bank." ----
+const VFP_HD_NUM = '(?:one|two|three|four|five|six|seven|eight|nine|ten|\\d{1,2})', VFP_HD_COUNT = new RegExp('^(?:and\\s+)?(?:first(?:ly)?(?:\\s+(?:of\\s+all|off|up|thing))?|second(?:ly)?|third(?:ly)?|fourth(?:ly)?|fifth|sixth|seventh|eighth|next(?:\\s+(?:up|one|thing))?|then|after\\s+that|finally|last(?:ly)?(?:\\s+(?:one|thing|of\\s+all))?|(?:to\\s+start(?:\\s+with)?|to\\s+begin(?:\\s+with)?|also|plus|another\\s+(?:one|thing)|one\\s+more(?:\\s+thing)?)|(?:number|step|item|thing|no\\.?)\\s+' + VFP_HD_NUM + ')$', 'i');
+const VFP_HD_TITLE = () => { const D = '(' + vfpHdDays() + '|(?:the|this)\\s+(?:week|weekend))', N = '(?:day|week|weekend|plans?|schedule|agenda|calendar|to-?\\s?do(?:\\s+list|s)?|list|tasks|appointments|(?:the\\s+|my\\s+)?things\\s+to\\s+do)'; return vaAskRe('^(?:(?:ok(?:ay)?|so|hi|hey)[\\s,]+)*(?:(?:here(?:[\'\\u2019]?s|\\s+is)|(?:this|these|that)(?:[\'\\u2019]s|\\s+(?:is|are)))\\s+)?(?:(?:(?:my|the|our)\\s+)?' + N + '(?:\\s+(?:for\\s+|on\\s+)?' + D + ')?|(today|tomorrow|(?:sun|mon|tues|wednes|thurs|fri|satur)day)[\'\\u2019]s\\s+' + N + '|(?:here(?:[\'\\u2019]?s|\\s+is))\\s+' + D + '|(?:add|create|put|make|set)\\s+(?:(?:an?|some|the|these|this|new|few)\\s+)*(?:(?:tasks?|appointments?|things?)\\s+)?(?:to|for|on)\\s+' + D + ')$'); };
+function vfpSenFront(P0) {
+  if (P0.length > 120) return null; const P = [], front = []; let did = false; const nums = new RegExp('^(?:one|1)$', 'i').test(vfpHdBare(P0.find(y => !vfpHdWhen(y)) || ''));
+  if (!nums) { const at = P0.map((y, k) => (/^\d{1,2}[.\s]*$/.test(y) && +y.replace(/\D/g, '') < 13 && P0[k + 1] && !/^\d/.test(P0[k + 1]) ? k : -1)).filter(k => k >= 0); if (at.length > 1 && at.every((k, n) => !n || k > at[n - 1] + 1)) { P0 = P0.map((y, k) => (at.includes(k) ? 'At ' + vfpHdBare(y) + '.' : y)); did = true; } }   // "9. Call Ann. 10. Meet Bob."
+  for (let i = 0; i < P0.length; i++) { const x = vfpHdBare(P0[i]), nx = P0[i + 1], ok = nx && !vfpHdWhen(nx) && !(P.length && VFP_SEN_DANGLE.test(vfpHdBare(P[P.length - 1])) && !new RegExp('\\b(?:turn|switch|put)\\b.*\\bon$', 'i').test(vfpHdBare(P[P.length - 1])));
+    if (ok && (VFP_HD_COUNT.test(x) || nums && new RegExp('^' + VFP_HD_NUM + '$', 'i').test(x)) && !(/^(?:first|second|third|fourth|last|next)$/i.test(x) && (vfpSenPast(nx).when && !vfpSenJob(vfpSenPast(nx).rest) && !vfpSenAlone(nx) || /^(?:sun|mon|tues|wednes|thurs|fri|satur)days?\b/i.test(nx) && !P0.some((y, k) => k !== i && VFP_HD_COUNT.test(vfpHdBare(y)))))) { did = true; continue; }
+    const u = ok && x.match(/^(?:(?:it|this)(?:['\u2019]?s|\s+is)\s+)?((?:very\s+|really\s+|super\s+|most\s+)?(?:urgent|important|critical|asap))$/i); if (u && P.every(y => vfpHdWhen(y)) || u && vfpSenVerb(nx) && /^(?:urgent|important|critical|asap)$/i.test(x) && P0.some((y, k) => k < i && /^(?:urgent|important|critical|asap)$/i.test(vfpHdBare(y)))) { front.push([vfpHdBare(nx).slice(0, 60), vfpCapWhen(u[1])]); did = true; continue; }
+    if (VFP_SEN_FILL.test(x) && P0.length > 1 && !(nx && /^(?:to|for)\b/i.test(nx)) && (nx || P.length) && !(!nx && P.length === 1 && vfpHdWhen(P[0]))) { did = true; continue; }
+    // "Tomorrow's list.", "Here's my week.", "Plan for Friday."
+    if (nx && !/^(?:plan|schedule|list|day|week|calendar)\s+(?!for\b|on\b)/i.test(x)) { const d = x.match(VFP_HD_TITLE()); if (d && !P.length && !d[1] && !d[2] && !d[3] && !d[4] && !VFP_SEN_PREP.test(nx) && (/\b(?:here|this|these|that|my|our)\b/i.test(x) || /\b(?:schedule|agenda|to-?\s?do(?:\s+list|s)?|appointments)$/i.test(x))) { did = true; continue; } const w = d && (d[1] || d[2] || d[3] || d[4]); if (w && vfpHdWhen(w) && P0.slice(i + 1).some(y => !vfpHdWhen(y))) { P.push(vfpCapWhen(w) + '.'); did = true; continue; } }
+    let y = P0[i]; if (P0.length > 1 && /^please[,\s]+\S+\s/i.test(y)) { y = vfpCapWhen(y.replace(/^please[,\s]+/i, '')); did = true; } if (/^(?:(?:add|set|create|make)\s+)?(?:(?:an?|the|my)\s+)?(?:new|next|another|other|second|third)\s+reminder$/i.test(x)) { y = 'A reminder.'; did = did || i > 0; } if (P0.length > 1) { const z = y.replace(/^(?:first(?:ly)?(?:\s+of\s+all)?|second(?:ly)?|third(?:ly)?|fourth(?:ly)?|fifth|after\s+that|finally|last(?:ly)?|next|number\s+\S+|step\s+\S+)\s*[,:]\s+(?=[a-z])/i, ''); if (z !== y && !vfpHdWhen(z)) { y = vfpCapWhen(z); did = true; } }
+    P.push(y); }
+  return did ? { P, front } : null;
+}
+// "Wake up at 6. Gym at 7. Lunch at noon. Dinner at 6.", said at 9: the 6 has gone, so the day they're saying is tomorrow, dinner too
+function vfpHdWake(L) {
+  const f = L ? L.findIndex(e => vfpSenHasT(e)) : -1, x = f < 0 ? '' : L[f], m = L && L.filter(e => vfpSenHasT(e)).length > 1 && /^(?:(?:i|we)\s+(?:need|have|want)\s+to\s+)?(?:wake|get)\s+up(?:\s+early)?[.,]?\s+(?:at|by)\b/i.test(x) && !vfpHdHasDay(x) && vfpSenFig(x).match(/\b(?:at|for)\s+(\d{1,2})(?::(\d{2}))?(?!\d)(?!\s*p\.?\s?m)/i), now = new Date(); if (!m || +m[1] < 3 || +m[1] > 11 || +m[1] * 60 + +(m[2] || 0) > now.getHours() * 60 + now.getMinutes()) return L;
+  for (let i = f; i < L.length; i++) { if (vfpHdHasDay(L[i])) break; if (vfpSenHasT(L[i])) L[i] = vfpHdPut(L[i], { day: 'tomorrow' }, ''); } return L;
+}
+function vfpSentences(text) { return vfpHdWake(vfpSenRead(text)); }
+function vfpSenRead(text) {
+  const said = String(text || '').trim(); let P = vfpSplitSentences(said); if (vfpSenNote(P[0] || '')) return vfpSenCore(said); let changed = false, front = null;
+  P = P.flatMap(x => { const m = x.match(vaAskRe('^(?:(?:and|then)\\s+)?((?:' + vfpHdDays() + ')\\s*,\\s*at\\s+' + VFP_SEN_CLOCK + ')\\s*,\\s*(\\S.*)$')); return m ? [m[1].replace(',', '') + '.', vfpCapWhen(m[2])] : [x]; }).map(x => (/\b(?:every|each)\s+single\s/i.test(x) && vfpHdWhen(x) ? x.replace(/\b(every|each)\s+single\s/i, '$1 ') : x)); const F = vfpSenFix(P); if (F) { P = F; changed = true; } if (P.length > 1) { const f = vfpSenFront(P); if (f) { P = f.P; front = f.front; changed = true; } }
+  if (P.length > 1) { const D = vfpSenDays(P, front); if (D) return D; }
+  const L = P.length > 1 ? vfpSenCore(P, front) : changed && /[.!?]\s+\S/.test(P[0]) ? null : vfpSenCore(P[0] || said); if (L) return L; if (!changed) return null;
+  const O = [P.join(' ')]; if (front && front.length) O[0] = front[0][1] + '. ' + O[0]; O.rest = []; return O;
+}
+let vfpSenHold = null, vfpSenOn = false, vfpSenMade = null, vfpSenShared = null;
+// what's in the planner now, to see what each sentence made
+function vfpSenLook() {
+  const o = {}; for (const k of ['tasks', 'appointments', 'reminders', 'notes', 'goals', 'bucket', 'habits', 'values', 'roles', 'projects']) o[k] = new Set((state[k] || []).filter(x => !(x && x.shared)));
+  o.shop = new Set((state.shoppingLists || []).flatMap(l => l.items || [])); o.focus = JSON.stringify(state.focusByDate || {}); o.log = JSON.stringify(state.habitLog || {}); return o;
+}
+function vfpSenMadeBy(was, ops) {
+  const out = [], fresh = k => (state[k] || []).filter(x => !(x && x.shared) && !was[k].has(x)), drop = (k, x) => () => { state[k] = state[k].filter(y => y !== x); }, nm = x => (typeof x === 'string' ? x : x.name || x.text || x.title || ''), day = k => (k && k !== nowKey() ? ', ' + fmtDateLabel(k) : '');
+  // two saved in the same instant would share an id
+  for (const k of ['appointments', 'tasks', 'notes', 'goals', 'habits', 'bucket', 'reminders', 'projects']) for (const x of fresh(k)) if (x && typeof x.id === 'number') { const id = x.id; while (state[k].some(y => y !== x && y && y.id === x.id)) x.id++; if (x.id !== id && /^(?:app|tas)/.test(k)) fresh('reminders').forEach(q => { if (q.link && q.link.id === id) q.link.id = x.id; }); }
+  const seen = new Set(); for (const a of fresh('appointments')) { if (a.seriesId) { if (seen.has(a.seriesId)) continue; seen.add(a.seriesId); } out.push({ what: 'Appointment', name1: v => { if (v === undefined) return a.title; if (a.seriesId) { state.appointments.forEach(x => { if (x.seriesId === a.seriesId) x.title = v; }); if (state.recurRules && state.recurRules[a.seriesId] && state.recurRules[a.seriesId].title) state.recurRules[a.seriesId].title = v; } else a.title = v; }, name: a.title + day(a.date) + (a.timeStart ? ' at ' + fmt12(a.timeStart) : ''), undo: () => { if (a.seriesId) { state.appointments = state.appointments.filter(x => x.seriesId !== a.seriesId); if (state.recurRules) delete state.recurRules[a.seriesId]; cleanupSeriesReminders(a.seriesId); } else { state.appointments = state.appointments.filter(x => x !== a); cleanupItemReminders('appt', a.id); } } }); }
+  for (const o of ops) out.push({ what: 'Appointment', name: o.event.title + day(o.event.date) + (o.event.timeStart ? ' at ' + fmt12(o.event.timeStart) : ''), undo: () => { vfpCalEnqueue({ op: 'remove', group_id: o.group_id, id: o.id }); } });
+  for (const r of fresh('reminders')) out.push({ what: 'Reminder', name1: v => (v === undefined ? r.text : (r.text = v)), name: r.text + ' \u2014 ' + remWhenLabel(r.whenMs), undo: drop('reminders', r) });
+  for (const t of fresh('tasks')) out.push({ what: 'Task', name1: v => (v === undefined ? t.text : (t.text = v)), name: t.text + day(t.date), undo: () => { state.tasks = state.tasks.filter(y => y !== t); cleanupItemReminders('task', t.id); } });
+  for (const n of fresh('notes')) out.push({ what: 'Note', name: n.body || n.title || '', undo: drop('notes', n) });
+  for (const [k, w] of [['goals', 'Goal'], ['bucket', 'Bucket list'], ['habits', 'Habit'], ['values', 'Value'], ['roles', 'Role'], ['projects', 'Project']]) for (const x of fresh(k)) out.push({ what: w, name1: typeof x === 'string' ? null : v => { const f = 'name' in x ? 'name' : 'text' in x ? 'text' : 'title'; return v === undefined ? x[f] : (x[f] = v); }, name: nm(x), undo: drop(k, x) });
+  for (const l of state.shoppingLists || []) for (const i of l.items || []) if (!was.shop.has(i)) out.push({ what: l.name || 'Shopping', name1: typeof i === 'string' ? null : v => { const f = 'text' in i ? 'text' : 'name'; return v === undefined ? i[f] : (i[f] = v); }, name: i.text || i.name || String(i), undo: () => { l.items = l.items.filter(y => y !== i); } });
+  if (JSON.stringify(state.focusByDate || {}) !== was.focus) { const f = JSON.parse(was.focus), k = Object.keys(state.focusByDate).find(d => state.focusByDate[d] !== f[d]); if (k) out.push({ what: 'Daily focus', name: String(state.focusByDate[k]), undo: () => { if (f[k] === undefined) delete state.focusByDate[k]; else state.focusByDate[k] = f[k]; if (k === nowKey()) state.focus = f[k] || ''; } }); }
+  if (JSON.stringify(state.habitLog || {}) !== was.log) { const h = was.log; out.push({ what: 'Habit', name: 'Ticked for today', undo: () => { state.habitLog = JSON.parse(h); } }); }
+  return out;
+}
+// "The one on Main St." goes on the name of what the sentence before it made
+function vfpSenRest(rest, made, hold, run, was, ops) {
+  const x = made.filter(y => y.what !== 'Reminder').pop() || made[made.length - 1], end = VFP_STOP_KEEP.test(rest) ? rest : rest.replace(/[\s.]+$/, ''); if (!x || !x.name1) { if (!x) { vfpSenHold = hold; try { run(rest); } finally { vfpSenHold = null; } made.push(...vfpSenMadeBy(was, ops)); } return; }
+  const old = x.name1(), now = old.replace(/[\s.]+$/, m => (VFP_STOP_KEEP.test(old) ? m : '')).replace(/([^.!?])$/, '$1.') + ' ' + end; x.name1(now); x.name = x.name.replace(old, () => now); hold.forEach(h => { h[0] = String(h[0]).replace('"' + old + '"', () => '"' + now + '"'); }); try { renderTasks(); renderAppointments(); renderScheduleGrid(); renderReminders(); renderGoals(); renderShopping(); } catch (e) {}
+}
+// "Dentist Friday at 2. Breakfast at 7.", said at 9: this morning's 7 has gone, so it's tomorrow's, or this evening's. Null when it's all right as it is
+function vfpSenGone(s0, was, heard) {
+  const cut = String(s0).match(/^(.*?)(\s+and\s+remind\s+me\b.*)$/i), s = cut ? cut[1] : s0, end = cut ? cut[2] : '';
+  const a = (state.appointments || []).find(x => !(x && x.shared) && !was.appointments.has(x)), now = new Date(); if (!a || a.seriesId || a.allDay || !a.timeStart || a.date !== nowKey() || vaAskRe('\\b' + VA_ASK_D).test(s) || VFP_SEN_DAYISH.test(s) || /\b(?:was|were|had|went|did|finished|ate|took|came|woke)\b/i.test(s)) return null;
+  const [h, mi] = a.timeStart.split(':').map(Number); if (h * 60 + mi >= now.getHours() * 60 + now.getMinutes()) return null; const t = String(s).replace(/[.!\s]+$/, m => (/\b[ap]\.\s?m\.$/i.test(s) ? '.' : '')), bare = !/[ap]\.?\s?m\b|\b(?:noon|midnight|morning|breakfast|wake|alarm|get\s+up)\b/i.test(t + ' ' + heard) && h >= 1 && h < 10 && (h + 12) * 60 + mi > now.getHours() * 60 + now.getMinutes();
+  return bare && /\bat\s+\d{1,2}(?::\d{2})?(?![\d:])/i.test(t) ? t.replace(/(\bat\s+\d{1,2}(?::\d{2})?)(?![\d:])/i, '$1 pm') + end : t + ' tomorrow' + end;
+}
+// Runs each one as if it had been said by itself, then one message names them all. A tap on it opens the list, where each can be undone
+function vfpSayMany(list, run, heard) {
+  const day = viewingDate, made = [], said = [], hint = document.getElementById('voice-hint'); let first = '', tap = null; vfpSenOn = true;
+  const boxes = [], openBox = () => [...document.querySelectorAll('.modal-overlay.open')], before = openBox();
+  try { for (const [n, s0] of list.entries()) { const rest = list.rest && list.rest[n], s = rest && vfpCalVoiceTarget(s0) ? s0 + ' ' + rest : s0;
+    viewingDate = day; const was = vfpSenLook(), hold = vfpSenHold = [], ops = vfpSenShared = []; try { run(s); } finally { vfpSenHold = null; vfpSenShared = null; }
+    let m = vfpSenMadeBy(was, ops); { const z = list.length > 1 && m.length && !ops.length && vfpSenGone(s, was, heard); if (z) { m.forEach(q => q.undo()); hold.length = 0; vfpSenHold = hold; try { run(z); } finally { vfpSenHold = null; } m = vfpSenMadeBy(was, ops); } }
+    const up = openBox().filter(e => !before.includes(e)); if (up.length && !m.length) { up.forEach(e => e.classList.remove('open')); boxes.push(rest ? s0 + ' ' + rest : s0); continue; }   // the budget box, say: opened once the others are saved
+    if (rest && s === s0) vfpSenRest(rest, m, hold, run, was, ops);
+    made.push(...m); hold.forEach(h => { said.push(String(h[0])); if (h[1] && !tap) tap = h[1]; }); if (!first && m.length) first = viewingDate;
+  } } finally { vfpSenOn = false; }
+  if (hint) hint.textContent = 'Heard: "' + heard + '"'; const box = boxes.length > 0 || openBox().length > before.length;
+  if (boxes.length) { const next = () => { const s = boxes.shift(); if (!s) return; const n = openBox().length; vfpSenOn = true; try { run(s); } finally { vfpSenOn = false; } if (hint) hint.textContent = 'Heard: "' + heard + '"'; if (boxes.length) { const w = setInterval(() => { if (openBox().length <= n) { clearInterval(w); next(); } }, 400); } }; next(); } if (first && first !== viewingDate) openDayInDaily(first);
+  try { persistNow(); } catch (e) {}
+  vfpSenMade = made; const lines = said.map(x => x.replace(/ \u2014 tap it to define success$| \u2014 set your target in Goals$/, ''));
+  if (made.length > 1 && !box) showToast(lines.join('\n') + '\n' + 'Tap here to see them, or undo one.', openSenMade); else if (lines.length) showToast(lines.join('\n'), made.length > 1 ? null : tap);
+}
+function openSenMade() {
+  const l = document.getElementById('sen-made-list'); if (!l || !vfpSenMade) return;
+  l.innerHTML = vfpSenMade.map((x, i) => '<div class="settings-row" style="gap:12px"><span style="min-width:0;overflow-wrap:anywhere"><span style="display:block;font-size:12px;color:var(--text-light)">' + calEsc(x.what) + '</span>' + calEsc(x.name) + '</span>' + (x.gone ? '<span style="flex-shrink:0;font-size:13px;color:var(--text-light)">Undone</span>' : '<button type="button" class="settings-row-action" style="background:none;border:0;padding:12px 6px;min-height:44px;font-family:inherit" onclick="undoSenMade(' + i + ')">Undo</button>') + '</div>').join('');
+  document.getElementById('sen-made-modal').classList.add('open');
+}
+function undoSenMade(i) { const x = vfpSenMade && vfpSenMade[i]; if (!x || x.gone) return; x.undo(); x.gone = true; renderAll(); try { renderReminders(); } catch (e) {} try { persistNow(); } catch (e) {} openSenMade(); }
+function closeSenMade() { document.getElementById('sen-made-modal').classList.remove('open'); }
+// "My focus today is to finish by 5pm": the focus, with its time in the words
+const VFP_FOCUS_IS = /^\s*(?:(?:set|make)\s+)?(?:my|our|today['\u2019]?s)\s+(?:main\s+|big\s+|daily\s+|one\s+)?focus\s+(?:(?:for\s+)?(?:today|this\s+(?:morning|afternoon|evening))\s+)?(?:is|will\s+be|to)\s*[:,]?\s+(\S.*?)[\s.!]*$/i;
+const vfpFocusTo = s => String(s).replace(/^to\s+(\S)/i, (m, c) => c.toUpperCase());   // "My focus is to finish by 5pm" is "Finish by 5pm"
+function vaFocusNew(text) { const m = String(text).match(VFP_FOCUS_IS) || String(text).match(/^\s*(?:daily\s+)?focus\s*:\s*(\S.*?)[\s.!]*$/i); if (!m || !vaAskClock(m[1])) return false; if (viewingDate !== nowKey()) openDayInDaily(nowKey()); setFocusText(vfpFocusTo(vfpStopBack(m[1]))); showToast('Daily focus set'); return true; }
+// "Add a value courage" is "Add courage to my values", and a role the same
+function vaValueSaid(text) {
+  const m = String(text).match(/^\s*(?:please\s+)?(?:add|new|create)\s+(?:(?:an?|another|my|new)\s+){0,2}(value|(?:life\s+)?role)\s+(?!(?:of|to|for|in|on|from|with|and|or|as|at|is|that|add(?:ed)?|packs?|meals?|menus?|play(?:ing|s)?|models?|calls?|propositions?|statements?|charts?|reversal|tax|stocks?|proposal|description|list|lists|page)\b)(?:called\s+)?(\S.*?)[\s.!]*$/i);
+  return !m || /\b(?:list|tasks?|calendar|project|budget)\b/i.test(m[2]) || vaAskClock(m[2]) || m[2].split(/\s+/).length > 5 ? text : 'Add ' + m[2] + ' to my ' + (/role/i.test(m[1]) ? 'roles' : 'values');
+}
+// "Remind me to turn the porch light on at 7pm": the "on" is part of the job. "Turn the sprinklers on Tuesday" can be read both ways, and is as it was
+function vaOnBack(src, clean) {
+  if (/\bon$/i.test(clean)) return clean; const m = String(src).match(/\b(?:turn|switch|put|leave|keep|flip|power|log|clock|sign|try|have|get|pass|carry|move|hold|go|come|pop|stick|sew|set|bring|pull|slip|hang|snap)\b(?:[^.,;]*?\s(\S+))?\s+on(?=\s*(?:$|[.!?,]|(?:at|by|in|around|from|for|every|each|and|when|before|after|until|till|tonight|today|tomorrow|this|next)\b))(?!\s+(?:the\s+\d|this\s+(?:mon|tues|wednes|thurs|fri|satur|sun)|next\s+(?:mon|tues|wednes|thurs|fri|satur|sun)))/i);
+  return m && clean.toLowerCase().endsWith((m[1] || m[0].split(/\s+/)[0]).toLowerCase()) ? clean + ' on' : clean;
+}
 let vfpHeardWords = '';   // what the microphone gave, for the "Heard" line
 // no title said out loud starts or ends with a comma, and one that ends "14 Main St" or "7 p.m" gets back the stop that belongs to the word
 function vfpStopBack(x) { if (vfpHeardWords) x = x.replace(/^[\s,;:]+(?=\S)|[\s,;:]+$/g, ''); const w = !/\.$/.test(x) && VFP_STOP_KEEP.test(x + '.') && x.match(/\S+$/); return w && (/^[ap]\.\s?m$/i.test(w[0]) || vfpHeardWords.toLowerCase().includes(w[0].toLowerCase() + '.')) ? x + '.' : x; }
-function vfpSayHeard(text) { const was = vfpHeardWords; vfpHeardWords = String(text || '').trim(); try { processVoice(vfpHeardLead(vfpHeardStop(text))); } finally { vfpHeardWords = was; } }
+function vfpSayHeard(text) { const was = vfpHeardWords; vfpHeardWords = String(text || '').trim(); try { const L = projScopeId == null && !vfpSenOn ? vfpSentences(text) : null, one = s => processVoice(vfpHeardLead(vfpHeardStop(s))); if (L) vfpSayMany(L, one, vfpHeardWords); else one(text); } finally { vfpHeardWords = was; } }
 // "Add habit meditate", "Add meditate to my habits": there was a way to say a value and a role, and none for a habit
 function vaHabitNew(text) {
   const m = text.match(/^\s*(?:add|new|create|start)\s+(?:(?:an?|another|my|new)\s+){0,2}habit\s*[:,]?\s+(?!(?:tracker|stack|list|page|chart|journal|book)\b)(?:(?:to|of|called)\s+)?(\S.*)$/i) || text.match(/^\s*(?:add|put)\s+(\S.*?)\s+(?:to|in|on|as)\s+(?:my\s+habits|an?\s+(?:new\s+)?habit)[\s.!]*$/i); if (!m || /\blist\b/i.test(text) || vaAskClock(text)) return false;
@@ -9633,6 +10136,7 @@ function processVoice(text) {
   // "Add" — add outranks the name Ed at ~1000:1 in this app, and a genuine
   // "Ed…" recording as an add is the accepted cost. Only the leading position
   // is rewritten: "meet Ed at 3pm" keeps its Ed (and lands as the appointment).
+  if (!vfpSenOn && !vaTitle && !vaPolite && !vaMany && !vaSaid && projScopeId == null && !vfpHeardWords) { const L = vfpSentences(text); if (L) { vfpSayMany(L, s => processVoice(VFP_STOP_KEEP.test(s) ? s : s.replace(/[\s.]+$/, '')), text); return; } }   // brief 1805, typed
   CLK_DAYS.today = dateKey(new Date()); CLK_DAYS.page = viewingDate; CLK_DAYS.rem = false; CLK_DAYS.years = {};   // brief 2307: is it a weekday?
   text = text.replace(/^\s*ed\b[,.:;]?\s*/i, 'Add ');
   text = text.replace(/^\s*(?:and|ad)\b/i, 'Add');
@@ -9650,7 +10154,9 @@ function processVoice(text) {
   if (projScopeId != null) { const sid = projScopeId; projScopeId = null; if (projVoiceScoped(text, sid)) return; }
   if (!vaTitle && projVoiceBox(text)) return;   // brief 0738: "Target date for the kitchen renovation is March 14"
   if (!vaTitle && vaNotePriority(text)) return;   // 1120, Management's point
-  if (!vaTitle && vaHabitNew(text)) return;   // brief 1428
+  if (!vaTitle && (vaHabitNew(text) || vaFocusNew(text))) return;   // briefs 1428 and 1805
+  { const y = vaTitle ? text : vaValueSaid(text); if (y !== text) { text = y; t = text.toLowerCase(); } }   // brief 1805
+  if (!vaTitle) { const y = vaPriorityOff(vaPriorityFirst(vaMeetFor(text))); if (y !== text) { text = y; t = text.toLowerCase(); } }   // brief 1547
   if (/\b(?:shopping|grocery|groceries|hardware)\s+list\b/i.test(text)) { const px = vaPriorityWords(text); if (px !== text) { text = px.replace(/\s+as\s+an\s+[abc]\s+priority$/i, ''); t = text.toLowerCase(); } }   // brief 1327: "top priority" isn't something to buy
   if (!vaTitle && vaNoteLine(text, heardAs)) return;   // brief 0738: an idea stays a note
   { const a = vaAsk(text); if (a) { a.go(); return; } }   // brief 0343
@@ -10288,7 +10794,7 @@ function processVoice(text) {
     showToast('Saved to notes');
   } else if (/\bfocus\b/.test(t)) {   // 24 Dec 2026 (brief 1711): whole word, not "refocus" or "unfocused"
     const clean = text.replace(/^(?:set\s+(?:my\s+)?|my\s+)focus\s+(?:(?:for\s+)?today\s+)?(?:is|to)\b/i,'').replace(/focus on/i,'').trim();
-    setFocusText(clean || text);
+    setFocusText(vfpFocusTo(clean || text));
     showToast('Daily focus set');
   } else {
     // FIX 3 tail (3 Aug): nothing matched — land it as a TASK rather than lose
@@ -19123,10 +19629,10 @@ function remFields(v) {
 function remReadPart() {
   const was = remSet || remOwn, now = remFields();
   if (remCtx || !was || now.d !== was.d || now.t !== was.t) { remSet = null; return null; }
-  const text = document.getElementById('rem-text').value, p = text.trim() ? parseReminderVoice(text) : null;
+  const text = document.getElementById('rem-text').value, p = text.trim() ? parseReminderVoice(vaSheetSaid(text)) : null;
   if (p && p.part) remSet = remFields({ d: dateKey(p.when), t: `${String(p.when.getHours()).padStart(2,'0')}:${String(p.when.getMinutes()).padStart(2,'0')}` });
   else if (remSet) { remFields(remOwn); remSet = null; }
-  if (p && /(?:^|\b(?:is|are|was|the|an?|on|for|at|by|of|and|with|to|my|our|before|until|from|in))$/i.test(p.text)) p.text = text.trim();
+  if (p && /(?:^|\b(?:is|are|was|the|an?|on|for|at|by|of|and|with|to|my|our|before|until|from|in))$/i.test(p.text) && !(/\son$/i.test(p.text) && vaOnBack(text, p.text.replace(/\s+on$/i, '')) === p.text)) p.text = text.trim();
   return remSet ? p : null;
 }
 function openReminders() {
@@ -19239,7 +19745,8 @@ function addReminderFromForm() {
   const read = remReadPart(), said = (document.getElementById('rem-text').value || '').trim(), text = read ? read.text : vaEveryLast(said);
   const dVal = document.getElementById('rem-date').value;
   const tVal = document.getElementById('rem-time').value;
-  if (left && said) { const two = vaRemTwo(/\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(said) ? said : 'Remind me to ' + said) || vaRemTwo('Remind me ' + said); if (two) { document.getElementById('rem-text').value = ''; remFields(remOwn); remSet = null; remOwn = remFields(); two(); return; } }
+  if (left && said) { const L = vfpSentences(said); if (L && (L.length > 1 || L.rest.length || (/[.!?]\s+\S/.test(said) && !/\S.*\bremind\b/i.test(L[0])))) { document.getElementById('rem-text').value = ''; remFields(remOwn); remSet = null; remOwn = remFields(); vfpSayMany(L, s => processVoice(/\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(s) ? s : vaSheetLead(s.replace(/[\s.]+$/, ''))), said); renderReminders(); return; } }   // brief 1805
+  if (left && said) { const two = vaRemTwo(/\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(said) ? said : vaSheetLead(said)) || vaRemTwo('Remind me ' + said); if (two) { document.getElementById('rem-text').value = ''; remFields(remOwn); remSet = null; remOwn = remFields(); two(); return; } }
   if (!text) { showToast('Type what you want to be reminded about'); return; }
   if (!dVal || !tVal) { showToast('Pick a date and time'); return; }
   const when = new Date(dVal + 'T' + tVal);
@@ -19600,7 +20107,7 @@ function vaRemTwoPlan(s) {
 }
 // Sets them, and one message names them all. Null when it isn't two
 function vaRemTwo(s) {
-  const list = vaRemTwoPlan(s); if (!list) return null;
+  const list = vaRemTwoPlan(s) || vaRemDayPlan(s); if (!list) return null;
   return () => { const set = []; let held = null;
     for (const x of list) { const h = vaToastHold = []; let r; try { r = addReminder(x.text, x.when, null); } finally { vaToastHold = null; } if (!r) { held = h[0]; break; } while (state.reminders.some(y => y !== r && y.id === r.id)) r.id++; set.push(r); }
     try { persistNow(); renderReminders(); } catch (e) {} if (!set.length) { if (held) showToast(held[0], held[1]); return; }
@@ -19625,7 +20132,8 @@ function vaCountsAside(s) {
   return { s, n: nums.length, back: x => String(x).replace(/\u0004([a-j])/g, (z, c) => nums[c.charCodeAt(0) - 97]) };
 }
 // "to call Ann in 5 minutes and Bob in 10": Bob is to be called too
-function vaRemVerb(first, n) { const verb = (String(first).match(VA_REM_TWO_VERB) || [])[1]; return verb && /^(?:(?:my\s+)?(?:mom|dad|mum|grandma|grandpa|wife|husband|sister|brother|boss)|[A-Z][\w'\u2019.-]*(?:\s+[A-Z][\w'\u2019.-]*)?(?:\s+and\s+[A-Z][\w'\u2019.-]*)?(?:\s+\$\d[\d.,]*)?)$/.test(n) && !/^(?:Dinner|Lunch|Breakfast|Gym|Yoga|Work|School|Church|Bed)$/.test(n) ? verb + n : verb && /^(?:the|my|our|his|her)\s+[a-z][\w'\u2019-]*(?:\s+[\w'\u2019-]+)?$/i.test(n) && !VA_REM_TWO_EVENT.test(n) ? verb + n : n; }
+function vaRemVerb(first, n) { { const o = String(n).match(/^(on|off|up|down)$/i) && String(first).match(/^((?:turn|switch|put|flip)\s+\S.*?)\s+(?:on|off|up|down)$/i); if (o) return o[1] + ' ' + String(n).toLowerCase(); }   // brief 1805: "turn the light on at 7 and off at 10"
+  const verb = (String(first).match(VA_REM_TWO_VERB) || [])[1]; return verb && /^(?:(?:my\s+)?(?:mom|dad|mum|grandma|grandpa|wife|husband|sister|brother|boss)|[A-Z][\w'\u2019.-]*(?:\s+[A-Z][\w'\u2019.-]*)?(?:\s+and\s+[A-Z][\w'\u2019.-]*)?(?:\s+\$\d[\d.,]*)?)$/.test(n) && !/^(?:Dinner|Lunch|Breakfast|Gym|Yoga|Work|School|Church|Bed)$/.test(n) ? verb + n : verb && /^(?:the|my|our|his|her)\s+[a-z][\w'\u2019-]*(?:\s+[\w'\u2019-]+)?$/i.test(n) && !VA_REM_TWO_EVENT.test(n) ? verb + n : n; }
 const VA_REL_N = '(?:\\d{1,5}(?:\\.\\d)?|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty(?:[\\s-]five)?|thirty|forty(?:[\\s-]five)?|fifty|ninety|a\\s+couple\\s+of)', VA_REL_U = '(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?)\\b';
 const VA_REL = '(?:half\\s+an\\s+hour\\b|a\\s+quarter\\s+of\\s+an\\s+hour\\b|an\\s+hour\\s+and\\s+a\\s+half\\b|' + VA_REL_N + '\\s+and\\s+a\\s+half\\s+hours\\b|' + VA_REL_N + '\\s+' + VA_REL_U + ')';
 // "in an hour and 10 minutes" is one time, 70 minutes from now, and so is "in 3 days and 2 hours". "in 10 minutes and an hour" is two
@@ -19634,7 +20142,7 @@ const vaRelSum = s => String(s).replace(vaAskRe('\\bin\\s+(' + VA_REL_N + ')\\s+
 // "Remind me in 10 minutes and in an hour to stretch", "to stretch in 10 minutes and call Ann in an hour", "in 10 minutes and at 3 to stretch": one for each. Null when it isn't that
 function vaRemRelPlan(s) {
   const L = String(s).match(new RegExp('^\\s*' + VA_REM_LEAD + '\\b[\\s:,]*', 'i')); if (!L) return null; const AND = '(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)(?:then\\s+)?(?:again\\s+)?', U = VA_REL_U;
-  let b = vaRelSum(String(s).slice(L[0].length)).replace(/[\s.!?]+$/, '').replace(vaAskRe('^for\\s+(?=' + VA_REL + ')'), 'in ').replace(/\s*&\s*/g, ' and ').replace(/\s+and\s+(?:then\s+)?(?:also\s+)?(?:please\s+)?remind\s+me\s+(?=\S)/gi, ' and ');
+  let b = vaRelSum(vaRelUnits(String(s).slice(L[0].length))).replace(/[\s.!?]+$/, '').replace(vaAskRe('^for\\s+(?=' + VA_REL + ')'), 'in ').replace(/\s*&\s*/g, ' and ').replace(/\s+and\s+(?:then\s+)?(?:also\s+)?(?:please\s+)?remind\s+me\s+(?=\S)/gi, ' and ');
   if (!vaAskRe('\\bin\\s+(?:' + VA_REL + '|\\d{1,3}\\s*(?:,|and)\\s*\\d)').test(b)) return null;
   b = b.replace(vaAskRe('\\bin\\s+(\\d{1,3}(?:\\s*,\\s*\\d{1,3})*\\s*,?\\s+and\\s+\\d{1,3})\\s+(' + U + ')', 'gi'), (m, n, u) => n.match(/\d+/g).map(x => 'in ' + x + ' ' + u).join(' and '));   // "in 10 and 20 minutes"
   for (let i = 0; i < 6; i++) { const w = b.replace(vaAskRe('(\\bin\\s+' + VA_REL + AND + ')(?=' + VA_REL + '\\s*(?:$|,|\\band\\b|\\bto\\b|\\babout\\b|\\bthat\\b))'), '$1in '); if (w === b) break; b = w; }   // "in 10 minutes and an hour"
@@ -19689,9 +20197,9 @@ const vaAskFor = s => {
   return { go: () => vaTitled(clkName(f.back(words)), () => processVoice((f.head + ' ' + f.day).trim() + ' ' + f.at + bare.slice(f.head.length) + (c ? c[0] : ''))) };
 };
 // "Send the invoice, top priority": the words that say how much it matters are its letter, and come off its title. Not a fact ("the roof is top priority")
-const vaPriorityWords = s => String(s).replace(vaAskRe('([\\s,.;:\\u2013\\u2014-]+)((?:(?:that|it|this)(?:[\'\\u2019]?s|\\s+is)\\s+|as\\s+)?(?:(?:an?|my|the|our)\\s+)?)(?:(top|number\\s+one|highest|high|medium|normal|lowest|low)\\s+priority|priority\\s+([abc]))((?:\\s+(?:for\\s+)?' + VA_ASK_D + ')?)[\\s.!]*$'), (m, gap, as, w, l, day, i, all) => {
-  const b = all.slice(0, i), own = /[^\s]/.test(gap) || /^as\s/i.test(as); if (!/\S\s+\S/.test(b) || /(?:\b(?:is|are|was|were|be|been|being|become|becomes|an?|our|my|the|of|for|to|and|or|not|what|which|with|about|on|in|at|by|than|very|really|as|have|has)|['\u2019]s)$/i.test(b) || (!own && (as || /^\s*(?:make|mark|set|call|consider|keep|give|get|discuss|review)\s/i.test(b)))) return m;
-  return (day || '') + ' as an ' + (l || (/^(?:top|number|high)/i.test(w) ? 'A' : /^low/i.test(w) ? 'C' : 'B')).toUpperCase() + ' priority'; });
+const vaPriorityWords = s => String(s).replace(vaAskRe('([\\s,.;:\\u2013\\u2014-]+)((?:(?:that|it|this)(?:[\'\\u2019]?s|\\s+is)\\s+|as\\s+)?(?:(?:an?|my|the|our)\\s+)?)(?:(top|number\\s+one|highest|high|medium|normal|lowest|low)\\s+priority|priority\\s+([abc]))((?:\\s*,?\\s+(?:for\\s+)?' + VA_ASK_D + ')?)[\\s.!]*$'), (m, gap, as, w, l, day, i, all) => {
+  const b = all.slice(0, i), own = /[^\s]/.test(gap) || /^as\s/i.test(as); if (!/\S\s+\S/.test(b) || /(?:\b(?:is|are|was|were|be|been|being|become|becomes|an?|our|my|the|of|for|to|and|or|not|what|which|with|about|on|in|at|by|than|very|really|as|have|has)|['\u2019]s)$/i.test(b) || (!own && (as || /^\s*(?:(?:make|mark|set|consider|keep|give|get|discuss|review)\s|call\s+(?:it|this|that|them)\b)/i.test(b)))) return m;
+  return (day || '').replace(/^\s*,/, '') + ' as an ' + (l || (/^(?:top|number|high)/i.test(w) ? 'A' : /^low/i.test(w) ? 'C' : 'B')).toUpperCase() + ' priority'; });
 // "Leave at 5 for the game at 6 and dinner at 8": the 6 is put aside while the line is split, one part at a time
 function vaForEach(s) {
   const L = [], out = String(s).split(/(\s*,\s*(?:and\s+)?(?:then\s+)?|\s+and\s+(?:then\s+)?)/i).map((p, i) => { if (i % 2 || L.length > 5 || (p.match(/\d/g) || []).length < 2) return p; const f = vaForParts(p.trim(), false); if (!f || !f.held.length || !f.head || f.link === ',') return p; L.push(f); return (f.head + ' ' + f.day).trim() + ' ' + 'zfor' + 'abcdef'[L.length - 1] + ' ' + f.at; });
@@ -19796,6 +20304,149 @@ function vaRemBefore(text, line) {
 }
 // "Remind me every morning to study" is "study every morning"
 const vaEveryLast = s => s.replace(/^(?:remind\s+me\s+)?((?:every|each)\s+(?:(?:other|single)\s+)?(?:morning|afternoon|evening|night|day|weekday|weeknight|week|month|weekend))[\s,]+(?:to|about)\s+(.+)$/i, (m, e, what) => (/\d/.test(what) ? m : what + ' ' + e.toLowerCase()));
+// ---------- Reminders that took the wrong time (27 Dec 2026, brief 1547) ----------
+// "Remind me tonight to pack for the 6 am flight": tonight is when. The 6 am is the flight's, and stays in its name
+const VA_TH_T = '(?:\\d{1,2}(?::\\d{2})?\\s*[ap]\\.?\\s?m\\b\\.?|(?:\\d{1,2}|' + VA_HW + ')\\s*o[\'\\u2019]?\\s*clock\\b|\\d{1,2}:\\d{2}(?!\\s*[ap]\\.?\\s?m\\b)|(?:noon|midnight)(?=\\s+[a-z]))', VA_TH_DET = '(?:the|my|our|his|her|their|your|a|an|[a-z][\\w.-]*[\'\\u2019]s)';
+const VA_TH_NOT = '(?!(?:on|at|to|for|and|or|in|from|by|with|before|after|until|till|if|when|that|because|so|then|is|are|was|every|each|today|tonight|tomorrow|this|next|please|sharp|onwards?)\\b|' + CLK_DAY + ')';
+const VA_TH_AT = /^(?:take|have|eat|drink|give|feed|watch|see|record|catch|join|attend|do|make|get|go|be|leave|meet|board|hop|dial|log|start|open|play|listen|tune|pick|drop|collect|drive|walk|bring|ride|run|teach|lead|host|swallow|use|wake|answer|serve|wait)\b/i;
+let vaThingOff = false;
+// The time of day a thing is at: { m: minutes, sure: am or pm was said }. what: the words after it, which can say it's the evening
+function vaThingAt(t, what) {
+  if (/^noon/i.test(t)) return { m: 720, sure: true }; if (/^midnight/i.test(t)) return { m: 1440, sure: true };
+  const m = t.match(/^(\d{1,2}|[a-z]+?)(?::(\d{2}))?\s*(?:([ap])\.?\s?m|o['\u2019]?\s*clock|$)/i), h = m && (+m[1] || CLK_NUMS.indexOf(m[1].toLowerCase())); if (!m || !(h >= 1 && h <= 12)) return null;
+  const half = m[3] ? m[3].toLowerCase() + 'm' : clkHalf('Go to the ' + what + ' at ', '', h); return { m: (h % 12) * 60 + +(m[2] || 0) + (half === 'pm' ? 720 : 0), sure: !!m[3], half };
+}
+// the part of the day that's said, in hours
+const vaPartHours = w => (/\bmorning\b/i.test(w) ? [0, 12] : /\bafternoon\b/i.test(w) ? [12, 18] : /\b(?:tonight|evening|night)\b/i.test(w) ? [17, 25] : null);
+// Null when no time in the line is a thing's. s: the line with those times put aside; own: the line says when by itself; back() puts them back
+function vaThing(text, cal) {
+  const L = String(text).match(new RegExp('^\\s*' + VA_REM_LEAD + '\\b[\\s:,]*', 'i')); if (!L && !cal) return null; const lead = L ? L[0] : '', b = String(text).slice(lead.length).replace(/[\s.!?]+$/, ''), held = [], things = [];
+  const hold = w => (held.push(w), 'zthing' + 'abcdefghij'[held.length - 1]), PART = '(?:(?:in\\s+the|every|each)\\s+(?:morning|afternoon|evening)\\b|(?:every|each)\\s+(?:week)?night\\b|at\\s+night\\b)', D = '(?:' + VA_TWO_EV + '|' + PART + '|next\\s+week\\b|' + VA_ASK_D + ')';
+  let s = b.replace(vaAskRe('\\b(' + VA_TH_DET + ')(\\s+)(' + VA_TH_T + '(?:\\s+and\\s+' + VA_TH_T + ')?)(\\s+)(?=[a-z])' + VA_TH_NOT, 'gi'), (m, d, g, t, h, i, all) => { if (held.length > 8 || /\b(?:hours?|minutes?|mins?|days?|night|morning|evening|weeks?|half|quarter)\s+(?:before|after)\s+$/i.test(all.slice(0, i))) return m; const what = all.slice(i + m.length), link = (all.slice(0, i).match(/(\S+)\s+$/) || [])[1] || ''; things.push({ t, what, link: link.toLowerCase(), head: all.slice(0, i) }); return d + g + hold(t.trim()) + h; });
+  s = s.replace(vaAskRe('\\b((?:alarms?|alarm\\s+clock|timer|wake-?\\s?up\\s+call|coffee\\s+(?:maker|pot|machine)|dvr|thermostat|sprinklers?|oven|slow\\s+cooker)\\s+(?:' + '(?:at\\s+' + VA_ASK_T + '|' + VA_ASK_D + ')\\s+)?for\\s+)(' + VA_ASK_T + ')(?=\\s*$|\\s+(?:' + D + '|at\\s))', 'gi'), (m, a, t) => { things.push({ t, what: '', link: 'for', alarm: true }); return a + hold(t.trim()); });
+  s = s.replace(vaAskRe('^(.*\\bfor\\s+zthing[a-j])\\s+(' + VA_ASK_D + ')$'), (m, a, d) => (/^(?:tonight|today|this\s)/i.test(d) || !things.some(x => x.alarm) ? m : a + ' ' + hold(d)));   // "for 6 am tomorrow": the day is the alarm's
+  // "to pack for my flight at 6 am": said with tonight, the 6 am can only be the flight's
+  if (!cal) s = s.replace(vaAskRe('\\b((?:move|reschedule|change|push|switch|shift|bump)\\s+(?:back\\s+)?(?:the|my|our|his|her|a|an|[a-z]+[\'\\u2019]s)\\s+(?:\\S+\\s+){1,4}?)(to\\s+(' + VA_ASK_T + ')(?:\\s+' + VA_ASK_D + ')?)(?=\\s*$)'), (m, a, w, t) => { things.push({ t, what: '', link: 'for', alarm: true, moved: true }); return a + hold(w); });   // "to move the meeting to 4pm"
+  s = s.replace(vaAskRe('\\b((?:alarms?|alarm\\s+clock|timer|wake-?\\s?up\\s+call)\\s+)(at\\s+' + VA_ASK_T + '|' + D + ')\\s+(for\\s+zthing[a-j])'), '$1$3 $2');   // "set the alarm at 9 for 6 am"
+  { const day = s.match(vaAskRe('^(?:for\\s+)?(?:to\\s+)?(?:.*?\\s)?(' + D + ')(?=\\s|,|$)')), h = day && vaPartHours(day[1]), m = h && !held.length && s.match(vaAskRe('^(.*?\\b(?:for|about)\\s+' + VA_TH_DET + '\\s+)((?:[a-z][\\w\'\\u2019-]*\\s+){1,3}?)(at\\s+(' + VA_ASK_T + '))$'));
+    if (m) { const at = vaThingAt(m[4], m[2].trim()); if (at && (at.sure || at.half === 'pm') && !(at.m >= h[0] * 60 && at.m < h[1] * 60)) { things.push({ t: m[4], what: m[2], link: 'for', head: '' }); s = m[1] + m[2] + hold(m[3]); } } }
+  if (!held.length) return null;
+  const last = things[things.length - 1], one = things[0], W = '(?:' + D + '|(?:at|by)\\s+' + VA_ASK_T + '|in\\s+' + VA_REL + ')'; let rest = s, trail = '';
+  // a day straight after the thing is the thing's, when the line says when somewhere else too: "tonight to pack for the 6am flight tomorrow"
+  const z = s.match(vaAskRe('^(.*zthing[a-j]\\s+(?:[a-z][\\w\'\\u2019-]*\\s+){1,3}?)(' + D + ')$')); if (z && !last.alarm) { rest = z[1]; trail = z[2]; }
+  let own = rest.match(vaAskRe('(?:^|\\s)(' + W + ')(?=\\s|,|$)')); const at = vaThingAt(one.t, one.what), part = vaPartHours(own ? own[1] : trail), inPart = part && at && (at.m >= part[0] * 60 && at.m < part[1] * 60 || !at.sure && !at.half && at.m + 720 >= part[0] * 60 && at.m + 720 < part[1] * 60);
+  if (!own && trail && part && at && !inPart) { own = [trail, trail]; rest = s; trail = ''; }   // "for the 6 am flight tonight"
+  if (own && trail && vaAskRe('^' + D).test(own[1] + ' ')) s = rest + hold(trail); else if (own && trail && /^(?:at|by|in)\s/i.test(own[1]) && L && /\bto\s/i.test(b)) s = rest + hold(trail);
+  return { lead, s: lead + s, held, things, one, at, own: own ? own[1] : '', trail, part, inPart, back: x => String(x).replace(/\bA(?=\s+zthing)/g, 'A').replace(/zthing([a-j])/gi, (y, c) => held[c.toLowerCase().charCodeAt(0) - 97]) };
+}
+// "every morning to take the 8 am pill", in the reminders sheet with no "remind me": the same line as with it (brief 2000)
+const vaSheetLead = s => 'Remind me ' + (vaAskRe('^\\s*(?:(?:every|each|next|on|the\\s+(?:day|night|morning|evening)\\s+before)\\s|before\\s|tonight\\b|' + VA_ASK_D + '|to\\b|about\\b|that\\b|at\\b|in\\b)').test(s) ? '' : 'to ') + String(s).trim();
+const vaNextMin = () => new Date(Math.floor(Date.now() / 60000) * 60000 + 60000);
+// A reminder never goes off after the thing it's for, when it could go off before it: an hour before, or as soon as it can (brief 2000). own: the words that say when
+// "Every weekday morning to catch the 7:15 train": the job first
+const vaEveryFirst = s => String(s).replace(/^(?:at\s+night|in\s+the\s+(?:morning|afternoon|evening))\s+to\s+(\S)/i, (m, c) => c.toUpperCase()).replace(/^((?:every|each)\s+(?:weekday|(?:sun|mon|tues|wednes|thurs|fri|satur)day)(?:\s+(?:morning|afternoon|evening|night))?)\s+to\s+(\S.*)$/i, (m, e, w) => vaCap(w) + ' ' + e.toLowerCase().replace(/\b(?:sun|mon|tues|wednes|thurs|fri|satur)day/g, x => vaCap(x)));
+function vaBeforeThing(when, at, own, part) {
+  if (!at || !(at.sure || at.half) || at.m >= 1440 || /\d/.test(String(own).replace(/\b\d{1,2}(?:st|nd|rd|th)\b/gi, ''))) return when; const m = when.getHours() * 60 + when.getMinutes(), h = part || [0, 12]; if (m < at.m || at.m < h[0] * 60 || at.m >= h[1] * 60) return when;
+  const now = new Date(), every = /\b(?:every|each)\b/i.test(own), wd = /\bweekday\b/i.test(own), names = (String(own).match(/\b(?:sun|mon|tues|wednes|thurs|fri|satur)(?=day)/gi) || []).map(x => ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(x.toLowerCase())), on = d => (wd ? d.getDay() % 6 > 0 : !names.length || names.includes(d.getDay()));
+  let d = new Date(when.getFullYear(), when.getMonth(), when.getDate(), 0, at.m - 60); if (d > now) return d; if (d.getTime() + 3600000 > now.getTime() + 60000) return vaNextMin();
+  if (!every && !/^in\s+the\b|^at\s+night/i.test(own)) return when; for (let i = 0; i < 8; i++) { d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, at.m - 60); if (on(d)) return d; } return when;
+}
+// an hour before the next time the thing comes round, or as soon as it can go off before it. day: the thing's day, when it's said
+function vaBeforeNext(at, day) {
+  if (at.m >= 1440) return null; const now = new Date(), two = !at.sure && !at.half, y = day ? vaAskWhen(day) : null; if (day && !y && !/^(?:today|tonight|this\s)/i.test(day)) return null; const b = y || now; let best = null;
+  for (let i = 0; i < (y || day ? 1 : 2); i++) for (const m of !two ? [at.m] : y ? [at.m % 720 + (at.m % 720 < 420 ? 720 : 0)] : [at.m % 720, at.m % 720 + 720].filter(m => m >= 360 && m < 1320)) { const t = new Date(b.getFullYear(), b.getMonth(), b.getDate() + i, 0, m); if (t.getTime() > now.getTime() + 60000 && (!best || t < best)) best = t; }
+  if (!best) return null; const d = new Date(best.getTime() - 3600000); return d > now ? d : vaNextMin();
+}
+function vaRemThing(text) {
+  if (!new RegExp('^\\s*' + VA_REM_LEAD + '\\b', 'i').test(text) && !/\bremind/i.test(text)) text = vaSheetLead(text);   // the reminders sheet
+  text = String(text).replace(vaAskRe('^\\s*(' + VA_ASK_D + ')\\s*,?\\s+(?:please\\s+)?remind\\s+me\\s+(?=(?:to|about|that)\\s)'), 'Remind me $1 ');   // "Tonight remind me to pack for the 6 am flight"
+  // "the night before the 6 am flight to pack": the next 6 am is tomorrow's, so that's tonight
+  { const n = text.match(vaAskRe('^(\\s*' + VA_REM_LEAD + '\\s+)the\\s+(night|evening)\\s+before\\s+(' + VA_TH_DET + '\\s+(' + VA_TH_T + ')\\s+(?:[a-z][\\w\'\\u2019-]*\\s+){1,3}?)to\\s+(\\S.*)$')), a = n && !vaAskRe('\\b' + VA_ASK_D).test(n[3] + ' ' + n[5]) && vaThingAt(n[4], n[3]), d = new Date(); if (a && d.getHours() < 19 && a.m <= d.getHours() * 60 + d.getMinutes()) text = n[1] + (n[2] === 'evening' ? 'this evening' : 'tonight') + ' to ' + n[5].replace(/[\s.!]+$/, '') + ' before ' + n[3].trim(); }
+  // "before the 3pm meeting to call Ann": an hour before it
+  { const DAY = '((?:(?:' + VA_ASK_D + ')\\s+)?)', B = '^\\s*' + VA_REM_LEAD + '\\s+' + DAY + '(?:(?:right|just|sometime)\\s+)?before\\s+', W = '((?:' + VA_TH_NOT + '[a-z][\\w\'\\u2019-]*\\s+){1,3}?)', JOB = '(?:to\\s+(\\S.*))?$', t = text.replace(/[\s.!?]*$/, ' ');
+    const n = t.match(vaAskRe(B + '(' + VA_TH_DET + '\\s+(' + VA_TH_T + ')\\s+' + W + ')' + DAY + JOB)), k = !n && t.match(vaAskRe(B + '((?:' + VA_TH_DET + '\\s+)?' + W + ')' + DAY + 'at\\s+(' + VA_ASK_T + ')\\s+' + DAY + JOB)), c = !n && !k && t.match(vaAskRe(B + '(' + VA_ASK_T + ')\\s+' + DAY + 'to\\s+(\\S.*)$'));   // "before Friday at 5" is Friday at 5, as it was
+    const [d, thing, at, job] = n ? [n[1] || n[5], n[2], vaThingAt(n[3], n[4]), n[6]] : k ? [k[1] || k[4] || k[6], k[2], vaThingAt(k[5], k[3]), k[7]] : c ? [c[1] || c[3], '', vaThingAt(c[2], ''), c[4].trim() + ' before ' + c[2]] : [];
+    if (at && (c || !job || !vaAskClock(job))) { const x = vaBeforeNext(at, (d || '').trim()); if (x) return { text: clkName(vaCap((job || thing.replace(/^(?:the|my|our)\s+/i, '')).trim())), when: x, part: true }; } }
+  const g = vaThing(text); if (!g) return null; const { one, own, trail, at } = g, job = /^(?:.*?\s)?to\s+\S/i.test(g.s.slice(g.lead.length)) || one.alarm || new RegExp('^\\s*(?:' + VA_ASK_D + ')\\s+(?!about|that)', 'i').test(g.s.slice(g.lead.length));
+  const clock = own && /^(?:at|by|in)\s/i.test(own) && !/^(?:in\s+the|at\s+night)\b/i.test(own), forIt = /^(?:for|about|before|until)$/.test(one.link) || one.alarm, head = (String(one.head || '').match(/(?:^|\s)to\s+(\S.*)$/i) || [0, ''])[1] || String(one.head || '').replace(vaAskRe('^\\s*(?:' + VA_ASK_D + ')\\s+'), ''), direct = !forIt && VA_TH_AT.test(head.replace(vaAskRe('^(?:' + VA_ASK_D + ')\\s+'), ''));
+  const read = s => { vaThingOff = true; try { return parseReminderVoice(s); } finally { vaThingOff = false; } }, mine = read(g.s), text2 = g.back(mine.text);
+  // the line says when: that's when it goes off
+  if (own && (clock || !(direct && (!g.part || g.inPart)))) {
+    if (!job && ((clock && forIt && !one.alarm) || (!clock && !g.part))) return null;   // "on Friday about the 3pm meeting": the meeting is on Friday
+    if (/^about$/.test(one.link) && !job && g.inPart) { const y = /^(?:in\s+the|at\s+night)\b/i.test(own) && read(text); return y && y.part ? { ...y, text: text2 } : null; }   // "tonight about the 8 o'clock show"
+    let x = mine; const h = clock && own.match(/^(?:at|by)\s+(\d{1,2})(?::(\d{2}))?$/i);
+    if (h && at && (at.sure || at.half || one.alarm) && +h[1] >= 1 && +h[1] <= 12) {   // "take the 8 am pill at 7": 7 in the morning
+      const a = (+h[1] % 12) * 60 + +(h[2] || 0), n = [a + 720, a, a - 720].find(v => v < at.m); if (one.alarm && !one.moved && +h[1] >= 7 && +h[1] < 12 && at.half !== 'pm') { const y = read(g.s.replace(own, own + 'pm')); if (y && y.part && y.when > new Date()) x = y; }   // an alarm for the morning is set the night before
+      else if (!one.alarm && at.m - n <= 240) { const y = read(g.s.replace(own, own + ((((n % 1440) + 1440) % 1440) >= 720 ? 'pm' : 'am'))); if (y && y.part && y.when > new Date()) x = y; } }
+    if (x && (x.part || /^(?:today|this\s+\w+|(?:every|each)\s.*)$/i.test(own))) return { ...x, when: clock ? x.when : vaBeforeThing(x.when, trail || one.alarm ? null : at, own, g.part), text: vaEveryFirst(g.back(x.text)), part: true };
+  }
+  if (one.alarm) { const n = !one.moved && at && vaBeforeNext(at, ''); return { ...mine, ...(n && n.getTime() - Date.now() <= 60000 ? { when: n } : {}), text: text2, part: true }; }   // "Remind me to set the alarm for 6 am": the 6 am is the alarm's
+  if (!job) return null;
+  // nothing else says when: it goes off as it did, and the thing keeps its name
+  // "to pack for the 6 am flight": an hour from now, as a reminder with no time is. With a day, it's that day
+  if (!own && !direct && one.link !== 'about') {
+    const go = /^(?:leave|head|go|drive|set\s+(?:off|out)|get\s+(?:(?:\S+\s+){0,2}(?:ready|dressed)|going)|start\s+getting\s+ready)\b/i.test(head), near = /^(?:today|tonight|tomorrow|this\s)/i.test(trail), day = trail && vaAskWhen(trail), name = trail && near ? text2 + (new RegExp('\\b' + trail + '$', 'i').test(text2) ? '' : ' ' + trail) : text2;
+    if (day && !(go && vaBeforeNext(at, trail)) && !(near && at && at.m <= day.getHours() * 60 + day.getMinutes())) return { ...mine, when: vaBeforeThing(day, at, trail, null), text: text2, part: true };   // "for the 3pm meeting tomorrow": 9am, a day by itself
+    const next = vaBeforeNext(at, trail), soon = read(g.lead + 'to go').when; return { ...mine, when: next && (go || next.getTime() - Date.now() <= 60000 || vaPartHours(trail)) ? next : soon, text: name, part: true }; }
+  // brief 0443: "every evening to watch the 6 o'clock news" goes off at 6, the news's own time
+  if (own && direct && g.inPart && at && !at.sure && g.part && /^(?:every|each)\b|\bin\s+the\b|\bat\s+night\b/i.test(own) && mine && mine.part) {
+    const m = at.m % 720 + (at.m % 720 >= g.part[0] * 60 && at.m % 720 < g.part[1] * 60 ? 0 : 720), now = new Date(), wd = /\bweek(?:day|night)\b/i.test(own), names = (own.match(/\b(?:sun|mon|tues|wednes|thurs|fri|satur)(?=day)/gi) || []).map(x => ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(x.toLowerCase()));
+    for (let i = 0; i < 8; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, 0, m); if (d > now && (wd ? d.getDay() % 6 > 0 : !names.length || names.includes(d.getDay()))) return { ...mine, when: d, text: vaEveryFirst(text2), part: true }; } }
+  const was = read(text); return was && was.part && /zthing/i.test(mine.text) ? { ...was, text: vaEveryFirst(text2).replace(vaAskRe('\\s+' + VA_ASK_D + '$'), m => (/\bzthing/i.test(m) ? m : trail && dateKey(was.when) !== nowKey() ? '' : m)) } : null;
+}
+// "in 10 minutes to call Ann and in 20 to call Bob": 20 minutes too
+function vaRelUnits(s) {
+  s = String(s).replace(vaAskRe('\\b(in\\s+\\d{1,3})(?=\\s+and\\s+[^,]*?\\sin\\s+\\d{1,3}\\s+(' + VA_REL_U + '))'), '$1 $2');   // "in 10 to call Ann", "Ann in 10 and Bob in 20 minutes"
+  const N = '(?:\\d{1,3}|' + VA_HW + '|fifteen|twenty|thirty|forty|forty[\\s-]five)'; let u = (String(s).match(vaAskRe('\\bin\\s+' + VA_REL_N + '\\s+(' + VA_REL_U + ')')) || [])[1]; if (!u) return s; if (!/s$/i.test(u)) u += 's';
+  return String(s).replace(vaAskRe('(\\band\\s+in\\s+' + N + '|(?:\\band\\b|,)[^,]*?\\s+in\\s+' + N + '|\\band\\s+' + N + '(?=\\s+to\\s))(?=\\s*(?:$|[,.!?]|\\b(?:to|and|about)\\b))', 'gi'), (m, a) => a.replace(/\band\s+(?!in\b)(?=\S+$)/i, 'and in ') + ' ' + u);
+}
+// "Set a meeting for 3", "Make an appointment for 10 tomorrow", "Schedule a call for 4": the number is the time. "Meeting for 3 people", "for 3 hours" and "a table for 4" aren't
+const VA_MEET_FOR = vaAskRe('^(\\s*(?:please\\s+)?(?:(?:set(?:\\s+up)?|make|schedule|book|add|put|create|arrange|plan|organi[sz]e)\\s+)?(?:(?:an?|the|my|our|another)\\s+)?(?:(?!(?:table|reservation|dinner|lunch|party|gift|call|meeting|appointment|for|at|on|to|with|and)\\b)[a-z][\\w\'\\u2019-]*\\s+){0,3}?(?:meeting|appointment|appt|(?:phone\\s+|video\\s+|zoom\\s+|conference\\s+)?call|zoom|interview|consultation|check-?\\s?up|haircut|catch-?\\s?up)(?:\\s+with\\s+(?:(?!for\\b)\\S+\\s*){1,4}?)?(?:\\s+(?:' + VA_ASK_D + '))?)\\s+for\\s+((?:half\\s+past|(?:a\\s+)?quarter\\s+(?:past|after|to|till?))\\s+(?:\\d{1,2}|' + VA_HW + ')|' + VA_ASK_T + ')((?:' + VA_TO + VA_ASK_T + ')?)(?=\\s*(?:$|[.!,]|(?:' + VA_ASK_D + ')(?:\\s|$|[.!,])|on\\s+(?:my|the|our)\\s|with\\s))');
+const vaMeetFor = s => (/\b(?:remind|note|task|to-?\s?do)\b/i.test(s) ? s : (/\bat\s+\d/i.test(s) ? String(s) : String(s).replace(VA_MEET_FOR, (m, a, t, z) => { const n = t.match(/^(\d{1,2})(?![\d:.])/); return n && +n[1] > 12 ? m : a + (z ? ' from ' : ' at ') + t + (z || ''); }))
+  .replace(vaAskRe('^\\s*(?:please\\s+)?(?:set|make)\\s+an?\\s+(?=(?:meeting|appointment|appt)\\s+(?:for\\s+(?=(?:' + VA_ASK_D + ')))?(?:at\\s|from\\s|on\\s|' + VA_ASK_D + '\\s).*)'), m => (vaAskClock(s) || vaAskClock(s.replace(/\bfor\b/i, 'at')) ? '' : m)).replace(vaAskRe('^(\\s*(?:meeting|appointment|appt))\\s+for\\s+(?=(?:' + VA_ASK_D + ')(?:\\s|$))'), (m, a) => (vaAskClock(s) ? a + ' ' : m)));   // "Set a meeting at 3" is "Meeting"
+// "Priority A call the bank", "High priority call the bank": the letter first, with no pause
+const VA_PRI_FIRST = /^\s*(?:(?:an?|my|the)\s+)?(?:priority\s+([abc])|(high|medium|normal|lowest|low|top(?=\s+priority\s+[a-z]))\s+priority)\s*[,:;.\u2013\u2014-]*\s+(?:to\s+|is\s+to\s+)?(\S.*)$/i;
+function vaPriorityFirst(s) {
+  const m = String(s).match(VA_PRI_FIRST); if (!m || !(CLK_JOB.test(m[3]) || VA_FOR_PREP.test(m[3]) || VA_FOR_GO.test(m[3]) || VA_ASK_JOB.test(m[3]) || VA_TH_AT.test(m[3]) || /^(?:fix|water|mow|schedule|order|return|sort|replace|repair|book|talk|speak|invoice|back\s+up)\b/i.test(m[3])) || /\bpriority\b/i.test(m[3]) || /^\s*(?:(?:my|the|our)\s+top|top\s+priority\s+(?:is|today|for|this))\b/i.test(s) || !/\s/.test(m[3].trim())) return s;
+  return m[3].replace(/[\s.!]+$/, '') + ' as an ' + (m[1] || (/^(?:high|top)/i.test(m[2]) ? 'A' : /^low/i.test(m[2]) ? 'C' : 'B')).toUpperCase() + ' priority';
+}
+// a calendar entry has no letter, so the words come off its title
+function vaPriorityOff(s) {
+  if (!vaAskClock(s) || /\b(?:remind|reminder|tasks?|to-?\s?do|list|notes?|ideas?|goals?)\b/i.test(s)) return s; const c = s.match(VA_CAL_END); if (c) { const h = s.slice(0, c.index).replace(/[\s,]+$/, ''), y = vaPriorityOff(h); return y === h ? s : y + ' ' + c[0].replace(/^[\s,]+/, ''); }
+  return vaPriorityWords(s).replace(vaAskRe('[\\s,]+as\\s+an?\\s+[abc]\\s+priority(?=\\s*[.!]*$|\\s+(?:' + VA_ASK_D + '|at\\s|from\\s|by\\s))'), '');
+}
+// The same on the calendar: "Pack tonight for the 6 am flight" is tonight's job, not an appointment at 6
+function vaCalThing(s) {
+  if (/\b(?:remind|reminder|tasks?|to-?\s?do|list|notes?|idea|spent|paid|project|goal|habit|alarm)\b|\$/i.test(s)) return null; const c = s.match(VA_CAL_END), g = vaThing(c ? s.slice(0, c.index) : s, true); if (!g || g.things.length > 1 || !g.own || /^(?:at|by|in|every|each)\s/i.test(g.own) || !/^(?:for|about)$/.test(g.one.link) || (g.inPart && (g.at.sure || g.at.half))) return null;
+  const pt = (g.own.match(/\b(morning|afternoon|evening)\b/i) || [])[1], words = g.s.replace(g.own, /^(?:tonight|this\s)/i.test(g.own) ? g.own : pt && !g.s.trim().startsWith(g.own) ? 'in the ' + pt.toLowerCase() : ' ').replace(/^\s*,?\s*(?:to\s+)?/, '').replace(/\s{2,}/g, ' ').trim(); if (!(CLK_JOB.test(words) || VA_FOR_PREP.test(words) || VA_ASK_JOB.test(words)) || /^(?:call|phone|meet)\s+(?:with|about)\b/i.test(words) || vaAskClock(words)) return null;
+  if (c) return { go: () => vaTitled(clkName(g.back(words)), () => processVoice(g.s.replace(/zthing[a-j]\s*/gi, '').trim() + c[0])) };   // a calendar was named, so it's on that
+  return { go: () => vaTitled(clkName(g.back(words)), () => voiceCreateTask('Go ' + g.own, 'go ' + g.own.toLowerCase())) };
+}
+// The same line in a brain dump: when the AI took the thing's time for the job's, the day and time are put right, as when it's spoken
+function vaRemThingDump(data, q) {
+  const r = /\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(q) && vaRemThing(q), g = r && vaThing(q.replace(vaAskRe('^\\s*(' + VA_ASK_D + ')\\s*,?\\s+(?:please\\s+)?remind\\s+me\\s+(?=to\\s)'), 'Remind me $1 ')); if (!g || !g.at || !r.part) return;
+  const bare = t => clkName(String(t || '').replace(/^\s*remind\s+me\s+(?:to|about|that)\s+/i, '').replace(vaAskRe('\\b' + VA_TH_T, 'gi'), ' ').replace(vaAskRe('\\s+' + VA_ASK_D + '\\s*$'), '').replace(/\s{2,}/g, ' ').trim()).toLowerCase(), mins = v => +v.slice(0, 2) * 60 + +v.slice(3), a = (data.appointments || []).find(x => x && !x.allDay && x.timeStart && bare(x.title) === bare(r.text) && mins(x.timeStart) % 720 === g.at.m % 720);
+  if (!a) return; const m = r.when.getHours() * 60 + r.when.getMinutes(), len = a.timeEnd ? (mins(a.timeEnd) - mins(a.timeStart) + 1440) % 1440 : 0; a.title = clkName(r.text); if (m % 720 === g.at.m % 720 && g.inPart) return; a.date = dateKey(r.when); a.timeStart = vaAskHM(m); a.timeEnd = len ? vaAskHM((m + len) % 1440) : '';
+}
+// "Remind me every morning and evening to take the pill": one for each part of the day (brief 0443)
+function vaRemEachPlan(s) {
+  const PT = '(morning|afternoon|evening|night)', AT = '(?:\\s+at\\s+(' + VA_ASK_T + '))?', E = '((?:every|each)(?:\\s+(?:single|weekday|(?:sun|mon|tues|wednes|thurs|fri|satur)day))?)\\s+' + PT + AT + '\\s*(?:,\\s*)?(?:and|&)\\s+(?:every\\s+|each\\s+)?' + PT + AT, L = String(s).match(new RegExp('^\\s*' + VA_REM_LEAD + '\\b[\\s:,]*', 'i')); if (!L) return null;
+  const b = String(s).slice(L[0].length).replace(/[\s.!?]+$/, ''); let m = b.match(vaAskRe('^' + E + '\\s*,?\\s+((?:to|about|that)\\s+\\S.*)$')), job = m && m[6]; if (!m && (m = b.match(vaAskRe('^((?:to|about|that)\\s+\\S.*?)\\s+' + E + '$')))) { job = m[1]; m.splice(1, 1); } if (!m || m[2].toLowerCase() === m[4].toLowerCase() || /\bat\s+\d/i.test(job)) return null;
+  const now = new Date(), t2 = m[5], t1 = m[3] || (t2 && !/[ap]\.?\s?m\b|noon|midnight/i.test(t2) ? t2 : ''), out = [[m[2], t1], [m[4], t2]].map(([p, t]) => { const r = parseReminderVoice('Remind me ' + m[1] + ' ' + p + (t ? ' at ' + t : '') + ' ' + job); return r && r.part && r.when > now && r.text ? { text: clkName(vfpStopBack(r.text)), when: r.when, said: r.text } : null; });
+  return out.some(x => !x) || +out[0].when === +out[1].when ? null : out.sort((x, y) => x.when - y.when);
+}
+// "Remind me tonight and tomorrow morning to call Ann", "tonight to pack and tomorrow at 4 to leave": one for each
+function vaRemDayPlan(s) {
+  { const e = vaRemEachPlan(s); if (e) return e; }
+  const L = String(s).match(new RegExp('^\\s*' + VA_REM_LEAD + '\\b[\\s:,]*', 'i')); if (!L) return null; const b = String(s).slice(L[0].length).replace(/[\s.!?]+$/, ''), D = '(?:' + VA_ASK_D + '(?:\\s+at\\s+' + VA_ASK_T + ')?)', W = '(?:' + D + '|at\\s+' + VA_ASK_T + '(?:\\s+' + VA_ASK_D + ')?|in\\s+' + VA_REL + ')', AND = '(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)';
+  let m = b.match(vaAskRe('^(' + D + ')' + AND + '(' + D + ')\\s+((?:to|about)\\s+\\S.*)$')), at = m && !/\sat\s/i.test(m[1]) && (m[2].match(/\s+at\s.*$/i) || [''])[0], items = m && /\b(?:today|tonight|tomorrow|this\s+(?:morning|afternoon|evening))\b/i.test(m[1] + ' ' + m[2]) ? [[m[1] + (at || ''), m[3]], [m[2], m[3]]] : null;   // "Monday and Thursday" is one, as it was
+  if (!m && (m = b.match(vaAskRe('^(' + W + ')\\s+(to\\s+\\S.*?)' + AND + '(?:then\\s+)?(' + W + ')\\s+(to\\s+\\S.*)$')))) items = [[m[1], m[2]], [m[3], m[4]]]; if (!items) return null;
+  const now = new Date(), out = items.map(([w, t]) => { const r = parseReminderVoice('Remind me ' + (/^\d/.test(w) ? 'on ' : '') + w + ' ' + t); return r && (r.part || /^today$/i.test(w)) && r.when > now && r.text ? { text: clkName(r.text), when: r.when, said: r.text } : null; }); if (out.some(x => !x) || (+out[0].when === +out[1].when && out[0].text === out[1].text)) return null;
+  return out.sort((x, y) => x.when - y.when);
+}
+// the reminders sheet: "Tonight the flight is at 6 am", "In 10 to call Ann", with no "remind me"
+const VA_SHEET_WHEN = '(?:(?:every|each)\\s+(?:\\S+\\s+){1,4}?|next\\s+(?:week|month)\\s+|(?:at|by)\\s+(?:(?:half\\s+past|(?:a\\s+)?quarter\\s+(?:past|after|to|till?))\\s+)?' + VA_ASK_T + '\\s+(?:\\S+\\s+){0,5}?|on\\s+(?:\\S+\\s+){1,4}?|in\\s+(?:\\S+\\s+){1,4}?|before\\s+(?:\\S+\\s+){1,7}?|(?:' + VA_ASK_D + ')\\s+(?:\\S+\\s+){0,4}?)';
+const vaSheetSaid = s => (!/\bremind/i.test(s) && vaAskRe('^\\s*(?:about\\s|(?:' + VA_ASK_D + ')\\s+(?:the|my|our|his|her)\\s|in\\s+the\\s+(?:morning|afternoon|evening)\\s|' + VA_SHEET_WHEN + '(?:to|about|that|for|of)\\s)').test(s) ? 'Remind me ' + String(s).trim() : s);
 function parseReminderVoice(text) {
   CLK_DAYS.today = dateKey(new Date());
   text = clkEvery(vaApos(clkSlash(text), true).replace(new RegExp('((?:every|each)\\s+(?:single\\s+)?(?:morning|afternoon|evening|(?:week)?night)\\s+)(?:from|at)\\s+(' + VA_T + ')' + VA_TO + VA_T, 'i'), '$1at $2')).replace(new RegExp('^(\\s*' + VA_REM_LEAD + '\\s+)by\\s+(?=' + CLK_MONS + '\\s+\\d)', 'i'), '$1on ');   // brief 2016
@@ -19803,6 +20454,8 @@ function parseReminderVoice(text) {
   { const cash = String(text).match(/\$\s?\d[\d,]*(?:\.\d+)?/g); if (cash && cash.length < 10) { let i = 0; const x = parseReminderVoice(String(text).replace(/\$\s?\d[\d,]*(?:\.\d+)?/g, () => 'zcash' + 'abcdefghij'[i++])); return { ...x, text: x.text.replace(/zcash([a-j])/gi, (y, c) => cash[c.toLowerCase().charCodeAt(0) - 97]) }; } }   // brief 1327: "pay the $86.45 bill" isn't at 9:45
   text = vaRelSum(text);   // brief 1327: "in an hour and 10 minutes"
   { const bef = vaRemBefore(text); if (bef) return bef; }
+  text = String(text).replace(new RegExp('^(\\s*' + VA_REM_LEAD + '\\s+in\\s+(?:[5-9]|[1-5]\\d|five|ten|fifteen|twenty|thirty|forty[\\s-]five))(?=\\s+(?:to|about)\\s)', 'i'), '$1 minutes');   // "in 10 to call Ann"
+  if (!vaThingOff && !vaBeforeOff) { const g = vaRemThing(text); if (g) return g; }   // brief 1547: "tonight to pack for the 6 am flight"
   { const f = !vaBeforeOff && vaRemFor(text); if (f) { let x = parseReminderVoice(f.s); if (f.pm && x.part && dateKey(x.when) !== nowKey()) { const y = parseReminderVoice(f.s.replace(f.pm, f.pm + 'pm')); if (dateKey(y.when) === nowKey()) x = y; } if (x.part) return { ...x, text: f.tw && dateKey(x.when) === vaKeyPlus(nowKey(), 1) ? f.back(x.text).replace(/\s+tomorrow\b(?!['\u2019])/i, '') : f.back(x.text) }; } }   // brief 1327
   // brief 1701: "Sunday school" keeps its first word; "at 7 on Tuesdays to take out the trash" is "on Tuesdays at 7 to…", which every rule below reads
   { const n = vaDayNm(text); if (n) { const x = parseReminderVoice(vaDayNamed(text)); return { ...x, text: x.text.replace(/zdayname(?: night)?/i, n[0]) }; } }
@@ -19896,7 +20549,7 @@ function parseReminderVoice(text) {
   let atBare = t.match(/(?:\b(?:at|by)|^\s*(?:set\s+(?:an?\s+)?)?reminder\s+for)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b(\s+o'?\s*clock\b)?/i);
   // brief 2146: "to buy milk and eggs at 5" is their own time; only "to tell Dana the party is at 5" isn't
   const others = b => clkOthersFig(b) || (CLK_TELL.test(b.replace(CLK_LEAD, '')) && /['\u2019]s\s*$/.test(b)) || clkOthers(b.replace(CLK_LEAD, '').replace(CLK_TELL, 'do'));
-  if (atBare) { const b = t.slice(0, atBare.index), a = t.slice(atBare.index + atBare[0].length); if (!(+atBare[1] <= 12 || VA_HOURS[atBare[1]]) || others(b) || (!atBare[2] && (!clkEnds(a, true) || CLK_RANGE.test(a) || (CLK_LEVEL.test(b) && (/^\s*by\b/i.test(atBare[0]) || /\b(?:thermostat|oven|stove|burner|heat(?:er|ing)?|temp(?:erature)?|volume|price|rate|level|brightness|fan|a\/?c|speed|dial|limit|budget)\b/i.test(b)))))) atBare = null; }   // "change the air filter at 9" is a time; "set the oven at 4" isn't
+  if (atBare) { const b = t.slice(0, atBare.index), a = t.slice(atBare.index + atBare[0].length); if (!(+atBare[1] <= 12 || VA_HOURS[atBare[1]]) || others(b) || (!atBare[2] && (!clkEnds(a, true) || CLK_RANGE.test(a) || (CLK_LEVEL.test(b) && !/\b(?:on|off|up|down|to\s+\d+(?:\s*degrees)?)\s*$/i.test(b) && (/^\s*by\b/i.test(atBare[0]) || /\b(?:thermostat|oven|stove|burner|heat(?:er|ing)?|temp(?:erature)?|volume|price|rate|level|brightness|fan|a\/?c|speed|dial|limit|budget)\b/i.test(b)))))) atBare = null; }   // "change the air filter at 9" is a time; "set the oven at 4" isn't
   let atWord = t.match(/(?:\b(?:at|by|around|about|today|tonight|tomorrow|day)\s+)(noon|midday|midnight)\b/i);
   if (atWord && clkOthers(t.slice(0, atWord.index))) atWord = null;
   let clock = atMatch ? parseClock(atMatch[1]) : parseClock(t);
@@ -19965,9 +20618,9 @@ function parseReminderVoice(text) {
     .replace(!relTook && atWord && !atMatch ? /\s*\b(?:at\s+|by\s+|around\s+)?(?:noon|midday|midnight)\b/i : /$^/, '')
     .replace(/\b(at|by)\s+(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+o'?\s*clock\b/i, '')
     .replace(!relTook && atBare && !atMatch ? new RegExp('\\s*' + atBare[0].trim().replace(/\s+/g, '\\s+'), 'i') : /$^/, '')
-    .replace(/^\s*set\s+(?:a\s+|an\s+)?reminder\s*(?:to|for|that|about|:)?\s*/i, '')
+    .replace(/^\s*set\s+(?:a\s+|an\s+)?reminder\s*(?:(?:to|for|that|about)\b|:)?\s*/i, '')
     .replace(/^\s*remind\s+me\s+(?:(?:to|that|about)\b|:)?\s*/i, '')   // the whole word: "remind me tomorrow …" was kept as "morrow …"
-    .replace(/^\s*reminder\s*(?:to|for|:)?\s*/i, '')
+    .replace(/^\s*reminder\s*(?:(?:to|for)\b|:)?\s*/i, '')
     .replace(/\bin\s+(?:\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|half)\s*(?:minutes?|mins?|hours?|hrs?|days?)\b/gi, '')
     .replace(relWks ? new RegExp(relWks[0].replace(/\s+/g, '\\s+'), 'i') : relWkend ? new RegExp(relWkend[0].replace(/\s+/g, '\\s+'), 'i') : /$^/, '')
     .replace(/\bin\s+half\s+an?\s+hour\b/gi, '')
@@ -19982,6 +20635,7 @@ function parseReminderVoice(text) {
     .replace(/^\s*(to|that|about)\s+/i, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
+  clean = vaOnBack(text, clean); if (/\s(?:by|before)$/i.test(clean) && clock && !/\b(?:drop|stop|come|swing|go|pass|walk|drive|put|lay|set)(?:\s+\S+)?\s+by$/i.test(clean) && /\b(?:by|before)\s+(?:\d|noon|midday|midnight|half|quarter|[a-z]+\s*(?:o\b|thirty|fifteen|$))/i.test(String(text))) clean = clean.replace(/\s+(?:by|before)$/i, ''); clean = clean.replace(/^by\s+to\s+(\S)/i, (m, c) => c.toUpperCase());   // brief 0443
   if (nth) clean = clean.replace(/^[\s,;:.]+/, '');
   clean = vaEveryLast(vaPutBack(clean, remHeld));
   if (!clean || (part && /^remind\s+me$/i.test(clean))) clean = 'Reminder';
@@ -20023,6 +20677,7 @@ function vfpToastClearOfCards(tf) {
 }
 function showToast(msg, onTap) {
   if (vaToastHold) { vaToastHold.push([msg, onTap]); return; }   // brief 0343: said with its reminder, in one message
+  if (vfpSenHold) { vfpSenHold.push([msg, onTap]); return; }   // brief 1805: one message for all the sentences
   msg = vfpPlayWords(msg);   // 14 Dec 2026: Google Play app
   let t = document.getElementById('toast');
   const tf = document.getElementById('toast-float');
@@ -20039,7 +20694,7 @@ function showToast(msg, onTap) {
   t.style.pointerEvents = onTap ? 'auto' : '';
   t.style.cursor = onTap ? 'pointer' : '';
   t.classList.add('show');
-  t._vfpTimer = setTimeout(off, onTap || /\n/.test(msg) ? 6000 : 2800);   // brief 1852: two lines need the longer time
+  t._vfpTimer = setTimeout(off, /\n.*\n/.test(msg) ? 9000 : onTap || /\n/.test(msg) ? 6000 : 2800);   // brief 1852: two lines need the longer time
 }
 
 // ============================================================
@@ -22301,7 +22956,7 @@ async function vfpCalSeriesOps(o) {
   return ops;
 }
 function vfpCalEnqueue(op) {
-  op.qid = vfpUuid(); op.at = Date.now();
+  op.qid = vfpUuid(); op.at = Date.now(); if (vfpSenShared && op.op === 'add') vfpSenShared.push(op);
   const q = vfpCalQueue(); q.push(op); vfpCalQueueSave(q);
   vfpCalLast = op.group_id;
   vfpCalRender();
