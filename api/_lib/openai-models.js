@@ -18,7 +18,7 @@ export const MODELS = {
   voice: { now: 'gpt-transcribe', before: 'gpt-4o-mini-transcribe', beforeStops: '2027-02-26' },
 };
 // Change 'testers' to 'everyone' once Management has checked the new model (and Dave has OK'd the cost). One word each.
-export const OPEN_TO = { text: 'testers', voice: 'testers' };
+export const OPEN_TO = { text: 'everyone', voice: 'everyone' };
 
 const API = 'https://api.openai.com/v1/';
 // The first model's time before the second is asked, and the second's own. Both fit the routes' maxDuration (60 s).
