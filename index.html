@@ -445,19 +445,6 @@ html, body {
   padding: 20px 24px 16px;
   padding-top: calc(20px + env(safe-area-inset-top));
 }
-.onboard-step {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-.step-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgba(255,255,255,0.25);
-  transition: background 0.2s;
-}
-.step-dot.active { background: var(--orange); width: 18px; border-radius: 3px; }
 .onboard-title {
   font-family: var(--font-display);
   font-size: 26px;
@@ -492,8 +479,14 @@ html, body {
 }
 .ob-btn:hover { background: var(--orange-hover); color: var(--on-accent); }
 .ob-skip {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  background: none;
+  border: none;
+  font-family: var(--font);
   text-align: center;
-  margin-top: 12px;
+  margin-top: 4px;
   font-size: 13px;
   color: var(--text-light);
   cursor: pointer;
@@ -1693,8 +1686,6 @@ button.pm-box:hover { border-color: var(--orange); }
   justify-content: center;
 }
 .modal-overlay.open { display: flex; }
-body.vfp-buy-first .modal-overlay { z-index: 95; }   /* 27 Dec 2026 (brief 1139): a plan opened over a new account's quick-start (90) */
-body.vfp-buy-first #toast-float { z-index: 96; }
 .rem-alert { position: fixed; top: env(safe-area-inset-top); left: 0; right: 0; z-index: 100000; display: none; padding: 10px 12px; }
 .rem-alert.show { display: block; }
 .rem-alert-card { max-width: 520px; margin: 0 auto; background: var(--navy,#143a5a); color: var(--on-navy); border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.28); border-left: 4px solid var(--orange,#F2771A); padding: 12px 14px; }
@@ -2728,30 +2719,13 @@ a.modal-cta.course-join { display: block; text-align: center; text-decoration: n
      ============================================================ -->
 <div id="onboarding-screen">
   <div class="onboard-header">
-    <div class="onboard-step" id="ob-steps">
-      <div class="step-dot active"></div>
-      <div class="step-dot"></div>
-      <div class="step-dot"></div>
-    </div>
-    <div class="onboard-title" id="ob-title">Welcome to VoiceFirstPlanner</div>
-    <div class="onboard-sub" id="ob-sub">Let's take 2 minutes to set up your planner. We'll start with what matters most.</div>
+    <div class="onboard-title" id="ob-title">Choose your values</div>
+    <div class="onboard-sub" id="ob-sub">VoiceFirstPlanner<span class="vfp-tm">™</span> starts with what matters most. Choose up to 5 values that guide your life.</div>
   </div>
-  <div class="onboard-body" id="ob-body">
-    <p style="font-size:14px;color:var(--text-mid);margin-bottom:16px;line-height:1.6">VoiceFirstPlanner works differently to every other planner. We start with your <strong>values</strong> — not your calendar. Choose up to 5 values that guide your life:</p>
-    <div class="val-grid" id="ob-vals">
-      <div class="val-item" onclick="toggleVal(this,'Family')"><i class="ti ti-home"></i>Family</div>
-      <div class="val-item" onclick="toggleVal(this,'Integrity')"><i class="ti ti-shield-check"></i>Integrity</div>
-      <div class="val-item" onclick="toggleVal(this,'Growth')"><i class="ti ti-trending-up"></i>Growth</div>
-      <div class="val-item" onclick="toggleVal(this,'Health')"><i class="ti ti-heart-rate"></i>Health</div>
-      <div class="val-item" onclick="toggleVal(this,'Excellence')"><i class="ti ti-star"></i>Excellence</div>
-      <div class="val-item" onclick="toggleVal(this,'Service')"><i class="ti ti-users"></i>Service</div>
-      <div class="val-item" onclick="toggleVal(this,'Creativity')"><i class="ti ti-bulb"></i>Creativity</div>
-      <div class="val-item" onclick="toggleVal(this,'Learning')"><i class="ti ti-book"></i>Learning</div>
-    </div>
-  </div>
+  <div class="onboard-body" id="ob-body"></div>
   <div class="onboard-footer">
-    <button class="ob-btn" id="ob-next" onclick="nextOnboard()">Continue</button>
-    <div class="ob-skip" onclick="skipOnboarding()">Skip setup — I'll do this later</div>
+    <button class="ob-btn" id="ob-next" onclick="vfpStartValuesEnd(true)">Save</button>
+    <button type="button" class="ob-skip" onclick="vfpStartValuesEnd(false)">Skip</button>
   </div>
 </div>
 
@@ -3886,12 +3860,13 @@ body.pv #schedule-grid .appt-seg { --appt-under: var(--pv-paper); }
     .vt-head{background:var(--navy);padding:16px 18px 14px;position:relative;}
     .vt-eyebrow{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-on-navy-soft);font-weight:700;}
     .vt-title{font-family:var(--font-display);font-size:21px;line-height:1.15;margin-top:3px;color:var(--on-navy);}
-    .vt-skip{position:absolute;top:14px;right:14px;background:rgba(255,255,255,.14);border:none;color:var(--text-vt-skip);font-size:12px;font-weight:600;padding:6px 11px;border-radius:20px;cursor:pointer;}
+    .vt-skip{font-family:var(--font);position:absolute;top:14px;right:14px;background:rgba(255,255,255,.14);border:none;color:var(--text-vt-skip);font-size:12px;font-weight:600;padding:6px 11px;border-radius:20px;cursor:pointer;}
     .vt-dots{display:flex;gap:6px;margin-top:13px;}
     .vt-dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.28);transition:background .2s;}
     .vt-dot.on{background:var(--orange);}
     .vt-body{padding:18px;overflow-y:auto;}
     .vt-what{font-size:14px;color:var(--text-mid);line-height:1.55;margin-bottom:15px;}
+    .vt-practice{font-size:13px;font-weight:700;color:var(--navy);line-height:1.45;margin-bottom:10px;}
     .vt-saylabel{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-light);margin-bottom:7px;}
     .vt-say{background:var(--ice);border-left:4px solid var(--orange);border-radius:10px;padding:14px;font-size:18px;color:var(--navy);font-weight:700;line-height:1.35;}
     .vt-expect{font-size:12.5px;color:var(--text-light);margin-top:11px;line-height:1.5;}
@@ -4009,6 +3984,65 @@ body.pv #schedule-grid .appt-seg { --appt-under: var(--pv-paper); }
       .yv-grid{grid-template-columns:repeat(4,1fr);}
     }
   </style>
+  <!-- A NEW MEMBER'S FIRST QUESTION, AND THE QUICK-START OFFERED AFTER IT (28 Dec 2026, brief 0747) -->
+  <style>
+    #vfp-ai-modal{z-index:2100;}   /* the "may OpenAI hear this" sheet (iPhone and iPad app) opened behind a lesson (2000) */
+    body.vfp-start-on .modal-overlay{z-index:2100;}   /* any sheet that opens is over a new member's card, never behind it */
+    #first-start [data-for]{display:none;}
+    #first-start[data-part="ask"] [data-for="ask"],#first-start[data-part="made"] [data-for="made"]{display:block;}
+    #first-start .vt-title{padding-right:0;font-size:23px;line-height:1.2;}
+    #first-start[data-part="ask"] .vt-eyebrow{padding-right:64px;}
+    #first-start[data-part="ask"] .vt-title{margin-top:10px;}
+    #first-start .vt-eyebrow{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+    #first-start #fs-mic{position:sticky;bottom:0;}   /* on a short screen the microphone stays in sight and the words scroll under it */
+    #first-start .vt-skip{min-height:32px;}
+    #fs-title{outline:none;}
+    .fs-eg{font-size:15px;line-height:1.7;}
+    .fs-one{margin-bottom:14px;}
+    .fs-name{font-size:18px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;}
+    .fs-when{font-size:14px;font-weight:500;margin-top:5px;}
+    #first-start #fs-show{width:100%;}
+    #first-start .vt-type input{font-size:16px;}
+    .start-offer{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom) + var(--vfp-notice-h));margin:0 auto;max-width:440px;z-index:49;display:none;background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:0 10px 34px rgba(var(--navy-deep-rgb),0.3);padding:14px 16px;font-family:var(--font);}
+    .start-offer.show{display:block;}
+    .start-offer.up,body.pv .start-offer.up{bottom:auto;top:calc(12px + env(safe-area-inset-top));}
+    body.pv .start-offer{bottom:calc(64px + env(safe-area-inset-bottom) + var(--vfp-notice-h));}
+    .start-offer-q{font-size:15px;font-weight:700;color:var(--navy);line-height:1.35;margin-bottom:11px;}
+    .start-offer-row{display:flex;gap:10px;}
+    .start-offer-row button{flex:1;min-height:44px;border-radius:11px;font-family:var(--font);font-size:15px;font-weight:700;cursor:pointer;}
+    .start-offer-yes{border:none;background:var(--orange);color:var(--on-accent);}
+    .start-offer-no{border:1.5px solid var(--border);background:none;color:var(--navy);}
+    body.vfp-start-on #vfp-a2hs{display:none !important;}   /* Add to Home Screen waits until the card in front of it is answered */
+  </style>
+  <div class="vt-overlay" id="first-start" data-part="ask" role="dialog" aria-modal="true" aria-labelledby="fs-title">
+    <div class="vt-card">
+      <div class="vt-head">
+        <button class="vt-skip" data-for="ask" onclick="vfpStartSkip()">Skip</button>
+        <div class="vt-eyebrow" id="fs-eyebrow"></div>
+        <div class="vt-title" id="fs-title" tabindex="-1"></div>
+      </div>
+      <div class="vt-body">
+        <div data-for="ask">
+          <div class="vt-what">Say it the way you’d say it to a friend. It goes straight into your planner.</div>
+          <div class="vt-saylabel">For example</div>
+          <div class="vt-say fs-eg">“Dentist on Tuesday at 10am”<br>“Pick up the dry cleaning Friday”<br>“Remind me to call Mom at 6”</div>
+          <button class="vt-mic" id="fs-mic" onclick="vfpStartMic()"><i class="ti ti-microphone"></i><span id="fs-mic-text">Tap and speak</span></button>
+          <div class="vt-err" id="fs-err" role="alert"></div>
+          <div class="vt-alt"><button class="vt-altbtn" onclick="vfpStartType()">or type it instead</button></div>
+          <div class="vt-type" id="fs-type"><input id="fs-inp" aria-label="Type it here" placeholder="Type it here…" autocomplete="off" enterkeyhint="done" onkeydown="if(event.key==='Enter'){event.preventDefault();vfpStartRun()}"><button onclick="vfpStartRun()">Add</button></div>
+        </div>
+        <div data-for="made">
+          <div id="fs-list"></div>
+          <button class="vt-mic" style="margin-top:2px" onclick="vfpStartAgain()">Say another</button>
+        </div>
+      </div>
+      <div class="vt-foot" data-for="made"><button class="vt-next" id="fs-show" onclick="vfpStartShowMe()">Show me my day</button></div>
+    </div>
+  </div>
+  <div class="start-offer" id="start-offer" role="region" aria-label="Voice quick-start">
+    <div class="start-offer-q">Want to see what else you can say?</div>
+    <div class="start-offer-row"><button type="button" class="start-offer-yes" onclick="vfpStartOfferAnswer(true)">Show me</button><button type="button" class="start-offer-no" onclick="vfpStartOfferAnswer(false)">Not now</button></div>
+  </div>
   <div class="vt-overlay" id="voice-tut">
     <div class="vt-card">
       <div class="vt-head">
@@ -4018,6 +4052,7 @@ body.pv #schedule-grid .appt-seg { --appt-under: var(--pv-paper); }
         <div class="vt-dots" id="vt-dots"></div>
       </div>
       <div class="vt-body">
+        <div class="vt-practice" id="vt-practice">This is practice. Nothing you say here is saved.</div>
         <div class="vt-what" id="vt-what"></div>
         <div class="vt-saylabel">Tap the mic, then say</div>
         <div class="vt-say" id="vt-say"></div>
@@ -5189,9 +5224,11 @@ const STATE_KEYS = ['tasks','appointments','habits','habitLog','goals','bucket',
 STATE_KEYS.push('whatsNewSeen');
 STATE_KEYS.push('aiConsent');   // 25 Dec 2026 (brief 0441 §3): 'yes' once the member says OpenAI may have their voice and words (iPhone and iPad app)   // date of the newest "What's new" entry this person has tapped (8 Oct 2026)
 STATE_KEYS.push('calImportCleanedAt');   // when calendar rows brought in before the 3 Nov fix were cleaned (4 Nov 2026)
+STATE_KEYS.push('firstStart');   // 28 Dec 2026 (brief 0747): how far a new member's start has got; not there for anyone else
 STATE_KEYS.push('calImportRepeatsAt');   // when imported series were given their file's end and old extra repeats removed (7 Nov 2026)
 
 function serializeState() {
+  if (vtPracticeMode && vtSnapshot) return JSON.parse(JSON.stringify(vtSnapshot));   // 28 Dec 2026 (brief 0747): what's said in the lessons never reaches the saved planner, even if the page is closed part way
   const out = {};
   STATE_KEYS.forEach(k => {
     if (k === 'selectedValues') out[k] = [...state.selectedValues];
@@ -5262,6 +5299,7 @@ async function vfpMcpMark() {
   } catch (e) { /* offline: looked for again at the next sign-in */ }
 }
 async function vfpMcpPoll(now) {
+  if (vtPracticeMode) return;   // brief 0747: taken in when the lesson ends, or the lesson's end would put the planner back without it
   if (vfpMcpSeen == null || vfpMcpBusy || !sb || !authUserId || isDemo || (!now && document.visibilityState === 'hidden')) return;
   vfpMcpBusy = true;
   try {
@@ -5275,6 +5313,7 @@ async function vfpMcpPoll(now) {
     });
     if (n) {
       if (!Array.isArray(state.shoppingLists) || !state.shoppingLists.length) state.shoppingLists = [{ id: 'list_' + Date.now(), name: 'Shopping', items: [] }];
+      vfpSamplesTidy();   // brief 1122
       if (!state.shoppingLists.some(l => l.id === state.activeShopId)) state.activeShopId = state.shoppingLists[0].id;
       try { if (currentProject) currentProject = (state.projects || []).find(p => String(p.id) === String(currentProject.id)) || null; } catch (e) {}
       try { vfpCalInject(); } catch (e) {}
@@ -5410,6 +5449,7 @@ async function vfpReconnect() {
       const r = await loadState();
       if (r === null) return;
       try { renderAll(); } catch (e) {}
+      vfpStartArm(r, null); vfpStartGo(false);   // brief 0747: it hadn't answered at first, and it's a new account
     } else {
       // What's on screen is kept on this device first (changed here with no signal), then the planner is loaded:
       // loadState puts this device's changes back on top when it should, with Claude's changes made since taken in,
@@ -5503,6 +5543,7 @@ async function vfpSaveRow() {
       // Saved since this app last read it (by Claude, or this account elsewhere): see when, take Claude's changes in, again.
       const now = await sb.from('planner_state').select('updated_at').eq('user_id', authUserId).maybeSingle();
       if (now.error) return { error: now.error };
+      if (vtPracticeMode) return { error: { message: 'saved after the lesson' } };   // brief 0747: Claude's change is taken in first, and that waits for the lesson's end
       vfpSavedAt = (now.data && now.data.updated_at) || null;
       await vfpMcpCatchUp();
       continue;
@@ -5611,13 +5652,7 @@ async function restoreSession() {
   // W7: it didn't load and nothing is kept on this device, with no signal: the "No signal right now" page, as before.
   if (hasPlan === null && vfpNoSignal()) { location.replace('/offline.html#app'); return; }
   if (vfpFromDevice) vfpOfflineBar(true);
-  // Sign in with Apple (1 Oct): a first-time Apple user (no saved planner yet) runs onboarding,
-  // exactly as a new email account does after signUp(). Email accounts are unchanged.
-  if (hasPlan === false && (signedInWithApple(session.user) || signedInWithProvider(session.user, 'google'))) {
-    document.getElementById('auth-screen').style.display = 'none';
-    vfpStartNew();
-    return;
-  }
+  vfpStartArm(hasPlan, session.user);   // brief 0747: a brand-new account, however it signed up
   launchApp();
 }
 
@@ -6067,6 +6102,7 @@ const DEFAULT_GOALS = [
 // user therefore has the demo (1) and can create one of their own (2); the wall lands
 // on the third. Keeping the demo in the count is what makes L9's "2 projects" true in
 // every case — including for a user who deletes the demo.
+// 28 Dec 2026 (brief 1122): on a new account the untouched demo goes first, so both are the member's own (vfpSamplesOff).
 const FREE_PROJECT_LIMIT = 2;
 
 // Free-tier caps, CORE BLOCK v22 (LOCKED 15 Jul): 5 tasks/day, 4 habits, 2 projects,
@@ -6179,6 +6215,71 @@ let state = {
   iconIdx: 0,
   reminders: [],
 };
+
+// ============================================================
+// OUR SAMPLES MAKE WAY (28 Dec 2026, brief 1122)
+// A new planner opens with samples of ours in it. For a new account (one with firstStart, brief 0747), our samples of a kind go
+// when the member adds their own first of that kind, before the free plan's limit is counted: so 3 goals, 4 habits and 2
+// projects are all theirs. Only a sample exactly as we made it goes. One they've ticked, changed, added to or linked is theirs:
+// it stays, and it counts. Values and the starting role aren't touched. Nothing said in a lesson takes a sample away.
+// · vfpSamplesOff(kind, ...) is called by everything that adds one, just before its limit. What Claude adds comes in through
+//   vfpSamplesTidy(), as it arrives and when the planner opens.
+// · An account without firstStart is never looked at.
+// ============================================================
+const VFP_SAMPLES = JSON.parse(JSON.stringify({ tasks: state.tasks, notes: state.notes, goals: state.goals, bucket: state.bucket, habits: state.habits, projects: state.projects, shopping: state.shoppingLists[0].items, happened: state.happenedLog }));   // as made, before anything is loaded
+// The same whatever order the fields come back in from the saved copy
+const vfpSmpFlat = v => (Array.isArray(v) ? v.map(vfpSmpFlat) : v && typeof v === 'object' ? Object.keys(v).sort().map(k => [k, vfpSmpFlat(v[k])]) : v);
+const vfpSmpSame = (a, b) => JSON.stringify(vfpSmpFlat(a)) === JSON.stringify(vfpSmpFlat(b));
+const vfpSmpOf = (kind, x) => (kind === 'happened' ? VFP_SAMPLES.happened.find(s => s.text === x.text) : VFP_SAMPLES[kind].find(s => s.id === x.id));
+// The sample project's target is 60 days from the day the planner was first opened. The start's own time says which day that was. The
+// iPhone app keeps no times (brief 1255), so there it's read from our sample lines in What actually happened, which are dated the one and
+// two days before it; when those have gone, from the member's own first item or line, or the day the account was made. Not known: the project is theirs, and stays
+function vfpSmpDays() {
+  const seen = Date.parse((state.firstStart || {}).seen || ''); if (seen) return [seen];
+  for (const x of state.happenedLog || []) { const i = VFP_SAMPLES.happened.findIndex(s => s.text === x.text), d = i < 0 ? NaN : Date.parse(x.date + 'T12:00:00'); if (d) return [d + (i + 1) * 864e5]; }
+  const made = Date.parse((vfpStartUser || {}).created_at || ''), first = ['tasks', 'appointments', 'notes', 'reminders', 'goals', 'habits', 'bucket'].flatMap(k => (state[k] || []).map(x => +(x && x.id))).concat((state.happenedLog || []).map(x => Date.parse(x.date + 'T12:00:00'))).filter(n => n > 1.7e12 && n <= Date.now() + 864e5);
+  return [made, first.length ? Math.min(...first) : NaN].filter(Boolean);
+}
+const vfpSmpTarget = dk => !!dk && vfpSmpDays().some(at => Math.abs((new Date(dk + 'T12:00:00') - at) / 864e5 - 60) < 2);
+// Ours, and exactly as we made it
+function vfpSmpOurs(kind, x) {
+  const s = x && vfpSmpOf(kind, x); if (!s) return false;
+  if (kind === 'happened') return true;
+  const id = String(x.id), linked = (list, key) => (list || []).some(y => y && y[key] != null && String(y[key]) === id);
+  if (kind === 'projects') {
+    if (!vfpSmpTarget(x.target) || linked(state.tasks, 'projId')) return false;
+    return vfpSmpSame(projSync(JSON.parse(JSON.stringify({ ...s, target: '' }))), projSync({ ...JSON.parse(JSON.stringify(x)), target: '' }));
+  }
+  if (!vfpSmpSame(s, x)) return false;
+  if (kind === 'tasks' || kind === 'notes') {
+    const type = kind === 'tasks' ? 'task' : 'note';
+    if ((state.reminders || []).some(r => r && r.link && r.link.type === type && String(r.link.id) === id)) return false;
+    if (kind === 'notes' && linked(state.tasks, 'noteId')) return false;
+  }
+  if (kind === 'habits') { const day = new RegExp('^w\\d{4}-\\d\\d-\\d\\d-' + id + '-\\d$'); if (Object.keys(state.habitLog || {}).some(k => state.habitLog[k] && day.test(k))) return false; }
+  return true;
+}
+const VFP_SMP_KEY = { happened: 'happenedLog' };
+const vfpSmpLists = kind => (kind === 'shopping' ? (state.shoppingLists || []).map(l => [l, 'items']) : [[state, VFP_SMP_KEY[kind] || kind]]);
+const vfpSmpOn = () => !!state.firstStart && !vtPracticeMode && !isDemo;
+// How many of a kind they hold, for a limit that's looked at before anything is added
+function vfpHeld(kind) { return vfpSmpLists(kind).reduce((n, [o, k]) => n + (o[k] || []).filter(x => !(vfpSmpOn() && vfpSmpOurs(kind, x))).length, 0); }
+// Takes our samples of these kinds away. Gives back a way to undo it, for a save that fails
+function vfpSamplesOff(...kinds) {
+  const back = []; if (!vfpSmpOn()) return () => {};
+  for (const kind of kinds) for (const [o, k] of vfpSmpLists(kind)) {
+    const was = o[k] || [], now = was.filter(x => !vfpSmpOurs(kind, x)); if (now.length === was.length) continue;
+    const gone = was.filter(x => !now.includes(x)); o[k] = now; back.push(() => { o[k] = gone.concat(o[k] || []); });
+    if (kind === 'projects' && gone.includes(currentProject)) { currentProject = null; try { closeDetail(); } catch (e) {} }
+    try { ({ tasks: () => { renderTasks(); renderCalStrip(); }, notes: renderNotes, goals: renderGoals, bucket: renderBucket, habits: renderHabits, projects: renderProjects, shopping: renderShopping, happened: renderHappened })[kind](); } catch (e) {}
+  }
+  return () => back.forEach(f => f());
+}
+// Something of theirs is there already (Claude added it, or it was there before this came in): our samples of that kind go
+function vfpSamplesTidy() {
+  if (!vfpSmpOn()) return;
+  for (const kind of Object.keys(VFP_SAMPLES)) if (vfpSmpLists(kind).some(([o, k]) => (o[k] || []).some(x => x && !vfpSmpOf(kind, x)))) vfpSamplesOff(kind);
+}
 
 let currentProject = null;
 let pendingRecurDelete = null;   // { id, seriesId, date } while the recurring-delete modal is open
@@ -6362,7 +6463,7 @@ async function signIn() {
   vfpSignupCheck();   // a new account's first session: its source, and CompleteRegistration once (only after Accept)
   state.user = { name: data.user.user_metadata?.name || email.split('@')[0], email };
   authMsg('');
-  await loadState();
+  vfpStartArm(await loadState(), data.user);
   launchApp();
 }
 
@@ -6373,8 +6474,8 @@ async function signUp() {
   if (!name || !email || !pw) { showToast('Please fill in all fields'); return; }
   if (!sb) {  // local mode
     state.user = { name, email };
-    document.getElementById('auth-screen').style.display = 'none';
-    startOnboarding();
+    state.firstStart = { step: 'ask' };
+    launchApp();
     return;
   }
   authMsg('Creating your account…');
@@ -6395,8 +6496,8 @@ async function signUp() {
   vfpSignupCheck();   // signed in at once (no email check): CompleteRegistration once (only after Accept)
   state.user = { name, email };
   authMsg('');
-  document.getElementById('auth-screen').style.display = 'none';
-  vfpStartNew();
+  vfpStartArm(false, data.user);
+  launchApp();
 }
 
 async function signInApple() {
@@ -6647,7 +6748,7 @@ async function signOut() {
 
 function launchApp() {
   try { vfpDeleteDecide(); } catch (e) {}   // 14 Dec 2026: ?delete-account=1
-  document.body.classList.remove('vfp-buy-first');
+  const startLink = !!state.firstStart && vfpStartLinkHeld();   // brief 0747: read before the links below are used up
   try { vfpBuyDecide(); } catch (e) {}   // 30 Nov 2026: a ?buy= plan link held on this device (read before the screens change)
   if (vfpPwRecovery) setTimeout(vfpOpenNewPw, 0);   // 25 Nov 2026: signed in by a reset link: ask for the new password
   document.getElementById('auth-screen').style.display = 'none';
@@ -6658,6 +6759,7 @@ function launchApp() {
   document.getElementById('set-name').textContent = state.user?.name || 'User';
   document.getElementById('set-email').textContent = state.user?.email || '';
   if (sb && !isDemo && authUserId) { vfpMarkSignedIn(true); setTimeout(() => vfpCheckSession(true), 1500); }
+  vfpSamplesTidy();      // brief 1122: what Claude added while the app was closed
   checkCarryForward();   // roll incomplete past tasks to today AFTER saved state has loaded
   sweepMissedReminders(); // Stage 2 addendum: report anything that fell due while the app was closed
   backfillRecurRules();  // Stage 1: build missing series rules from stored rows — additive only
@@ -6672,62 +6774,226 @@ function launchApp() {
   loadEntitlement().then(() => { try { vfpBuyEntRead(); } catch (e) {} try { loadBudget(); } catch (e) { console.warn('budget', e); } try { vfpBfStart(); } catch (e) {} });
   vfpGroupsStart();      // Groups step 1: the Settings section (plan members only) and any invite link held
   handleCheckoutReturn();
+  vfpStartGo(startLink);   // 28 Dec 2026 (brief 0747): a new member's first question, or the step after it
 }
 
 // ============================================================
-// ONBOARDING
+// A NEW MEMBER'S START (28 Dec 2026, brief 0747)
+// A brand-new account, by email, Apple or Google, meets one question over its own planner: "What's one thing you have on
+// this week?" What's said or typed goes through the same reading, and the same free limits, as the main microphone, and it
+// stays. "Show me my day" opens where it landed, then the quick-start is offered, once. The values screen comes by itself, the
+// next time they come to the daily page after that.
+// · Who: an account with no saved planner, made after VFP_START_FROM (an Apple or Google account with no saved planner met
+//   the old set-up whenever it was made, so it meets this). Everyone else has no state.firstStart, and none of this runs.
+// · state.firstStart goes with the planner, so it carries on where it was on another device: { step, and the time each thing
+//   first happened: seen, kept, skipped, offered, lessons, lessonsDone, notNow, valuesSeen, valuesDone, valuesSkipped }, and
+//   things, how many were kept. Times and a number only, never a word they said.
+// · In the iPhone and iPad app (brief 1255) it's { step }, and kept: true once something of theirs went in. No times and no number,
+//   so the App Store's "no usage data" stays true. window.VFP_IOS is that app; VFP_IOS by itself is any Apple device, Safari too.
+// · A plan link, an invite, a share link or a return from paying opens first; the question waits until it's closed.
 // ============================================================
-const OB_STEPS = [
-  {
-    title: 'Choose your values',
-    sub: 'VoiceFirstPlanner™ starts with what matters most. Choose up to 5 values that guide your life.',
-    render: renderObValues,
-    next: 'Continue to life roles'
-  },
-  {
-    title: 'Your life roles',
-    sub: 'What roles do you play? These connect your daily tasks to your bigger picture.',
-    render: renderObRoles,
-    next: 'Continue to voice setup'
-  },
-  {
-    title: 'Your first voice command',
-    sub: 'VoiceFirstPlanner™ is built around your voice. Try saying something to add your first task.',
-    render: renderObVoice,
-    next: 'Start planning my day'
-  }
-];
-
-let obStep = 0;
-
-// Plain text for the screen, with any ™ shown as the app's raised mark (.vfp-tm).
-function vfpTmHtml(s) {
-  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/™/g, '<span class="vfp-tm">™</span>');
+const VFP_START_FROM = Date.parse('2026-12-27T20:24:00Z');   // 09:24 NZ, 28 Dec 2026: an account made before this sees no change
+let vfpStartUser = null, vfpStartTimer = null, vfpStartHold = null, vfpStartOps = null, vfpStartItems = [], vfpStartTyped = false, vfpStartRow = null;
+const vfpStartEl = id => document.getElementById(id);
+function vfpStartArm(hasPlan, user) {
+  if (user) vfpStartUser = user;
+  if (hasPlan !== false || isDemo || state.firstStart) return;
+  const u = vfpStartUser || {};
+  if (signedInWithApple(u) || signedInWithProvider(u, 'google') || Date.parse(u.created_at || '') >= VFP_START_FROM) state.firstStart = { step: 'ask' };
 }
-
-function startOnboarding() {
-  const os = document.getElementById('onboarding-screen');
-  os.style.display = 'flex';
-  try { vfpFitScreen(); } catch (e) {}   // 24 Dec 2026 (brief 0927): a new account's first screen at its own size
-  renderObStep();
+function vfpStartMark(key, step) {
+  const f = state.firstStart; if (!f) return;
+  if (window.VFP_IOS) { if (key === 'kept' && !f.kept) f.kept = true; }   // the app needs this one: Skip after something went in shows them their day
+  else if (key && !f[key]) f[key] = new Date().toISOString();
+  if (step) f.step = step;
+  try { persistNow(); } catch (e) {}
 }
-
-function renderObStep() {
-  const s = OB_STEPS[obStep];
-  document.getElementById('ob-title').textContent = s.title;
-  document.getElementById('ob-sub').innerHTML = vfpTmHtml(s.sub);
-  document.getElementById('ob-next').textContent = s.next;
-  const dots = document.getElementById('ob-steps').querySelectorAll('.step-dot');
-  dots.forEach((d, i) => { d.className = 'step-dot' + (i === obStep ? ' active' : ''); });
-  s.render();
+// Something of the member's own is open: a sheet, Settings, a lesson, a reminder card, or the microphone
+const vfpStartBusy = () => voiceActive || !!document.querySelector('.modal-overlay.open, .settings-overlay.open, .vt-overlay.show, .rem-alert.show');
+const vfpStartLinkHeld = () => !!(vfpBuyHeld() || vfpBuyBehind() || new URLSearchParams(location.search).has('checkout'));
+const vfpStartOnDaily = () => { const s = vfpStartEl('sec-daily'); return !!s && s.classList.contains('active'); };
+// Runs go() once nothing is open for `quiet` looks in a row (five a second). link: what the link opens has to have been read first.
+function vfpStartWhenClear(go, quiet, link) {
+  clearInterval(vfpStartTimer);
+  let n = 0, clear = 0;
+  vfpStartTimer = setInterval(() => {
+    n++;
+    const read = !link || (vfpBuyEntIn && vfpBuyShopIn && !vfpBuyGo) || n > 60;   // 12 seconds at most
+    clear = read && !vfpStartBusy() ? clear + 1 : 0;
+    if (clear < quiet) return;
+    clearInterval(vfpStartTimer); vfpStartTimer = null;
+    go();
+  }, 200);
+}
+// From launchApp, last: carries on from the step this account had reached
+function vfpStartGo(link) {
+  const f = state.firstStart; if (!f || isDemo) return;
+  if (f.step === 'ask') { if (link || vfpStartBusy()) vfpStartWhenClear(vfpStartAsk, link ? 7 : 2, link); else vfpStartAsk(); }
+  else if (f.step === 'offer') vfpStartWhenClear(vfpStartOffer, 3, link);
+  else if (f.step === 'values' && vfpStartOnDaily()) vfpStartWhenClear(vfpStartValues, 3, link);
+}
+function vfpStartShow(part) {
+  const o = vfpStartEl('first-start'); if (!o) return;
+  o.dataset.part = part; o.classList.add('show'); document.body.classList.add('vfp-start-on');
+  vfpStartEl('fs-eyebrow').textContent = part === 'ask' ? 'Your first one' : 'Heard: \u201c' + (o.dataset.heard || '') + '\u201d';
+  vfpStartEl('fs-title').textContent = part === 'ask' ? 'What\u2019s one thing you have on this week?' : 'It\u2019s in your planner';
+  o.querySelector('.vt-body').scrollTop = 0;
+  try { vfpStartEl('fs-title').focus({ preventScroll: true }); } catch (e) {}   // VoiceOver reads the card, not the page behind it
+}
+function vfpStartHide() { vfpStartEl('first-start').classList.remove('show'); document.body.classList.remove('vfp-start-on'); }
+function vfpStartAsk() {
+  if (!state.firstStart) return;
+  vfpStartErr(''); vfpStartMicText('Tap and speak'); vfpStartEl('fs-inp').value = '';
+  vfpStartEl('fs-type').classList.toggle('show', vfpStartTyped);
+  vfpStartShow('ask'); vfpStartMark('seen');
+}
+function vfpStartMicText(t) { vfpStartEl('fs-mic-text').textContent = t; vfpStartEl('fs-mic').classList.toggle('listening', /^Listening/.test(t)); }
+function vfpStartErr(t) { const e = vfpStartEl('fs-err'); e.textContent = t; e.classList.toggle('show', !!t); }
+function vfpStartType(open) {
+  const b = vfpStartEl('fs-type'), on = open === true || !b.classList.contains('show');
+  b.classList.toggle('show', on); if (on) { try { vfpStartEl('fs-inp').focus(); } catch (e) {} }
+}
+function vfpStartMic() {
+  if (voiceActive) { stopRecording(); return; }
+  vfpStartErr(''); vfpStartHold = [];
+  startRecording(
+    text => { vfpStartTyped = false; vfpStartHear(text, true); },
+    () => vfpStartMicText('Listening\u2026 tap to finish'),
+    () => vfpStartMicText('Got it \u2014 one moment\u2026'),
+    why => {   // the app's own message, in the card and not over it, with the way that always works
+      const said = (vfpStartHold || []).map(x => String(x[0])).pop() || ''; vfpStartHold = null;
+      vfpStartMicText('Tap and speak');
+      if (why === 'consent') return;   // "Not now" on the iPhone app's sheet: no message, as everywhere
+      vfpStartErr((said || 'Didn\u2019t catch that') + '. Or type it below.'); vfpStartType(true);
+    });
+}
+function vfpStartRun() { const v = vfpStartEl('fs-inp').value.trim(); if (!v || voiceActive) return; vfpStartTyped = true; vfpStartHear(v, false); }
+const vfpStartOpen = () => [...document.querySelectorAll('.modal-overlay.open')];
+// everything a line can change, to tell "nothing went in" from a move, a tick or an amount
+const vfpStartAll = () => { const o = {}; for (const k of ['tasks', 'appointments', 'reminders', 'notes', 'goals', 'bucket', 'habits', 'habitLog', 'values', 'roles', 'projects', 'shoppingLists', 'focusByDate', 'reflections', 'happenedLog', 'recurRules']) o[k] = state[k]; return JSON.stringify([o, budget && budget.live, budget && budget.lines]); };
+const VFP_START_EMPTY = /^[\s"'\u201c\u2018]*(?:(?:um+|uh+|er+m*|hmm+|oh|ok(?:ay)?|so|well|yes|yeah|no|nope|nothing|hi|hey|hello|there|test(?:ing)?|one\s+two(?:\s+three)?|you|bye(?:[\s-]bye)?|good\s*bye|(?:many\s+)?thanks|thank\s+you|(?:very|so)\s+much|for\s+(?:watching|listening)|i\s+don['\u2019]?t\s+know|not\s+(?:sure|much|really))[\s.,!?"'\u201d\u2019\u2026-]*)+$/i;
+function vfpStartHear(text, heard) {
+  const was = vfpSenLook(), all = vfpStartAll(), open = vfpStartOpen();
+  vfpStartHold = []; vfpStartOps = [];
+  // a lone "?", a hello, or the "Thank you." a silent recording can come back as, isn't something they have on
+  const empty = !/[a-z0-9\u00c0-\uffff]/i.test(String(text).replace(/[\u2010-\u206f\u3000-\u303f]/g, '')) || VFP_START_EMPTY.test(text);
+  try { if (empty) { /* nothing to put in */ } else if (heard) vfpSayHeard(text); else processVoice(text); } catch (e) { console.warn('first question:', e.message); }
+  const done = () => {
+    const said = (vfpStartHold || []).map(x => String(x[0])), ops = vfpStartOps || []; vfpStartHold = vfpStartOps = null;
+    vfpStartMicText('Tap and speak');
+    let items = vfpStartMade(was, ops);
+    if (!items.length && vfpStartAll() !== all) items = [{ what: 'Done', name: said.pop() || String(text), when: '', go: () => {} }];   // moved, ticked or changed: the app's own words for it
+    if (!items.length) {
+      const limit = said.find(x => /free plan/i.test(x));
+      vfpStartShow('ask'); vfpStartErr(limit || 'That didn\u2019t go in. Try a thing and a day, like \u201cDentist on Tuesday at 10am\u201d.');
+      if (!heard) vfpStartType(true);
+      return;
+    }
+    vfpStartItems = items;
+    const f = state.firstStart || {}; if (!window.VFP_IOS) f.things = (f.things || 0) + items.length;
+    vfpStartEl('first-start').dataset.heard = String(text).trim().replace(/[.\s]+$/, m => (VFP_STOP_KEEP.test(String(text).trim()) ? m : ''));
+    vfpStartEl('fs-list').innerHTML = items.map(x => '<div class="vt-saylabel">' + calEsc(x.what) + '</div><div class="vt-say fs-one"><div class="fs-name">' + calEsc(x.name) + '</div>' + (x.when ? '<div class="fs-when">' + calEsc(x.when) + '</div>' : '') + '</div>').join('');
+    vfpStartEl('fs-show').textContent = items[0].page ? 'Show me' : 'Show me my day';
+    vfpStartShow('made'); vfpStartMark('kept');
+  };
+  // It opened a sheet of its own (which project, an amount for the budget, a plan's limit): that comes first, then this
+  if (vfpStartOpen().some(e => !open.includes(e))) { vfpStartHide(); vfpStartHold.through = true; vfpStartWhenClear(done, 2); } else done();
+}
+const vfpStartDay = (k, o) => new Date(k + 'T12:00:00').toLocaleDateString(VFP_DATE_LOCALE, o || { weekday: 'long', month: 'long', day: 'numeric' });
+// "10 to 11am", "11:30am to 12:30pm"
+function vfpStartTimes(a, b) {
+  const s = m => fmt12(m).replace(':00', ''), x = s(a), y = b ? s(b) : '';
+  return !y || y === x ? x : (x.slice(-2) === y.slice(-2) ? x.slice(0, -2) : x) + ' to ' + y;
+}
+// What the line made, from the planner itself, each with where it is
+function vfpStartMade(was, ops) {
+  const out = [], fresh = k => (state[k] || []).filter(x => !(x && x.shared) && !was[k].has(x)), nm = x => (typeof x === 'string' ? x : x.name || x.text || x.title || ''), seen = new Set();
+  const appt = (a, day) => ({ what: 'Appointment added', name: a.title, go: () => vfpStartToDay(day, a.title, 'appt'), when: (r => (r ? (r === 'weekly' ? 'Every ' + vfpStartDay(day, { weekday: 'long' }) : r === 'daily' ? 'Every day' : r === 'weekdays' ? 'Every weekday' : 'Repeats') + ', from ' + vfpStartDay(day, { month: 'long', day: 'numeric' }) : vfpStartDay(day)))(a.recurType || a.repeat) + ', ' + (a.timeStart ? vfpStartTimes(a.timeStart, a.timeEnd) : 'all day') });
+  for (const a of fresh('appointments').sort((x, y) => String(x.date).localeCompare(String(y.date)))) { if (a.seriesId) { if (seen.has(a.seriesId)) continue; seen.add(a.seriesId); } out.push(appt(a, a.date)); }
+  for (const o of ops) if (o.event) out.push(appt(o.event, o.event.date)); else out.push({ what: 'Added to your group\u2019s list', name: o.text || '', when: '', page: 1, go: () => showTab('shopping') });
+  for (const t of fresh('tasks')) { const day = t.date || nowKey(); out.push({ what: 'Task added', name: t.text, when: vfpStartDay(day), go: () => vfpStartToDay(day, t.text, 'task') }); }
+  for (const r of fresh('reminders')) { const d = new Date(r.whenMs), day = dateKey(d); out.push({ what: 'Reminder added', name: r.text, when: vfpStartDay(day) + ', ' + vfpStartTimes(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')), go: () => vfpStartToDay(day, r, 'reminder') }); }
+  const page = (what, name, tab, list, pre) => out.push({ what, name, when: '', page: 1, go: () => { if (pre) pre(); showTab(tab); vfpStartFind(list, name); } });
+  for (const n of fresh('notes')) page('Note added', n.body || n.title || '', 'notes', '#notes-list .note-card', () => { notesFilter = 'all'; if (document.body.classList.contains('pv')) openDayInDaily(nowKey()); renderNotes(); });
+  for (const l of state.shoppingLists || []) for (const i of l.items || []) if (!was.shop.has(i)) page('Added to ' + (l.name || 'Shopping'), nm(i), 'shopping', '#shopping-list .task-row', () => { state.activeShopId = l.id; renderShopping(); });
+  for (const g of fresh('goals')) page('Goal added', nm(g), 'goals', '#goals-list .goal-item');
+  for (const b of fresh('bucket')) page('Added to your bucket list', nm(b), 'bucket', '#bucket-list .task-row');
+  for (const p of fresh('projects')) page('Project added', nm(p), 'projects', '#proj-list > *');
+  for (const h of fresh('habits')) page('Habit added', nm(h), 'habits', '#habit-grid .habit-row');
+  for (const v of fresh('values')) page('Value added', nm(v), 'values', '#sec-values .val-chip');
+  for (const r of fresh('roles')) page('Role added', nm(r), 'values', '#roles-list > *');
+  if (JSON.stringify(state.focusByDate || {}) !== was.focus) { const f = JSON.parse(was.focus), k = Object.keys(state.focusByDate).find(d => state.focusByDate[d] !== f[d]); if (k) out.push({ what: 'Daily focus set', name: String(state.focusByDate[k]), when: vfpStartDay(k), go: () => vfpStartToDay(k, '', 'focus') }); }
+  if (JSON.stringify(state.habitLog || {}) !== was.log) { const o = JSON.parse(was.log), k = Object.keys(state.habitLog).find(x => state.habitLog[x] && !o[x]), h = k && state.habits.find(x => k.includes('-' + x.id + '-')); out.push({ what: 'Habit ticked', name: h ? h.name : 'Today', when: '', page: 1, go: () => { showTab('habits'); if (h) vfpStartFind('#habit-grid .habit-row', h.name); } }); }
+  return out;
+}
+// The row that holds it, brought to the middle of the screen
+function vfpStartFind(rows, name) {
+  setTimeout(() => {
+    const flat = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(), want = flat(name);
+    let el = null;   // the first of the places it's drawn in
+    for (const r of [].concat(rows)) if (!el) el = [...document.querySelectorAll(r)].filter(e => e.getClientRects().length).find(e => !want || flat(e.title).startsWith(want) || flat(e.textContent).includes(want));
+    if (el) el.scrollIntoView({ block: 'center' });
+    vfpStartRow = el;
+  }, 80);
+}
+function vfpStartToDay(day, what, kind) {
+  openDayInDaily(day);
+  if (kind === 'reminder') { openReminders(); vfpStartFind('#reminder-list .task-row', what.text); return; }   // reminders are kept behind the bell: that day, with the sheet open on it
+  vfpStartFind(kind === 'task' ? '#task-list .task-row' : kind === 'focus' ? '#focus-input' : ['#schedule-grid .appt-seg[title]', '#schedule-grid .sched-allday-item', '#appt-list > *'], kind === 'focus' ? '' : what);
+}
+function vfpStartAgain() {
+  vfpStartAsk();
+  if (vfpStartTyped) vfpStartType(true); else vfpStartMic();
+}
+function vfpStartShowMe() {
+  const x = vfpStartItems[0];
+  vfpStartHide(); vfpStartMark(null, 'offer');
+  if (x) x.go();
+  vfpStartWhenClear(vfpStartOffer, 4);
+}
+function vfpStartSkip() {
+  if (voiceActive) { try { stopRecording(); } catch (e) {} }
+  if ((state.firstStart || {}).kept) return vfpStartShowMe();   // something is in already: Skip only leaves the question
+  vfpStartHide(); vfpStartMark('skipped', 'offer');
+  vfpStartWhenClear(vfpStartOffer, 4);
+}
+// The quick-start, offered once, along the foot of the screen, and never over their entry
+function vfpStartOffer() {
+  if (!state.firstStart || state.firstStart.step !== 'offer') return;
+  const o = vfpStartEl('start-offer'); o.classList.remove('up'); o.classList.add('show'); document.body.classList.add('vfp-start-on');
+  // the last thing on a page can't be brought to the middle: then the offer goes to the top instead
+  if (vfpStartRow && vfpStartRow.isConnected && vfpStartRow.getClientRects().length) { const a = vfpStartRow.getBoundingClientRect(), b = o.getBoundingClientRect(); if (a.bottom > b.top - 8 && a.top < b.bottom) o.classList.add('up'); }
+  vfpStartMark('offered', 'values');
+}
+function vfpStartOfferGone() { vfpStartEl('start-offer').classList.remove('show'); document.body.classList.remove('vfp-start-on'); }
+function vfpStartOfferAnswer(yes) { vfpStartOfferGone(); vfpStartMark(yes ? null : 'notNow'); if (yes) startVoiceTutorial(true); }
+// From showTab: leaving the page takes the offer away; coming back to the daily page brings the values screen, once
+function vfpStartTab(name, from) {
+  const f = state.firstStart; if (!f || from === 'sec-' + name) return;
+  if (vfpStartEl('start-offer').classList.contains('show')) vfpStartOfferGone();
+  if (name === 'daily' && f.step === 'values' && !vfpHeardWords && !vtPracticeMode) vfpStartWhenClear(vfpStartValues, 2);
+}
+// ---- The values screen, by itself ----
+function vfpStartValues() {
+  const f = state.firstStart; if (!f || f.step !== 'values' || !vfpStartOnDaily()) return;
+  if (JSON.stringify(state.values) !== JSON.stringify(DEFAULT_VALUES)) { vfpStartMark('valuesDone', 'done'); return; }   // chosen already, by voice or in the Values tab
+  vfpStartMark('valuesSeen'); document.body.classList.add('vfp-start-on');
+  renderObValues();
+  const os = vfpStartEl('onboarding-screen'); os.style.display = 'flex'; os.scrollTop = 0;
+  try { vfpFitScreen(); } catch (e) {}
+}
+function vfpStartValuesEnd(save) {
+  if (save) state.values = [...state.selectedValues];
+  vfpStartEl('onboarding-screen').style.display = 'none'; document.body.classList.remove('vfp-start-on');
+  vfpStartMark(save ? 'valuesDone' : 'valuesSkipped', 'done');
+  if (save) renderAll();
 }
 
 function renderObValues() {
   const body = document.getElementById('ob-body');
   body.innerHTML = '<div class="val-grid" id="ob-vals"></div>';
   const vals = ['Family','Integrity','Growth','Health','Excellence','Service','Creativity','Learning','Adventure','Balance'];
-  const icons = ['ti-home','ti-shield-check','ti-trending-up','ti-heart-rate','ti-star','ti-users','ti-bulb','ti-book','ti-mountain','ti-yin-yang'];
+  const icons = ['ti-home','ti-shield-check','ti-trending-up','ti-heartbeat','ti-star','ti-users','ti-bulb','ti-book','ti-mountain','ti-yin-yang'];
   const grid = document.getElementById('ob-vals');
   vals.forEach((v, i) => {
     const el = document.createElement('div');
@@ -6740,59 +7006,6 @@ function renderObValues() {
     };
     grid.appendChild(el);
   });
-}
-
-function renderObRoles() {
-  const body = document.getElementById('ob-body');
-  body.innerHTML = `
-    <p style="font-size:14px;color:var(--text-mid);margin-bottom:14px;line-height:1.6">Start with one role. You can add your own, and define what success looks like in each.</p>
-    ${DEFAULT_ROLES.map(r => `
-      <div class="role-row" style="margin-bottom:6px">
-        <div class="role-icon"><i class="ti ${r.icon}"></i></div>
-        <div style="flex:1"><div class="role-name">${r.name}</div><div class="role-def">${r.def}</div></div>
-        <i class="ti ti-check" style="font-size:16px;color:var(--accent-icon-on-light)"></i>
-      </div>`).join('')}
-    <p style="font-size:12px;color:var(--text-light);margin-top:10px">You can customize your roles in the Values tab after setup.</p>`;
-}
-
-function renderObVoice() {
-  const body = document.getElementById('ob-body');
-  body.innerHTML = `
-    <div style="background:var(--navy);border-radius:var(--radius-lg);padding:20px;text-align:center;margin-bottom:16px">
-      <i class="ti ti-microphone" style="font-size:40px;color:var(--accent-on-navy);display:block;margin-bottom:10px"></i>
-      <div style="font-family:var(--font-display);font-size:18px;color:var(--on-navy-ice);margin-bottom:6px">Just tap and speak</div>
-      <div style="font-size:13px;color:var(--text-on-navy-soft);line-height:1.5">The orange microphone button is always available. Tap it and say anything — tasks, habits, ideas, project notes.</div>
-    </div>
-    <div style="font-size:13px;color:var(--text-mid);margin-bottom:10px;font-weight:500">Try saying:</div>
-    ${['"Add finish the report as an A priority"','"I exercised today"','"Note: great idea for the project"'].map(ex =>
-      `<div style="background:var(--ice);border-radius:var(--radius);padding:10px 12px;margin-bottom:6px;font-size:13px;color:var(--navy);border-left:3px solid var(--orange)">${ex}</div>`
-    ).join('')}`;
-}
-
-function toggleVal(el, val) {
-  if (state.selectedValues.has(val)) {
-    state.selectedValues.delete(val);
-    el.classList.remove('selected');
-  } else if (state.selectedValues.size < 5) {
-    state.selectedValues.add(val);
-    el.classList.add('selected');
-  }
-}
-
-function nextOnboard() {
-  obStep++;
-  if (obStep >= OB_STEPS.length) {
-    state.values = [...state.selectedValues];
-    launchApp();
-    setTimeout(() => startVoiceTutorial(true), 450);
-  } else {
-    renderObStep();
-  }
-}
-
-function skipOnboarding() {
-  launchApp();
-  setTimeout(() => startVoiceTutorial(true), 450);
 }
 
 // ============================================================
@@ -6816,6 +7029,7 @@ function showGroup(group, activeTab) {
 }
 
 function showTab(name, btn, skipGroupSync) {
+  const vfpFrom = (document.querySelector('.sec.active') || {}).id;
   // Planner view (2 Aug): notes and shopping ARE the daily spread's right
   // page, so requests for them land there. Every other tab — week, month,
   // year, projects and the five Life sections — has its own right-edge tab
@@ -6848,6 +7062,7 @@ function showTab(name, btn, skipGroupSync) {
     }
   }
   if (typeof pvAfterShowTab === 'function' && document.body.classList.contains('pv')) pvAfterShowTab(name);
+  vfpStartTab(name, vfpFrom);   // brief 0747
 }
 
 // ============================================================
@@ -8129,6 +8344,7 @@ const VT_STEPS = [
 let vtIdx = 0;
 let vtSnapshot = null;
 let vtPracticeMode = false;
+let vtFirstShown = 0;   // the lesson this visit opened on: it's the one that says it's practice
 
 function vtStepIndex(key) {
   const i = VT_STEPS.findIndex(s => s.key === key);
@@ -8137,10 +8353,12 @@ function vtStepIndex(key) {
 
 function startVoiceTutorial(force, startKey) {
   if (!force && state.voiceTutDone) return;
+  vfpStartMark('lessons');   // before the copy below is taken, or its end would lose it
   try { vtSnapshot = JSON.parse(JSON.stringify(serializeState())); } catch (e) { vtSnapshot = null; }
   vtPracticeMode = true;
   vtIdx = startKey ? vtStepIndex(startKey) : 0;
   document.getElementById('voice-tut').classList.add('show');
+  vtFirstShown = vtIdx;
   vtRender();
 }
 
@@ -8149,6 +8367,7 @@ function vtRender() {
   const novoice = !!s.novoice;
   document.getElementById('vt-title').textContent = s.title;
   document.getElementById('vt-what').textContent = s.what;
+  document.getElementById('vt-practice').style.display = vtIdx === vtFirstShown ? '' : 'none';
   const voiceEls = [document.querySelector('.vt-saylabel'), document.getElementById('vt-say'),
     document.getElementById('vt-mic'), document.querySelector('.vt-alt'),
     document.getElementById('vt-type'), document.getElementById('vt-result'), document.getElementById('vt-err')];
@@ -8297,6 +8516,7 @@ function endVoiceTutorial(completed) {
   if (vtSnapshot) { try { applyState(vtSnapshot); } catch (e) {} }
   vtSnapshot = null;
   state.voiceTutDone = true;
+  if (completed) vfpStartMark('lessonsDone');
   try {
     viewingDate = dateKey(today);
     calViewMonth = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -8406,6 +8626,7 @@ function vtKeepWords(inputId, words, tab) {
   if (inp) inp.value = String(words || '').replace(/\s{2,}/g, ' ').trim();
 }
 function vtNoteCapped(words) {
+  vfpSamplesOff('notes');
   if (vtPracticeMode || isPremium() || (state.notes || []).length < 10) return false;
   vtKeepWords('note-body-inp', words, 'notes');
   showToast('Free plan: up to 10 notes — upgrade for unlimited'); showUpgrade();
@@ -10700,6 +10921,7 @@ function processVoice(text) {
       .trim();
     if (!item) { showToast('Tell me what to add — e.g. "add visit Japan to my bucket list"'); return; }
     state.bucket = state.bucket || [];
+    vfpSamplesOff('bucket');
     if (!vtPracticeMode && !isPremium() && state.bucket.length >= 10) {
       vtKeepWords('bucket-inp', item, 'bucket');
       showToast('Free plan: up to 10 bucket-list items — upgrade for unlimited'); showUpgrade(); return;
@@ -10767,6 +10989,7 @@ function processVoice(text) {
     { const m = text.match(new RegExp('^\\s*(?:my|our)\\s+(?:(?:new|main|big|biggest|top)\\s+)?goal(?:\\s+(?:(?:for|in)\\s+)?((?:this|next)\\s+(?:year|month|week|quarter|spring|summer|fall|winter)|20\\d{2}|' + CLK_MONS + '))?\\s*(?:is|[\'\\u2019]s)\\s+(?:to\\s+)?(\\S.*?)[\\s.!]*$', 'i')); if (m) g = vaCap(m[2]) + (m[1] && !m[2].toLowerCase().includes(m[1].toLowerCase()) ? (/^(?:this|next)/i.test(m[1]) ? ' ' + m[1].toLowerCase() : ' in ' + vaCap(m[1].toLowerCase())) : ''); }   // brief 2016: "My goal this year is to read 24 books"
     if (!g) { showToast('Tell me the goal — e.g. "add goal read 24 books"'); return; }
     state.goals = state.goals || [];
+    vfpSamplesOff('goals');
     if (!vtPracticeMode && !isPremium() && state.goals.length >= 3) {
       vtKeepWords('goal-inp', g, 'goals');
       showToast('Free plan: up to 3 goals — upgrade for unlimited'); showUpgrade(); return;
@@ -11081,6 +11304,7 @@ function voiceCreateTask(text, t, said) {
     // Free plan: 5 tasks a day, the same check addTask() makes (Pricing v10.2.1 §5), on the
     // day the spoken task would land. Nothing captured is lost: the toast carries the words
     // and they wait in the task box, so the user can add them after upgrading.
+    vfpSamplesOff('tasks');
     if (!isPremium() && state.tasks.filter(x => x.date === taskDate).length >= 5) {
       const keep = (clean || text).replace(/\s{2,}/g,' ').trim();
       const inp = document.getElementById('task-inp'); if (inp) inp.value = keep;
@@ -12730,6 +12954,7 @@ async function commitAiReview() {
     // Goals past the cap are BLOCKED, not silently dropped — they stay on the
     // sheet, and the partial toast names the count, per the fail-loud contract.
     state.goals = state.goals || [];
+    const samplesBack = vfpSamplesOff(...(keepTasks.length ? ['tasks'] : []), ...((aiProposal.goals || []).some(g => (g.name || '').trim()) ? ['goals'] : []));
     let goalSlots = isPremium() ? Infinity : Math.max(0, 3 - state.goals.length);
     let capBlocked = 0;
     (aiProposal.goals || []).forEach(g => {
@@ -12774,6 +12999,7 @@ async function commitAiReview() {
       state.tasks = state.tasks.filter(t => !newTaskIds.includes(t.id));
       state.appointments = state.appointments.filter(a => !newApptIds.includes(a.id));
       state.goals = state.goals.filter(g => !newGoalIds.includes(g.id));
+      samplesBack(); renderTasks(); renderGoals();
       showToast(`Nothing was added — couldn't save to your account (${save.error || 'connection problem'}). Check your connection and press Add again.`);
       return;   // sheet stays open with everything still on it
     }
@@ -13327,6 +13553,7 @@ function addTask() {
   const dateInp = document.getElementById('task-date');
   if (!inp.value.trim()) return;
   const taskDate = dateInp.value || viewingDate;
+  vfpSamplesOff('tasks');
   if (!isPremium() && state.tasks.filter(t => t.date === taskDate).length >= 5) {
     showToast('Free plan: up to 5 tasks per day — upgrade for unlimited');
     showUpgrade();
@@ -14212,6 +14439,7 @@ function addGoal() {
   const name = (inp.value || '').trim(); if (!name) { showToast('Type a goal first'); return; }
   let tot = parseInt(tEl && tEl.value); if (isNaN(tot) || tot < 1) tot = 1;
   state.goals = state.goals || [];
+  vfpSamplesOff('goals');
   if (!isPremium() && state.goals.length >= 3) { showToast('Free plan: up to 3 goals — upgrade for unlimited'); showUpgrade(); return; }
   const rSel = document.getElementById('goal-role-sel');
   const role = (rSel && rSel.value) || '';
@@ -14342,6 +14570,7 @@ function logHabitByVoice(t) {
 }
 function addHabitNamed(name) {
   state.habits = state.habits || [];
+  vfpSamplesOff('habits');
   if (state.habits.some(h => h.name.toLowerCase() === name.toLowerCase())) { showToast('Already on your list'); return; }
   if (!isPremium() && state.habits.length >= FREE_HABIT_LIMIT) { showToast(`Free plan: up to ${FREE_HABIT_LIMIT} habits — upgrade for unlimited`); showUpgrade(); return; }
   state.habits.push({ id: Date.now(), name });
@@ -14373,6 +14602,7 @@ function addHabit() {
   const inp = document.getElementById('habit-inp');
   const name = (inp.value || '').trim(); if (!name) { showToast('Type a habit first'); return; }
   state.habits = state.habits || [];
+  vfpSamplesOff('habits');
   if (!isPremium() && state.habits.length >= FREE_HABIT_LIMIT) { showToast(`Free plan: up to ${FREE_HABIT_LIMIT} habits — upgrade for unlimited`); showUpgrade(); return; }
   state.habits.push({ id: Date.now(), name });
   inp.value = '';
@@ -14557,6 +14787,7 @@ function projTaskEdited(t) {
 function createProject() {
   const name = document.getElementById('np-name').value.trim();
   if (!name) { showToast('Please enter a project name'); return; }
+  vfpSamplesOff('projects');
   if (!isPremium() && (state.projects || []).length >= FREE_PROJECT_LIMIT) {
     showToast(`Free plan: ${FREE_PROJECT_LIMIT} projects on the free plan — upgrade for unlimited`);
     showUpgrade();
@@ -14830,6 +15061,7 @@ function stepDayOff() {
 function projPutStepOnDay(p, s, dk) {
   let t = projStepTask(s);
   if (t && t.date === dk) return true;
+  if (!t) vfpSamplesOff('tasks');
   if (!isPremium() && state.tasks.filter(x => x.date === dk && (!t || x.id !== t.id)).length >= 5) {
     showToast('Free plan: up to 5 tasks per day — upgrade for unlimited');
     showUpgrade();
@@ -15190,6 +15422,7 @@ function projPageBox(p, w) {
 function projVoiceStart(rawName) {
   const pj = String(rawName || '').replace(/^\s*(?:called|named|for|to|:)\s+/i, '').replace(/[.!?]+$/, '').replace(/\s{2,}/g, ' ').trim();
   if (!pj) { showToast('Tell me the project name — e.g. "start a project called boat refit"'); return; }
+  vfpSamplesOff('projects');
   if (!vtPracticeMode && !isPremium() && (state.projects || []).length >= FREE_PROJECT_LIMIT) {
     showToast(`Free plan: ${FREE_PROJECT_LIMIT} projects on the free plan — upgrade for unlimited`); showUpgrade(); return;
   }
@@ -15441,6 +15674,7 @@ function projSendMaterials(p, ids) {
   const want = PROJ_HW_LIST.toLowerCase();
   const list = shopLists().find(l => String(l.name || '').trim().toLowerCase() === want) || addShopList(PROJ_HW_LIST, { silent: true });
   if (!list) return 0;
+  vfpSamplesOff('shopping');
   let n = 0;
   const base = Date.now();
   pick.forEach(m => { list.items.push({ id: base + n, text: m.text, done: false }); m.onList = true; m.list = PROJ_HW_LIST; n++; });
@@ -16175,6 +16409,7 @@ function saveNote() {
   // A checklist-only note is valid — no longer requires body text.
   if (!body && !hasChecklist) { showToast('Add a note or a checklist item'); return; }
   const title = rawTitle || (hasChecklist && !body ? 'Checklist' : 'Quick capture');
+  vfpSamplesOff('notes');
   if (!isPremium() && (state.notes||[]).length >= 10) { showToast('Free plan: up to 10 notes — upgrade for unlimited'); showUpgrade(); return; }
   const noteTs = Date.now();   // one instant: id and created are the same value by design
   // Planner view (2 Aug): a note written on a TURNED page belongs to that
@@ -16410,7 +16645,7 @@ async function noteSaveAndTask(from) {
     const rawTitle = document.getElementById('note-title-inp').value.trim();
     const hasChecklist = draftChecklist.length > 0;
     if (!body && !hasChecklist) { showToast('Add a note or a checklist item'); return; }
-    if (!isPremium() && (state.notes || []).length >= 10) { showToast('Free plan: up to 10 notes — upgrade for unlimited'); showUpgrade(); return; }
+    if (!isPremium() && vfpHeld('notes') >= 10) { showToast('Free plan: up to 10 notes — upgrade for unlimited'); showUpgrade(); return; }
     const day = (typeof pvDailyActive === 'function' && pvDailyActive() && viewingDate !== dateKey(today)) ? new Date(viewingDate + 'T12:00:00').getTime() : Date.now();
     preview = noteBackTaskText({ title: rawTitle || (hasChecklist && !body ? 'Checklist' : 'Quick capture'), created: day });
   }
@@ -16420,6 +16655,7 @@ async function noteSaveAndTask(from) {
   if (!r || !r.fields) return;
   const day = /^\d{4}-\d{2}-\d{2}$/.test(r.fields[0] || '') ? r.fields[0] : dateKey(today);
   const p = ['A', 'B', 'C'].includes(r.fields[1]) ? r.fields[1] : 'B';
+  vfpSamplesOff('tasks');
   if (!isPremium() && state.tasks.filter(x => x.date === day).length >= 5) {
     showToast('Free plan: up to 5 tasks per day \u2014 upgrade for unlimited'); showUpgrade(); return;
   }
@@ -16513,6 +16749,7 @@ function noteSaveBack(id) {
   if (day) {
     n.backDay = day;
     let t = n.backTaskId != null ? state.tasks.find(x => x.id === n.backTaskId) : null;
+    if (!t || t.done) vfpSamplesOff('tasks');
     if (t && !t.done) {   // the task it made already: move it to the new day
       if (t.date !== day) { t.date = day; t.origDate = day; }
       if (t.noteId == null) t.noteId = n.id;   // 23 Dec 2026: "see note"
@@ -16693,6 +16930,7 @@ function addShoppingItems(raw, opts) {
   const items = parseShoppingItems(raw);
   if (!items.length) return 0;
   if (vfpActiveShared) { vfpActiveShared = null; vfpLiveOff(); }   // Groups step 2: back to the own list it goes to
+  vfpSamplesOff('shopping');
   var list = activeShopList();
   if (opts && opts.defaultList) {
     // "my shopping list" said out loud means the Shopping list — the one named
@@ -16865,6 +17103,7 @@ function saveHappened() {
   const input = document.getElementById('happened-input');
   const text = input.value.trim();
   if (!text) { showToast('Write one line about today first'); return; }
+  vfpSamplesOff('happened');
   const todayK = dateKey(today);
   // One entry per day — replace today's if it exists
   const existing = state.happenedLog.find(e => e.date === todayK);
@@ -19080,9 +19319,9 @@ const COURSE_DAY_LIMIT = 5;          // the free plan's 5 tasks a day (Pricing v
 function courseFit(c) {
   const free = !isPremium();
   if (free && c.id === COURSE_FULL_ID) return { refuse: COURSE_FULL_REASON, skool: true };   // Premium and above
-  if (free && c.projects.length && (state.projects || []).length + c.projects.length > FREE_PROJECT_LIMIT)
+  if (free && c.projects.length && vfpHeld('projects') + c.projects.length > FREE_PROJECT_LIMIT)
     return { refuse: `Free plan: ${FREE_PROJECT_LIMIT} projects on the free plan — upgrade for unlimited` };
-  const notesOut = free && c.notes.length > 0 && (state.notes || []).length + c.notes.length > 10;
+  const notesOut = free && c.notes.length > 0 && vfpHeld('notes') + c.notes.length > 10;
   if (notesOut && !c.tasks.length && !c.projects.length) return { refuse: 'Free plan: up to 10 notes — upgrade for unlimited' };
   const count = {};                    // tasks on each day: what the planner holds, then what is placed
   const onDay = k => { if (!(k in count)) count[k] = (state.tasks || []).filter(t => t.date === k).length; return count[k]; };
@@ -19148,6 +19387,7 @@ function commitCourseImport() {
   const fit = courseFit(c);          // worked out again: the planner may have changed while the sheet was open
   if (fit.refuse) { closeCourseImport(); if (fit.skool) showCourseUpgrade(); else { showToast(fit.refuse); showUpgrade(); } return; }
   const importId = 'course' + Date.now();
+  vfpSamplesOff(...(fit.tasks.length ? ['tasks'] : []), ...(!fit.notesOut && c.notes.length ? ['notes'] : []), ...(c.projects.length ? ['projects'] : []));
   const rec = { id: importId, course: c.id, title: c.title, link: c.link || '', at: Date.now(), tasks: [], notes: [], projects: [] };
   const base = Date.now();
   fit.tasks.forEach((t, i) => {
@@ -20676,6 +20916,7 @@ function vfpToastClearOfCards(tf) {
   tf.style.zIndex = '100001';
 }
 function showToast(msg, onTap) {
+  if (vfpStartHold) { vfpStartHold.push([msg, onTap]); if (!vfpStartHold.through) return; }   // brief 0747: a new member's first card says it itself
   if (vaToastHold) { vaToastHold.push([msg, onTap]); return; }   // brief 0343: said with its reminder, in one message
   if (vfpSenHold) { vfpSenHold.push([msg, onTap]); return; }   // brief 1805: one message for all the sentences
   msg = vfpPlayWords(msg);   // 14 Dec 2026: Google Play app
@@ -20728,6 +20969,7 @@ function addBucketItem() {
   const text = inp.value.trim();
   if (!text) return;
   state.bucket = state.bucket || [];
+  vfpSamplesOff('bucket');
   if (!isPremium() && state.bucket.length >= 10) { showToast('Free plan: up to 10 bucket-list items — upgrade for unlimited'); showUpgrade(); return; }
   state.bucket.push({ id: Date.now(), text, done: false });
   inp.value = '';
@@ -21165,8 +21407,8 @@ async function vfpGroupsStart() {
   vfpFlush();
   await vfpShowNotices();
   await vfpShowWarnings();   // Groups 4b
-  if (vfpPendingJoin()) openJoinSheet();
-  else if (vfpPendingShare()) openShareSheet();   // Groups step 5 (an invite link first; a share link the next time)
+  if (vfpPendingJoin()) await openJoinSheet();   // waited for (brief 0747), so nothing of a new member's start gets in before it
+  else if (vfpPendingShare()) await openShareSheet();   // Groups step 5 (an invite link first; a share link the next time)
   vfpShareLinksLoad();                            // Groups step 5: the sender's list
   vfpBuyShopRead();                               // 30 Nov 2026: a ?buy= plan link, now the shop has been read
 }
@@ -21401,7 +21643,7 @@ async function vfpGroupCheckout(kind, billing, takeover) {
 //   still holds the same link doesn't open it again.
 // · Signed in: Premium opens the plans sheet, Pro its box, Lifetime its payment page, and Duo, Family and Team the plans
 //   box with that plan first. Someone already on that plan, or a higher one, is told so, and nothing opens.
-// · A new account meets the plan before its quick-start, which is there when the plan is closed or they're back from paying.
+// · A new account meets the plan before its first question (brief 0747), which is there when the plan is closed or they're back from paying.
 // · It waits for: a password reset link, a group invite or share link (those open first; the plan link opens the
 //   next time). A Black Friday link, or a return from any checkout, goes on exactly as before, and the plan link is dropped.
 const VFP_BUY_KEY = 'vfp_buy_link';
@@ -21457,7 +21699,7 @@ function vfpBuyCreated() {
   return 'Account created. Check your email and tap the link in it. ' + (k === 'lifetime' ? '' : 'Your ') + vfpBuyName(k) + ' opens next.';
 }
 let vfpBuyGo = null, vfpBuyShopIn = false, vfpBuyEntIn = false;
-// At sign-in (launchApp, or a new account's first screen): whether the held link opens the plan this time.
+// At sign-in (launchApp): whether the held link opens the plan this time.
 function vfpBuyDecide() {
   vfpBuyGo = null; vfpBuyShopIn = false; vfpBuyEntIn = false;
   const h = vfpBuyHeld();
@@ -21499,19 +21741,6 @@ function vfpBuyOpenOwn(kind) {
   if (kind === 'pro') { if (!proPathOpen()) { showToast('Pro is coming soon'); return; } openProModal(); return; }
   if (!LIFETIME_LIVE) { showToast('Lifetime is coming soon'); return; }
   return startCheckout(STRIPE_PRICES.lifetime);
-}
-// A new account's first screen: the quick-start, with the plan they came for opened over it. Back from the payment page, the
-// message shows over it too. The class keeps a sheet and its messages above the quick-start until the planner opens.
-async function vfpStartNew() {
-  const back = /^(?:success|cancel)$/.test(new URLSearchParams(location.search).get('checkout') || '');
-  startOnboarding();
-  vfpBuyDecide();
-  if (!back && !vfpBuyGo) return;
-  document.body.classList.add('vfp-buy-first');
-  await loadEntitlement();
-  if (back) { handleCheckoutReturn(); return; }
-  await vfpBuyEntRead();
-  if (vfpBuyGo) { await loadGroups(); await vfpBuyShopRead(); }
 }
 // The plan's billing, through the server (api/create-portal-session.js): { action: 'group_add' | 'group_joined', ... }.
 async function vfpPlanBilling(body) {
@@ -21818,6 +22047,7 @@ function vfpKeepGroupCopy(gid) {
   let nItems = 0;
   if (items.length) {
     const list = findShopListByName('Shopping') || shopLists()[0];
+    vfpSamplesOff('shopping');
     const there = new Set(list.items.map(i => i.text.toLowerCase()));
     items.forEach(i => { if (there.has(String(i.text).toLowerCase())) return; list.items.push({ id: Date.now() + nItems, text: i.text, done: false }); nItems++; });
   }
@@ -21892,6 +22122,8 @@ function vfpSharedView(g) {
 }
 
 function vfpEnqueue(op) {
+  if (vtPracticeMode) return;   // brief 0747: and out of its list
+  if (vfpStartOps && op.op === 'add') vfpStartOps.push(op);
   const q = vfpQueue();
   if (op.op === 'done' || op.op === 'edit') {          // a newer tick or edit of the same item replaces the waiting one
     const i = q.findIndex(o => o.op === op.op && o.id === op.id);
@@ -22048,6 +22280,7 @@ function vfpKeepCopy(gid) {
   const items = vfpSharedView(g).filter(i => !i.done);
   if (!items.length) { showToast('Nothing left to get on this list'); return; }
   const list = findShopListByName('Shopping') || shopLists()[0];
+  vfpSamplesOff('shopping');
   items.forEach((i, n) => list.items.push({ id: Date.now() + n, text: i.text, done: false }));
   try { persistNow(); } catch (e) {}
   showToast('Copied ' + items.length + (items.length === 1 ? ' item' : ' items') + ' to your ' + list.name + ' list');
@@ -22317,6 +22550,7 @@ function vfpAcceptInto(s) {
   if (s.kind === 'task') {
     if (mine(state.tasks)) return 'ok';
     const d = it.date && it.date >= dateKey(today) ? it.date : dateKey(today);   // a day already past: today
+    vfpSamplesOff('tasks');
     if (!isPremium() && state.tasks.filter(t => t.date === d).length >= 5) return 'Free plan: up to 5 tasks per day — upgrade for unlimited';
     state.tasks.push(Object.assign({ id: now, text: vfpSafe(it.text, 500), p: ['A', 'B', 'C'].indexOf(it.p) >= 0 ? it.p : 'B', done: false, date: d, origDate: d, fromSend: s.id },
       it.details ? { details: vfpSafe(it.details, 4000) } : {}));   // 21 Dec 2026: the task's details come with it
@@ -22329,6 +22563,7 @@ function vfpAcceptInto(s) {
     try { renderMonth(); renderYear(); } catch (e) {}
   } else if (s.kind === 'note') {
     if (mine(state.notes)) return 'ok';
+    vfpSamplesOff('notes');
     if (!isPremium() && (state.notes || []).length >= 10) return 'Free plan: up to 10 notes — upgrade for unlimited';
     const cl = Array.isArray(it.checklist) && it.checklist.length ? it.checklist.map(c => ({ text: vfpSafe(c.text, 200), done: !!c.done })) : null;
     state.notes.unshift({ id: now, created: now, title: vfpSafe(it.title || 'Note', 200), body: vfpSafe(it.body, 20000), tags: [], checklist: cl, fromSend: s.id, mark: 'unread' });   // 22 Dec 2026: arrives Unread
@@ -22336,6 +22571,7 @@ function vfpAcceptInto(s) {
   } else if (s.kind === 'shopping') {
     const list = findShopListByName('Shopping') || shopLists()[0];
     if (mine(list.items)) return 'ok';
+    vfpSamplesOff('shopping');
     list.items.push({ id: now, text: vfpSafe(it.text, 200), done: false, fromSend: s.id });
     renderShopping();
   } else return 'That can’t be added.';
@@ -22956,6 +23192,8 @@ async function vfpCalSeriesOps(o) {
   return ops;
 }
 function vfpCalEnqueue(op) {
+  if (vtPracticeMode) return;   // brief 0747: practice stays out of a group's calendar
+  if (vfpStartOps && op.op === 'add') vfpStartOps.push(op);
   op.qid = vfpUuid(); op.at = Date.now(); if (vfpSenShared && op.op === 'add') vfpSenShared.push(op);
   const q = vfpCalQueue(); q.push(op); vfpCalQueueSave(q);
   vfpCalLast = op.group_id;
