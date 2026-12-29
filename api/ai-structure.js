@@ -1128,10 +1128,28 @@ function everyDay(tasks, appointments, said, today) {
     if (want.length > 1) for (const [d, x] of at) x[name(x)] = clean(x[name(x)].replace(EVERY_DAYS, 'every ' + NAMES[d]), MAX_TEXT);
   }
 }
+// brief 1912: a brain dump that goes on to other days. "Monday dentist at 2. Tuesday gym at 6", said on a Monday at nine, is today and tomorrow: the first day is today if its time is still to come,
+// and next week if it has gone, as when it's spoken (vfpWkFirst in index.html). One day by itself stays next week's. now: "09:00", the page's clock; without it nothing changes. The day stays in one
+// piece: the first thing in it with a time says which week it is. Only the first day of the whole of it, said as a plain "Monday" or "on Monday".
+const FD_OTHER = new RegExp('\\btomorrow\\b|\\bnext\\s+(?:week|weekend|month|year)\\b|\\bthis\\s+weekend\\b|\\bthe\\s+weekend\\b|\\bin\\s+(?:an?|\\d{1,2}|[a-z]+)\\s+(?:days?|weeks?|months?)\\b|\\b' + CLK_MONS + '\\s+\\d|\\bthe\\s+\\d{1,2}(?:st|nd|rd|th)\\b', 'i');
+export function firstDay(tasks, appointments, said, today, now) {
+  if (typeof now !== 'string' || !TIME_RE.test(now)) return; const td = new Date(today + 'T12:00:00Z').getUTCDay(), low = String(said).toLowerCase(), days = [], next = addDays(today, 7);
+  const WD = '(sun|mon|tues|wednes|thurs|fri|satur)day';
+  for (const m of low.matchAll(new RegExp('(\\b(?:every|each|every\\s+other|by|next|this|last|until|till|through|thru|to|from|since|before|after|about|than)\\s+(?:on\\s+)?)?\\b' + WD + '(s\\b)?(?![\'\u2019\\w])', 'g'))) {
+    if (/^(?:every|each)/.test(m[1] || '') || m[3]) continue; const wd = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(m[2]), i = m.index + (m[1] || '').length;
+    days.push({ i, wd, plain: !m[1], to: i + m[2].length + 3, range: new RegExp('^\\s*(?:to|through|thru|until|till|[-\u2013])\\s*' + WD).test(low.slice(i + m[2].length + 3)) }); }
+  for (const m of low.matchAll(new RegExp(FD_OTHER.source, 'gi'))) days.push({ i: m.index, wd: -1 }); days.sort((a, b) => a.i - b.i);
+  const first = days[0]; if (!first || first.wd !== td || !first.plain || first.range) return; const other = days.find((d) => d.wd !== td); if (!other) return;
+  const part = (low.slice(first.to).match(/^\s+(morning|afternoon|evening|night)\b/) || [])[1]; if (part && +now.slice(0, 2) >= { morning: 12, afternoon: 18, evening: 22, night: 24 }[part]) return;
+  // where a thing was said: the first place its words come one after the other
+  const at = (name) => { const w = String(name).toLowerCase().match(/[a-z\d'\u2019]+/g) || []; for (let i = w.length ? low.indexOf(w[0]) : -1; i >= 0; i = low.indexOf(w[0], i + 1)) { let k = i; if (w.every((x) => { const n = low.indexOf(x, k); if (n < 0 || n - k > 40) return false; k = n + x.length; return true; })) return i; } return -1; };
+  const mine = [...tasks.map((x) => ({ x, i: at(x.text), t: '' })), ...appointments.map((x) => ({ x, i: at(x.title), t: x.allDay ? '' : x.timeStart || '' }))].filter((e) => e.x.date === next && (e.i < 0 ? days.filter((d) => d.wd === td).length === 1 : e.i < other.i)).sort((a, b) => a.i - b.i);
+  const timed = mine.find((e) => e.t); if (timed && timed.t <= now) return; for (const e of mine) e.x.date = today;
+}
 // what they said with its days taken out, so the 21 in "the 21st" isn't a time
 const noDays = (s) => s.replace(MON_DAY, ' ').replace(new RegExp('\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + CLK_MONS + '(?![a-z])', 'gi'), ' ').replace(/\b\d{1,2}(?:st|nd|rd|th)\b/gi, ' ');
 
-export function validateProposal(raw, today, said = '', onMoved) {
+export function validateProposal(raw, today, said = '', onMoved, now = '') {
   if (!raw || typeof raw !== 'object') return null;
   if (!Array.isArray(raw.tasks) || !Array.isArray(raw.appointments)) return null;
 
@@ -1228,7 +1246,7 @@ export function validateProposal(raw, today, said = '', onMoved) {
   }
   for (const x of timed) if (!appointments.some((a) => a.date === x.date && a.timeStart === x.timeStart && (a.title.toLowerCase().includes(x.title.toLowerCase()) || x.title.toLowerCase().includes(a.title.toLowerCase())))) { appointments.push(x); moved++; }   // unless the model gave it both ways
   if (moved && onMoved) onMoved(moved);
-  shiftDay(tasks, appointments, said, today); everyDay(tasks, appointments, pluralDays(said), today); plainDays(tasks, appointments, said, today);   // briefs 1031, 1355, 2016
+  shiftDay(tasks, appointments, said, today); everyDay(tasks, appointments, pluralDays(said), today); plainDays(tasks, appointments, said, today); firstDay(tasks, appointments, said, today, now);   // briefs 1031, 1355, 2016, 1912
 
   tasks.forEach((t) => { t.text = clkName(t.text); }); appointments.forEach((a) => { a.title = clkName(a.title); });   // brief 0621
   if (!tasks.length && !appointments.length) return null;
@@ -1260,7 +1278,7 @@ export default async function handler(req, res) {
     }
 
     // 4. Input
-    const { text, today } = req.body || {};
+    const { text, today, now } = req.body || {};   // now: "09:00" on the member's clock (brief 1912)
     const dump = clean(text, MAX_INPUT);
     if (!dump || dump.length < 3) return res.status(400).json({ error: 'Nothing to structure' });
     const todayKey = (typeof today === 'string' && DATE_RE.test(today))
@@ -1275,7 +1293,7 @@ export default async function handler(req, res) {
       route: 'ai-structure', actor: userId, tester: await isTester(admin, userId, 'text'), test: req.body.test,
       system: systemPrompt(todayKey), systemNew: systemPrompt(todayKey, true), user: dump,
       schema: RESPONSE_SCHEMA, schemaNew: SCHEMA_NEW, maxTokens: 1200, maxTokensNew: 2400,
-      validate: (p) => validateProposal(p, todayKey, dump, (n) => { moved = n; }),
+      validate: (p) => validateProposal(p, todayKey, dump, (n) => { moved = n; }, now),
     });
     if (!a.ok) {
       if (a.status === 200) console.error(`ai-structure invalid-output actor=${userId} ${answeredBy(a)} reason=${a.reason}`);

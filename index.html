@@ -48,7 +48,7 @@
 })();
 </script>
 <title>VoiceFirstPlanner — Just talk. We'll handle the rest.</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!-- Rewardful affiliate tracking. Cross-domain via data-domains so a referral set
      on voicefirstdayplanner.com survives the hop to app.voicefirstdayplanner.com at
@@ -3382,6 +3382,7 @@ body.pv #schedule-grid .appt-seg { --appt-under: var(--pv-paper); }
               <option value="daily">Every day</option>
               <option value="weekdays">Every weekday</option>
               <option value="weekly">Every week</option>
+              <option value="every2weeks">Every 2 weeks</option>
             </select>
           </div>
           <div style="display:flex;gap:6px">
@@ -4920,6 +4921,7 @@ function vfpPixelTrack(name) { try { if (!vfpTrackingOn()) return; vfpPixelStart
 // says once per account whether this is a new account's first session; then CompleteRegistration goes to Meta.
 async function vfpSignupCheck() {
   if (!sb || !authUserId || isDemo) return;
+  if (window.VFP_IOS) return;   // brief 1607: the iPhone and iPad app has no source to fill in, and no Pixel to tell
   await vfpRegionReady;   // 24 Nov: decide once the region is known (at most 4 s)
   const yes = vfpTrackingOn();
   try {
@@ -5229,6 +5231,7 @@ STATE_KEYS.push('calImportRepeatsAt');   // when imported series were given thei
 
 function serializeState() {
   if (vtPracticeMode && vtSnapshot) return JSON.parse(JSON.stringify(vtSnapshot));   // 28 Dec 2026 (brief 0747): what's said in the lessons never reaches the saved planner, even if the page is closed part way
+  if (vfpMarkOn) vfpEvTidy();   // brief 0850: saved part way through a line
   const out = {};
   STATE_KEYS.forEach(k => {
     if (k === 'selectedValues') out[k] = [...state.selectedValues];
@@ -6483,7 +6486,7 @@ async function signUp() {
   // 24 Nov 2026 (Black Friday, new visitor): with a Pro or Premium deal pressed, the deal goes with the account
   // and in the confirm link, so it is still there whichever device or browser opens the email (vfpBfSignUpOptions).
   // With no deal, the call is exactly as before.
-  const { data, error } = await sb.auth.signUp({ email, password: pw, options: vfpBuySignUpOptions(vfpBfSignUpOptions({ data: { name, vfp_src: vfpFirstVisit() || { first_visit: new Date().toISOString() } } })) });
+  const { data, error } = await sb.auth.signUp({ email, password: pw, options: vfpBuySignUpOptions(vfpBfSignUpOptions({ data: window.VFP_IOS ? { name } : { name, vfp_src: vfpFirstVisit() || { first_visit: new Date().toISOString() } } })) });   // brief 1607: the iPhone and iPad app sends nothing about where they came from
   if (error) { authMsg(error.message, true); return; }
   if (!data.session) {
     // Email confirmation is enabled in Supabase — user must confirm first.
@@ -6761,10 +6764,10 @@ function launchApp() {
   if (sb && !isDemo && authUserId) { vfpMarkSignedIn(true); setTimeout(() => vfpCheckSession(true), 1500); }
   vfpSamplesTidy();      // brief 1122: what Claude added while the app was closed
   checkCarryForward();   // roll incomplete past tasks to today AFTER saved state has loaded
-  sweepMissedReminders(); // Stage 2 addendum: report anything that fell due while the app was closed
   backfillRecurRules();  // Stage 1: build missing series rules from stored rows — additive only
   backfillNoteDates();   // 2 Aug: copy each note's id (a ms timestamp) into `created` — additive only
   topUpRecurringSeries(); // keep every recurring series covered ~60 days ahead
+  sweepMissedReminders(); // Stage 2 addendum: report anything that fell due while the app was closed. After the top-up (brief 0850), so a series' reminder finds its next day
   renderAll();
   showGroup('daily-planning', ['daily','week','month','year'].includes(state.calLastView) ? state.calLastView : 'daily');
   applyViewMode();       // Planner view is persisted state too — applied after first paint, exactly like the theme
@@ -6908,7 +6911,7 @@ function vfpStartTimes(a, b) {
 // What the line made, from the planner itself, each with where it is
 function vfpStartMade(was, ops) {
   const out = [], fresh = k => (state[k] || []).filter(x => !(x && x.shared) && !was[k].has(x)), nm = x => (typeof x === 'string' ? x : x.name || x.text || x.title || ''), seen = new Set();
-  const appt = (a, day) => ({ what: 'Appointment added', name: a.title, go: () => vfpStartToDay(day, a.title, 'appt'), when: (r => (r ? (r === 'weekly' ? 'Every ' + vfpStartDay(day, { weekday: 'long' }) : r === 'daily' ? 'Every day' : r === 'weekdays' ? 'Every weekday' : 'Repeats') + ', from ' + vfpStartDay(day, { month: 'long', day: 'numeric' }) : vfpStartDay(day)))(a.recurType || a.repeat) + ', ' + (a.timeStart ? vfpStartTimes(a.timeStart, a.timeEnd) : 'all day') });
+  const appt = (a, day) => ({ what: 'Appointment added', name: a.title, go: () => vfpStartToDay(day, a.title, 'appt'), when: (r => (r ? (r === 'weekly' || r === VFP_EV2 ? (r === VFP_EV2 || a.every === 2 ? 'Every other ' : 'Every ') + vfpStartDay(day, { weekday: 'long' }) : r === 'daily' ? 'Every day' : r === 'weekdays' ? 'Every weekday' : 'Repeats') + ', from ' + vfpStartDay(day, { month: 'long', day: 'numeric' }) : vfpStartDay(day)))(a.recurType || a.repeat) + ', ' + (a.timeStart ? vfpStartTimes(a.timeStart, a.timeEnd) : 'all day') });
   for (const a of fresh('appointments').sort((x, y) => String(x.date).localeCompare(String(y.date)))) { if (a.seriesId) { if (seen.has(a.seriesId)) continue; seen.add(a.seriesId); } out.push(appt(a, a.date)); }
   for (const o of ops) if (o.event) out.push(appt(o.event, o.event.date)); else out.push({ what: 'Added to your group\u2019s list', name: o.text || '', when: '', page: 1, go: () => showTab('shopping') });
   for (const t of fresh('tasks')) { const day = t.date || nowKey(); out.push({ what: 'Task added', name: t.text, when: vfpStartDay(day), go: () => vfpStartToDay(day, t.text, 'task') }); }
@@ -7862,6 +7865,7 @@ const SEARCH_GROUPS = [
 ];
 
 function runSearch(raw) {
+  raw = vfpSaidStr(String(raw || ''));   // brief 0850
   const el = document.getElementById('search-results');
   const q = String(raw || '').trim().toLowerCase();
   if (q.length < 2) {
@@ -9533,11 +9537,12 @@ const VA_ASK_SEE = [
   '(?:show|open|bring\\s+up|pull\\s+up|let\\s+me\\s+see|give|read)\\s+(?:me\\s+)?(?:my|the|our)\\s+(?:calendar|schedule|agenda|appointments|day|plans?|meetings)(?:\\s+' + VA_ASK_DAYS + ')?'].map(x => vaAskRe('^\\s*(?:so\\s+)?' + x + '[\\s.!?]*$'));
 const VA_ASK_WHEN = /^\s*(?:(?:when(?:['\u2019]s|s|\s+is|\s+are|\s+do\s+(?:i|we)\s+(?:have|see))|what\s+(?:time|day|date)(?:['\u2019]s|\s+is|\s+are|\s+do\s+(?:i|we)\s+have))\s+)(\S.*?)[\s.?!]*$/i;
 // brief 0621 E: a day asked for says what's on it, so it never looks as if nothing happened
-function vaAskOpen(k) {
+function vaAskOpen(k, all) {   // all: brief 0850, every day asked about
   openDayInDaily(k); if (pvDailyActive()) pvFlip('L');   // one page at a time: the planner page, not the notes
   const tk = dateKey(new Date()), tom = new Date(); tom.setDate(tom.getDate() + 1); const n = (c, w) => (c ? c + ' ' + w + (c > 1 ? 's' : '') : 'no ' + w + 's');
-  const a = (state.appointments || []).filter(x => x.date === k).length, t = state.tasks.filter(x => (x.date || tk) === k && !x.done).length, day = k === tk ? 'Today' : k === dateKey(tom) ? 'Tomorrow' : new Date(k + 'T12:00:00').toLocaleDateString(VFP_DATE_LOCALE, { weekday: 'long', month: 'long', day: 'numeric' });
-  showToast(day + ': ' + (a || t ? n(a, 'appointment') + ', ' + n(t, 'task') : 'no appointments or tasks'));
+  const say = k => { const a = (state.appointments || []).filter(x => x.date === k).length, t = state.tasks.filter(x => (x.date || tk) === k && !x.done).length, day = k === tk ? 'Today' : k === dateKey(tom) ? 'Tomorrow' : new Date(k + 'T12:00:00').toLocaleDateString(VFP_DATE_LOCALE, { weekday: 'long', month: 'long', day: 'numeric' });
+  return day + ': ' + (a || t ? n(a, 'appointment') + ', ' + n(t, 'task') : 'no appointments or tasks'); };
+  showToast((all || [k]).map(say).join('\n'));
 }
 // "Show me my week", "What do I have next month": the Week, Month or Year page
 function vaAskPage(q) {
@@ -9554,6 +9559,7 @@ function vaAskSee(s) {
   if (/\b(?:tasks?|to-?\s?do\s+list|remind)\b/i.test(s)) return null;
   s = s.replace(/^\s*(?:(?:hey|hi|hello)[\s,]+)?(?:(?:(?:can|could|will|would)\s+you\s+)?(?:please\s+)?tell\s+me\s+)?/i, '');
   const q0 = /^\s*(?:what|do|have|am|are|is|anything)\b/i.test(s) ? s.replace(vaAskRe('\\s+(?:at|around|after|before|from)\\s+' + VA_ASK_T + '(?:' + VA_TO + VA_ASK_T + ')?(?=[\\s.!?]|$)'), '') : s;   // "What do I have at 3 tomorrow"
+  { const K = vfpSeeDays(q0); if (K) return { go: () => vfpSeeOpen(K) }; }   // brief 0850
   { const pg = vaAskPage(q0); if (pg) return pg; }   // brief 0621
   for (const re of VA_ASK_SEE) { const m = q0.match(re); if (m) { const k = vaAskDay(m[m.length - 1] || '', true); return k && { go: () => vaAskOpen(k) }; } }
   const w = s.match(VA_ASK_WHEN); if (!w || vaAskClock(w[1])) return null;
@@ -9561,7 +9567,7 @@ function vaAskSee(s) {
   const k = q.match(VA_ASK_KIND); if (k && (k[1] || k[3])) q = (k[3] || k[1]).trim();
   else if (k && next) { const now = new Date(), tk = dateKey(now), tm = vaAskHM(now.getHours() * 60 + now.getMinutes()), a = (state.appointments || []).filter(a => a.date > tk || (a.date === tk && (a.timeStart || '') > tm)).filter(a => /^a/i.test(k[2]) || /\bmeet(?:ing)?\b/i.test(a.title)).sort((a, b) => (a.date + (a.timeStart || '') < b.date + (b.timeStart || '') ? -1 : 1))[0]; if (a) return { go: () => { openDayInDaily(a.date); showToast(`Next: "${a.title}"${a.allDay || !a.timeStart ? '' : ' at ' + fmt12(a.timeStart)}, ${a.date === tk ? 'today' : new Date(a.date + 'T12:00:00').toLocaleDateString(VFP_DATE_LOCALE, { weekday: 'long', month: 'long', day: 'numeric' })}`); } }; }
   if (q.length < 2 || /^(?:it|that|this|there|i|we|you|he|she|they)\b/i.test(q)) return null;   // "What time is it"
-  return { go: () => { openSearch(); document.getElementById('search-inp').value = q; runSearch(q); } };
+  return { go: () => { openSearch(); q = vfpSaidStr(q); document.getElementById('search-inp').value = q; runSearch(q); } };
 }
 
 // A: "Dentist tomorrow at 2 and remind me an hour before": the appointment, with its own reminder (its bell)
@@ -9733,14 +9739,15 @@ const vaTwoDays = d => {
   const N = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], at = x => N.findIndex(n => x.toLowerCase().includes(n.toLowerCase())), a = at(w[0]); return Array.from({ length: (at(w[1]) - a + 7) % 7 + 1 }, (_, i) => N[(a + i) % 7]);   // "Monday through Friday"
 };
 function vaAskTwo(s) {
-  if (vaTitle || vaMany || vaSaid || vaZone) return null; const plan = vaTwoParse(s); if (!plan) return null; const { out, cal } = plan, rep = out.some(x => vaAskRe('^' + VA_TWO_EV).test(x.day)), all = out.every(x => x.day === out[0].day);
+  if (vaTitle || vaMany || vaSaid || vaZone) return null; const plan = vaTwoParse(s); if (!plan) return null; const { out, cal } = plan; out.forEach((x, i) => { if (i && !x.thing && !x.again && ![...vfpWkApart].some(k => k.startsWith(x.name.toLowerCase() + ' '))) x.name = vfpWkVerb(out[i - 1].name, x.name); }); const wk = !vfpWkLater.has(vfpWkKey(s)) && vfpWkDumpToday(out);   // brief 0924
+  const rep = out.some(x => vaAskRe('^' + VA_TWO_EV).test(x.day)), all = out.every(x => x.day === out[0].day);
   if (rep && !out.every(x => x.day)) return null;
   return { go: () => {
     const hint = document.getElementById('voice-hint'), heard = hint.textContent, was = vaPolite, reps = vaSaid; let got, said = [], held = []; vaMany = []; vaPolite = true; if (rep) { vaSaid = said; vaToastHold = held; }
     const put = (x, day, at) => { const n = vaMany.length; processVoice((x.thing ? x.thing.head + ' ' + day + ' ' + at + x.thing.rest : x.name + ' ' + day + ' ' + at) + cal); const g = vaMany[n]; return g && g.timeStart ? { x, date: g.date, m: +g.timeStart.slice(0, 2) * 60 + +g.timeStart.slice(3) } : null; };
     try {
-      if (rep || (!all && !out.some(x => x.eve))) { let p = null; out.forEach(x => { const q = p && x.day === p.x.day ? vaTwoNext(p, x) : { m: x.t.m }, days = vaTwoDays(x.day); let g; for (const d of days) g = put(x, d, q.m !== x.t.m || x.pm ? vaTwoAt(x, q.m) : x.at); p = g || (rep ? { x, date: '', m: q.m } : null); }); }
-      else for (const d of vaTwoDays(out[0].day)) { let p = null; for (const x of out) { const q = p && vaTwoNext(p, x); p = put(x, x.alone || !p ? (x.alone ? x.day : d) : 'on ' + vaMonDay(new Date(q.date + 'T12:00:00')), (q && q.m !== x.t.m) || x.pm ? vaTwoAt(x, q ? q.m : x.t.m) : x.at) || p; } }
+      if (rep || (!all && !out.some(x => x.eve))) { let p = null; out.forEach(x => { const q = p && x.day === p.x.day ? vaTwoNext(p, x) : { m: x.t.m }, days = vfpWkTwoDays(x.day, wk); let g; for (const d of days) g = put(x, d, q.m !== x.t.m || x.pm ? vaTwoAt(x, q.m) : x.at); p = g || (rep ? { x, date: '', m: q.m } : null); }); }
+      else for (const d of vfpWkTwoDays(out[0].day, wk)) { let p = null; for (const x of out) { const q = p && vaTwoNext(p, x); p = put(x, x.alone || !p ? (x.alone ? x.day : d) : 'on ' + vaMonDay(new Date(q.date + 'T12:00:00')), (q && q.m !== x.t.m) || x.pm ? vaTwoAt(x, q ? q.m : x.t.m) : x.at) || p; } }
     } finally { got = vaMany; vaMany = null; vaPolite = was; hint.textContent = heard; if (rep) { vaSaid = reps; vaToastHold = null; } }
     const and = w => (w.length > 2 ? w.slice(0, -1).join(', ') : w[0]) + (w.length > 1 ? ' and ' + w[w.length - 1] : '');
     if (rep) { if (said.length) showToast(`Recurring appointments added: ${and([...said.map(x => `"${x.title}" ${x.when}`), ...got.map(x => `"${x.title}" on ${fmtDateLabel(x.date)}` + (x.at ? ' at ' + x.at : ''))])} (${said.reduce((n, x) => n + x.n, got.length)} added)`); else if (held.length) showToast(held.map(x => x[0]).join('\n')); return; }
@@ -9753,11 +9760,14 @@ function vaAskTwo(s) {
 // The same in a brain dump. The model gives each thing its words and a time; the days and the half of the day are settled here, as when it's spoken
 function vaTwoDump(data, text) {
   const low = s => clkName(String(s || '').trim()).toLowerCase(), mins = v => +v.slice(0, 2) * 60 + +v.slice(3), hm = v => vaAskHM(((v % 1440) + 1440) % 1440);
+  const before = (part, q) => { const i = String(text).indexOf(part); return i < 0 ? '' : String(text).slice(0, i + part.lastIndexOf(q)); };   // brief 1912: what was said before this line
   for (const part of String(text).split(/[;!?\n]+|\.(?=\s|$)/)) for (let q = part.trim(); q; q = q.includes(',') ? q.slice(q.indexOf(',') + 1).replace(/^\s*(?:and|then|also)\s+/i, '').trim() : '') { try {
-    const own = q.replace(/^(?:(?:and|then|also|so|plus)\s+)+/i, ''); vaRemThingDump(data, own); if (/\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(own) && vaRemTwoDump(data, own)) break; const plan = vaTwoParse(own); if (!plan) continue; const { out } = plan, list = data.appointments || []; if (out.some(x => vaAskRe('^' + VA_TWO_EV).test(x.day))) break;
+    const own = q.replace(/^(?:(?:and|then|also|so|plus)\s+)+/i, ''); vaRemThingDump(data, own); if (/\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(own) && vaRemTwoDump(data, own)) break; const plan = vaTwoParse(own); if (!plan) continue; const { out } = plan, list = data.appointments || []; let wkToday = false; out.forEach((x, i) => { if (i && !x.thing && !x.again) { const c = vfpWkVerb(out[i - 1].say || out[i - 1].name, x.name); if (c !== x.name) x.say = c; } });   // brief 0924
+    if (out.some(x => vaAskRe('^' + VA_TWO_EV).test(x.day))) break;
     const of = out.map(x => list.filter(a => a && !a.allDay && a.timeStart && low(a.title) === low(x.name) && mins(a.timeStart) % 720 === x.t.m % 720)); if (of.some(a => !a.length) || (!out[0].day && of.some(a => Math.abs(new Date(a[0].date) - new Date(of[0][0].date)) > 864e5))) continue;
-    const rows = [], all = out.every(x => x.day === out[0].day), one = (x, date, m) => { const a = of[out.indexOf(x)][0], len = a.timeEnd ? (mins(a.timeEnd) - mins(a.timeStart) + 1440) % 1440 : 0; rows.push({ ...a, date, timeStart: hm(m), timeEnd: len ? hm(m + len) : '' }); return { x, date, m }; };
-    const start = (x, date) => { const m = x.pm ? x.t.m : mins(of[out.indexOf(x)][0].timeStart), n = new Date(); return one(x, x.wake && date === nowKey() && m < 720 && m <= n.getHours() * 60 + n.getMinutes() && !/\btoday\b/i.test(q) ? vaKeyPlus(date, 1) : date, m); }, key = (d, x) => { const k = d ? vaTwoKey(d) : of[out.indexOf(x)][0].date; if (!k) throw 0; return k; };
+    wkToday = vfpWkDumpDay(out, before(part, q)) ? vfpWkDumpToday(out) : of[0].some(a => a.date === nowKey()) && (!!vfpWkOther(String(text)) || vfpWkDays(String(text)).some(d => vfpWkIdx(String(text).slice(d.i, d.i + d.n)) !== new Date().getDay()));   // brief 1912: the server looked at the whole of it, not this line alone
+    const rows = [], all = out.every(x => x.day === out[0].day), one = (x, date, m) => { const a = of[out.indexOf(x)][0], len = a.timeEnd ? (mins(a.timeEnd) - mins(a.timeStart) + 1440) % 1440 : 0; rows.push({ ...a, title: x.say || a.title, date, timeStart: hm(m), timeEnd: len ? hm(m + len) : '' }); return { x, date, m }; };
+    const start = (x, date) => { const m = x.pm ? x.t.m : mins(of[out.indexOf(x)][0].timeStart), n = new Date(); return one(x, x.wake && date === nowKey() && m < 720 && m <= n.getHours() * 60 + n.getMinutes() && !/\btoday\b/i.test(q) ? vaKeyPlus(date, 1) : date, m); }, key = (d, x) => { const k = d && wkToday && vfpWkIdx(d) === new Date().getDay() && new RegExp('^(?:on\\s+)?' + VFP_WK_WD + '$', 'i').test(d) ? nowKey() : d ? vaTwoKey(d) : of[out.indexOf(x)][0].date; if (!k) throw 0; return k; };
     if (!all && !out.some(x => x.eve)) { for (const x of out) for (const d of vaTwoDays(x.day)) start(x, key(d, x)); }
     else for (const d of vaTwoDays(out[0].day)) { let p = null; for (const x of out) { const n = p && vaTwoNext(p, x); p = p ? one(x, x.alone ? key(x.day, x) : n.date, n.m) : start(x, key(d, x)); } }
     const gone = new Set(of.flat()); data.appointments = list.filter(a => !gone.has(a)).concat(rows); break; } catch (e) { break; } }
@@ -9796,7 +9806,7 @@ function vaAsk(s) {
   if ((m = s.match(VA_ASK_FOCUS) || s.match(VA_ASK_FOCUS2))) { const f = m[1]; return { go: () => { if (viewingDate !== dateKey(new Date())) openDayInDaily(dateKey(new Date())); setFocusText(vaCap(f)); showToast('Daily focus set'); } }; }
   if ((m = s.match(VA_ASK_LIST))) { const w = m[1]; if (w.split(/\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*/i).filter(Boolean).every(x => VA_ASK_STORE.test(x.trim()))) return again('Add ' + w + ' to my shopping list', true); return again('Add ' + w, true); }
   if ((m = s.match(VA_ASK_TOP)) || (m = s.match(VA_ASK_TOP2))) { const [d, w] = m.length > 3 || !m[2] ? [m[2], m[1]] : [m[1], m[2]]; if (!/^(?:today|tonight|this\s)/i.test(d) && !/^(?:it|that|this|they)$/i.test(w)) return { go: () => vaTitled(clkName(w), () => voiceCreateTask('Go ' + d + ' as an A priority', 'go ' + d.toLowerCase() + ' as an a priority')) }; }   // brief 1057
-  if (!vaTitle && (m = s.match(VA_ASK_BTW_DAYS))) { const y = s.slice(0, m.index) + ' ' + m[1] + ' ' + s.slice(m.index + m[0].length), cal = s.match(VA_CAL_END), name = (cal ? s.slice(0, cal.index) : s).replace(/^\s*(?:please\s+)?(?:add\s+(?:an?\s+)?(?:task\s+)?(?:to\s+)?)?/i, '').replace(vaAskRe('\\s+(?:at|from)\\s+' + VA_ASK_T + '(?:' + VA_TO + VA_ASK_T + ')?(?=[\\s.!?]|$)'), '').replace(/[\s.!?]+$/, ''); if (!vaIsNote(s.toLowerCase()) && !/\b(?:tasks?|to-?\s?do|list|calendar)\b/i.test(name)) return { go: () => vaTitled(clkName(name), () => processVoice(y.replace(/\s{2,}/g, ' ').trim())) }; }   // "Call Rob between Monday and Friday"
+  if (!vaTitle && !vfpSeeDays(s) && (m = s.match(VA_ASK_BTW_DAYS))) { const y = s.slice(0, m.index) + ' ' + m[1] + ' ' + s.slice(m.index + m[0].length), cal = s.match(VA_CAL_END), name = (cal ? s.slice(0, cal.index) : s).replace(/^\s*(?:please\s+)?(?:add\s+(?:an?\s+)?(?:task\s+)?(?:to\s+)?)?/i, '').replace(vaAskRe('\\s+(?:at|from)\\s+' + VA_ASK_T + '(?:' + VA_TO + VA_ASK_T + ')?(?=[\\s.!?]|$)'), '').replace(/[\s.!?]+$/, ''); if (!vaIsNote(s.toLowerCase()) && !/\b(?:tasks?|to-?\s?do|list|calendar)\b/i.test(name)) return { go: () => vaTitled(clkName(name), () => processVoice(y.replace(/\s{2,}/g, ' ').trim())) }; }   // "Call Rob between Monday and Friday"
   const see = vaAskSee(s) || vaAskChange(s) || vaAskTwo(s) || vaCalThing(s) || vaAskFor(s); if (see) return see;
   // brief 0443: "Tomorrow I have yoga at 7" is "Yoga"
   if (!vaIsNote(s.toLowerCase()) && (m = s.match(vaAskRe('^\\s*((?:' + VA_ASK_D + '|(?:on\\s+)?(?:this|next)\\s+(?:week|weekend)|(?:at|by)\\s+' + VA_ASK_T + ')(?:\\s+(?:' + VA_ASK_D + '|(?:at|by)\\s+' + VA_ASK_T + '))?)\\s*,?\\s+(?=(?:(?:i|we)\\b|there))')))) { const r = s.slice(m[0].length), h = r.match(VA_ASK_HAVE), to = vaAskClock(s) && r.match(VA_HAVE_TO); if (to) return again(m[1] + ' ' + r.slice(to[0].length), true); if (h && (vaAskClock(s) || VA_ASK_APPT.test(r) || VA_GO_TO.test(r))) return again(m[1] + ' ' + r.slice(h[0].length).replace(/^(?:an?|the|my|our)\s+/i, ''), true); }
@@ -10073,7 +10083,7 @@ function vfpSenCore(text, front, apart, solo) {
     if (last >= 0 && !open && vfpSenOnly(G[last])) { G[last] = G[last].replace(/[.!\s]+$/, '') + ' ' + p; open = moved = true; note = isNote(p); continue; }   // "Tomorrow. Call Ann."
     if (last >= 0 && vfpSenOnly(p) && !vaAskClock(G[last]) && !/\?$/.test(G[last]) && !vaIsNote(G[last].toLowerCase())) { G[last] = G[last].replace(/[.!\s]+$/, '') + ' ' + (/^(?:\d|noon|midnight)/i.test(p) ? 'at ' : '') + p.replace(/^(?:Noon|Midnight|Today|Tonight|Tomorrow|At|In|On|By|This|Next|The|Every|Each)\b/, x => x.toLowerCase()); open = moved = true; continue; }   // "Dentist. Friday at 2."
     // "Gym at 6. Yoga at 7. Dinner at 8.": times with no day, one after the other, are read together, as "and" would be
-    if (!apart && last >= 0 && open && !R[ref] && !R[last] && vfpSenAlone(p) && [G[ref], p].every(x => vaAskClock(x) && !vaAskRe('\\b' + VA_ASK_D).test(x) && !/\bremind|\b(?:list|calendar|notes?|goal|focus)\b|\$/i.test(x))) { const y = G[ref].replace(/[.!\s]+$/, '') + ' and ' + p.slice(0, 1).toLowerCase() + p.slice(1); if (!/^[A-Z][a-z]+\s+(?:and|&)\s/.test(p) && vaTwoParse(y)) { G[ref] = G[ref].replace(/[.!\s]+$/, '') + ' and ' + p; moved = true; continue; } }
+    if (!apart && last >= 0 && open && !R[ref] && !R[last] && vfpSenAlone(p) && [G[ref], p].every(x => vaAskClock(x) && !vaAskRe('\\b' + VA_ASK_D).test(x) && !/\bremind|\b(?:list|calendar|notes?|goal|focus)\b|\$/i.test(x))) { const y = G[ref].replace(/[.!\s]+$/, '') + ' and ' + p.slice(0, 1).toLowerCase() + p.slice(1); if (!/^[A-Z][a-z]+\s+(?:and|&)\s/.test(p) && vaTwoParse(y)) { G[ref] = G[ref].replace(/[.!\s]+$/, '') + ' and ' + p; vfpWkApart.add(vfpWkKey(p)); moved = true; continue; } }
     if (last >= 0 && /^(?:after|before|during|when|once|if|while)\s+\S/i.test(G[last]) && G[last].split(/\s+/).length < 5 && !vaAskClock(G[last]) && !vfpSenVerb(G[last].replace(/^\S+\s+/, '')) && !VFP_SEN_LEAD.test(p)) { G[last] = vfpSenGlue(G[last], /^[A-Z][a-z]/.test(p) && vfpSenVerb(p) ? p[0].toLowerCase() + p.slice(1) : p); open = moved = true; continue; }   // "After lunch. Call Ann."
     if (vfpSenAlone(p)) { if (last >= 0 && !open && (VFP_SEN_LEAD.test(G[last]) || /^(?:for|on|at|in|with|and|so|also|if|when)\b|[:,]$/i.test(G[last]))) { G[last] = G[last].replace(/(\bis)[.\s]+$/i, '$1') + ' ' + p0; } else G.push(p); open = true; note = isNote(p); }
     else if (last >= 0 && open) { R[last] = (R[last] ? R[last] + ' ' : '') + p0; } else if (last >= 0) G[last] = G[last].replace(/(\bis)[.\s]+$/i, '$1') + ' ' + p0; else { G.push(p0); open = !VFP_SEN_LEAD.test(p0) && !/^(?:please\s+)?remind\s+me\b/i.test(p0) && p0.split(/\s+/).length > 2 && !vfpHdWhen(p0); }
@@ -10103,6 +10113,7 @@ function vfpHdWhen(x0) {
   if (/^(?:of|to|until|till|through|by|before|after|starting|during|since)\b/i.test(x)) return null;
   { const wd = '(?:sun|mon|tues|wednes|thurs|fri|satur)day', tm = x.match(vaAskRe('^(.*day)\\s+(?:at|around)\\s+(' + VFP_SEN_CLOCK + ')$')), d = (tm ? tm[1] : x).replace(/^on\s+/i, ''), to = d.match(new RegExp('^(' + wd + ')\\s+(?:to|through|thru|till?|until)\\s+(' + wd + ')$', 'i')), N = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], at = w => N.findIndex(y => y.toLowerCase() === w.toLowerCase()); let L = null;   // more than one day: "Monday and Wednesday. Gym at 6."
     if (to) { L = []; for (let k = at(to[1]); L.length < 7; k = (k + 1) % 7) { L.push(N[k]); if (k === at(to[2])) break; } } else if (new RegExp('^' + wd + '(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*|\\s+)(?:on\\s+)?' + wd + ')+$', 'i').test(d)) L = [...new Set(d.match(new RegExp(wd, 'gi')).map(w => N[at(w)]))]; if (L && L.length > 1) return { and, day: vfpHdMany(L), part: '', time: tm ? tm[2] : '', rep: '' }; }
+  if (/^(?:in\s+)?the\s+week\s+after\s+next$/i.test(x)) return { and, day: 'the week after next', part: '', time: '', rep: '' };
   const every = VFP_HD_EVERY.test(x); if (every) { const t = vfpSenPast(x.replace(/^(?:both|all|each)(?:\s+of\s+(?:them|those|these))?[\s,]+(?=\S)/i, '')); if (!t.when || t.rest) return null; return { and, day: '', part: '', time: vfpHdClock(x) ? '1' : '', rep: x.replace(/^(?:both|all)(?:\s+of\s+(?:them|those|these))?[\s,]+/i, '') }; }
   const rel = vaAskRe('^in\\s+(?:' + VA_REL + ')$').test(x) && !/\b(?:days?|weeks?|months?)$/i.test(x); if (rel) return { and, day: '', part: '', rep: '', time: x };
   const D = []; let r = x.replace(vaAskRe('(^|[\\s,])(' + vfpHdDays() + ')(?=[\\s,]|$)', 'gi'), (m, a, d) => (D.push(d), a + ' ')).replace(/^[\s,]*(?:on\s+)?|[\s,]+$/gi, '').replace(/\s{2,}/g, ' '); if (D.length > 2 || (!D.length && !r)) return null;
@@ -10123,14 +10134,14 @@ function vfpHdFront(e) {
 // c: the day in force, its part, the time (for the first thing), or the repeat. The entry with its day said
 function vfpHdPut(e0, c, time, week) {
   // a weekday in the week that was said: "Next week. Dentist Tuesday at 2."
-  if (week && c.wk) { const own = vfpHdHasDay(e0), y = own || !/^next\s+week$/i.test(c.day) ? vfpHdPut(e0, c, time) : null, D = '\\b(?:on\\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)day\\b(?![\'\u2019])'; if (y !== null) return VFP_HD_SKIP.test(y) || !vaAskRe(D).test(y) || /\b(?:next|this|last|every|each)\s+(?:week|(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b/i.test(y) ? y : y.replace(vaAskRe(D), m => { const t = new Date(), k = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(m.replace(/^on\s+/i, '').slice(0, -3).toLowerCase()); return 'on ' + vaMonDay(new Date(t.getFullYear(), t.getMonth(), t.getDate() + ((8 - t.getDay()) % 7 || 7) + (k + 6) % 7)); }); }
+  if (week && c.wk) { const own = vfpHdHasDay(e0), y = own || !VFP_WK_NWD.test(c.day) ? vfpHdPut(e0, c, time) : null, D = '\\b(?:on\\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)day\\b(?![\'\u2019])'; if (y !== null) return VFP_HD_SKIP.test(y) || !vaAskRe(D).test(y) || /\b(?:next|this|last|every|each)\s+(?:week|(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b/i.test(y) ? y : y.replace(vaAskRe(D), m => { const t = new Date(), k = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(m.replace(/^on\s+/i, '').slice(0, -3).toLowerCase()); return 'on ' + vaMonDay(new Date(t.getFullYear(), t.getMonth(), t.getDate() + ((8 - t.getDay()) % 7 || 7) + 7 * (+c.wk - 1) + (k + 6) % 7)); }); }
   const keep = VFP_STOP_KEEP.test(e0) ? '.' : '', e = String(e0).trim().replace(/[.!\s]+$/, '') + keep, own = vfpHdHasDay(e.replace(/\s+and\s+remind\s+me\b.*$/i, '')) || !!vaDayNm(e) && /^(?:sun|mon|tues|wednes|thurs|fri|satur)day\b/i.test(e), have = c.day && !own && (e.match(VA_HAVE_TO) || e.match(/^\s*(?:(?:please|oh)[\s,]+)*(?:remember\s+to|(?:please\s+)?don['\u2019]?t\s+(?:let\s+me\s+)?forget\s+to|(?:can|could|will|would)\s+you\s+(?:please\s+)?(?=remind\b)|make\s+sure\s+(?:to|(?:i|we)(?:\s+remember\s+to)?)|please)\s+(?=[a-z])/i)), clock = vfpSenHasT(e.replace(/\s+and\s+remind\s+me\b.*$/i, '')); if (time && clock) time = ''; if (VFP_HD_SKIP.test(e) && !/^\s*(?:(?:can|could|will|would)\s+you\s+)?(?:please\s+)?remind\b/i.test(e)) return e0;
   if (have && /^\s*remind\s+me\b/i.test(e.slice(have[0].length))) return vfpHdPut(e.slice(have[0].length), c, time);
   const rm = e.match(/^((?:please\s+)?remind\s+me)\b\s*(.*)$/i), and = !rm && e.match(/^(.*?)(\s+and\s+remind\s+me\b.*)$/i), body = (and ? and[1] : e).slice(have ? have[0].length : 0).replace(/^[a-z]/, q => (have ? q.toUpperCase() : q)), end = and ? and[2] : '', at = time && (/^(?:at|around|from|between|in)\s/i.test(time) ? time : (/\d\s*(?:to|until|till|-|\u2013)\s*\S/i.test(time) ? 'from ' : 'at ') + time);
   if (rm && vaAskRe('\\bin\\s+' + VA_REL).test(rm[2])) return e0; if (c.rep) return own ? e0 : body + (at ? ' ' + at : '') + ' ' + c.rep[0].toLowerCase() + c.rep.slice(1) + end;
   if (own && !(vaAskRe('^\\s*(?:an?|\\S+)\\s+(?:hour|minute)s?\\s+before').test(e))) return at ? body + ' ' + at + end : e0;
   let day = c.day || '', part = c.part || ''; if (part && (time || clock)) { const f = vfpSenFig(at || body), A = [...f.matchAll(/\b(?:at|from|around)\s+(\d{1,2})(?::\d{2})?(?!\d)(\s*[ap]\.?\s?m\b)?/gi)], m = A.pop(), h = m && !m[2] ? +m[1] % 12 : -1, ok = h >= 0 && !/\b(?:morning|afternoon|evening|night|noon|midnight|breakfast)\b/i.test(f) && (part === 'afternoon' ? h < 7 : part === 'morning' ? h > 3 : h > 3) && !(c.last > h); if (ok) c.last = h; else { if (h >= 0) c.last = 99; part = ''; } }
-  if (!day && !part && !at) return e0; const today = !day || /^today$/i.test(day); if (today && !part && !at && !clock && !rm) return e0;
+  if (!day && !part && !at) return e0; const today = !day || /^today$/i.test(day); if (today && !part && !at && !clock && !rm) return day ? vfpWkTask(e0) : e0;
   if (/^\*/.test(day)) return rm ? rm[1] + ' ' + [day.slice(1), at, rm[2]].filter(Boolean).join(' ') : body + (at ? ' ' + at : '') + ' ' + day.slice(1) + end;
   const when = today ? (part === 'night' ? 'tonight' : part ? 'this ' + part : day && (clock || at) ? 'today' : '') : /^(?:sun|mon|tues|wednes|thurs|fri|satur|tomorrow|this|next)/i.test(day) ? day + (part ? ' ' + part : '') : day, odd = /^(?:the\s|first|second|third|fourth|last|\d)|\b(?:month|year)$|^this\s+week$/i.test(day) || new RegExp('^' + CLK_HOL, 'i').test(day);
   if (rm) return rm[1] + ' ' + [odd && /^the|^\d/i.test(when) || new RegExp('^' + CLK_HOL, 'i').test(day) ? 'on ' + when : when, at, rm[2]].filter(Boolean).join(' ');
@@ -10161,7 +10172,7 @@ function vfpSenDays(P, front) {
   const clock = x => vfpSenHasT(x), put = x => { if (!cur || VFP_HD_SOLO.test(vfpHdBare(x).replace(/^(?:(?:and|then|after\s+that)[\s,]+)+/i, '')) || (vfpSenAlone(x) && !VFP_SEN_REMW(x) && !vfpSenJoin(cur, x))) cur = x; else cur += ' ' + x; seg.P.push(x); };
   for (let i = 0; i < P.length; i++) {
     if (!W[i]) { if (i && (VFP_HD_NEW.test(P[i]) && !/^(?:meeting|event|appointment)\b/i.test(P[i]) && !W[i + 1] || VFP_HD_NOTE.test(vfpHdBare(P[i])) && vfpSenAlone(seg.P.join(' '))) && i + 1 < P.length) { seg = open(null); cur = ''; brk++; } put(P[i]); if (!i && vfpHdFront(P[i])) said = true; continue; }
-    if (/^next\s+week$/i.test(W[i].day) && !W[i].time && W[i + 1] && /^(?:\*|(?:sun|mon|tues|wednes|thurs|fri|satur)day$)/i.test(W[i + 1].day) && i + 2 < P.length && (!i || styled)) { seg = open({ ...W[i], open: true }); styled = true; heads++; cur = ''; continue; }
+    if (VFP_WK_NWD.test(W[i].day) && !W[i].time && W[i + 1] && /^(?:\*|(?:sun|mon|tues|wednes|thurs|fri|satur)day$)/i.test(W[i + 1].day) && i + 2 < P.length && (!i || styled)) { seg = open({ ...W[i], open: true }); styled = true; heads++; cur = ''; continue; }
     const noted = seg.P.length > 0 && vfpSenNote(seg.P[0]); let c = { ...W[i] }, j = i + 1; const ahead = c.time && !c.day && !c.rep && !c.and && styled && seg.P.length > 0 && P[i + 1] && !W[i + 1] && !(W[i + 2] && W[i + 2].time && !W[i + 2].day) && !clock(P[i + 1]) && (timed || !clock(cur) && vfpSenVerb(cur) && VA_GO_TO.test(P[i + 1]) && !vfpSenVerb(P[i + 1])), mine = !ahead && c.time && !c.day && !c.part && seg.P.length > 0 && !clock(cur) && !(seg.H && seg.H.time && seg.P.length === 1); while (!mine && j < P.length && W[j] && !W[j].and && !c.rep && !W[j].rep && !(W[j].day && (c.day || c.part)) && !(W[j].time && c.time) && !(W[j].part && c.part)) { c = { ...c, day: c.day || W[j].day, time: c.time || W[j].time, part: c.part || W[j].part }; j++; }
     if ((!i || styled) && c.day && !c.time && !c.part) { const wd = /^(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i, L = [c.day]; let k = j; while (wd.test(L[0]) && k < P.length - 1 && W[k] && wd.test(W[k].day) && !W[k].part && !(W[k].time && W[k + 1])) { L.push(W[k].day); if (W[k].time) c.time = W[k].time; k++; } if (L.length > 1 && P[k] && !W[k]) { c.day = vfpHdMany(L); j = k; } }   // "Monday. Wednesday. Friday. Gym at 6."
     const nx = P[j], H = seg.H || {}, has = seg.P.length > 0, part2 = cur.split(/,|\b(?:and|then)\b/i).pop(), whole = part2 === cur || !(vfpSenJob(part2.trim()) || clock(part2)) || vfpHdHasDay(part2), pDay = vfpHdHasDay(cur) && whole || !!(H.day || H.rep || (styled && !brk)), pTime = clock(cur) && (clock(cur.split(/,|\b(?:and|then|for|about|before)\b/i).pop()) || part2 === cur && !/\b(?:for|about|before)\b/i.test(cur)) || !!H.time && seg.P.length === 1, nT = nx && !W[j] && clock(nx), list = has && !c.rep && /\b(?:shopping|grocery|hardware)\s+list[.!\s]*$/i.test(vfpSenLists(seg.P).pop() || ''), last = !nx || W[j] || VFP_HD_TAIL(nx) || VFP_SEN_FILL.test(nx) && j + 1 >= P.length; let head = false;
@@ -10181,7 +10192,7 @@ function vfpSenDays(P, front) {
     if (c.rep && /^(?:every\s+week|weekly)$/i.test(c.rep) && H.day && /^(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i.test(H.day) && seg.P.length === 1) { seg.H = { ...H, day: '', rep: 'every ' + H.day }; i = j - 1; continue; }   // "Monday. Gym at 6. Every week."
     for (let k = i; k < j; k++) { seg.P.push(P[k]); cur += ' ' + P[k]; } i = j - 1;
   }
-  { let wk = false; segs.forEach(s => { if (!s.H || !s.H.day) return; if (/^next\s+week$/i.test(s.H.day)) wk = true; else if (!/^\*|^(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i.test(s.H.day)) wk = false; s.H = { ...s.H, wk }; }); }   // "Next week. Monday. Dentist at 2. Tuesday. Gym at 6."
+  { let wk = 0; segs.forEach(s => { if (!s.H || !s.H.day) return; if (VFP_WK_NWD.test(s.H.day)) wk = /after/i.test(s.H.day) ? 2 : 1; else if (!/^\*|^(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i.test(s.H.day)) wk = 0; s.H = { ...s.H, wk }; }); }   // "Next week. Monday. Dentist at 2. Tuesday. Gym at 6."
   segs.forEach(s => { if (s.H && s.P.length === 1 && /^(?:nothing|none|nada)(?:\s+(?:planned|on|at\s+all|yet|else))?$/i.test(vfpHdBare(s.P[0]))) { s.P = []; s.H = null; } });
   const S = segs.filter(s => (s.P.length || s.H) && !(s.H && s.H.open)); if (S.some(s => !s.P.length)) return null; if (!heads && !brk && !P.some(vfpHdFront)) return null;
   const G = [], R = []; let c = {}, seen = '', moved = heads + brk > 0;
@@ -10189,10 +10200,10 @@ function vfpSenDays(P, front) {
     const solo = s.H && (s.H.day || s.H.part || s.H.rep) || c.day ? new Set(s.P.filter(x => VFP_HD_SOLO.test(vfpHdBare(x).replace(/^(?:(?:and|then|after\s+that)[\s,]+)+/i, '')))) : s.P.some(x => vfpHdFront(x)) ? new Set() : null; if (solo) s.P.forEach(x => { if (vfpHdFront(x) && VFP_HD_SOLO.test(vfpHdBare(x).replace(vaAskRe('^' + vfpHdDays() + '[\\s,:]+'), ''))) solo.add(x); }); if (solo && solo.size > 1) s.P.forEach((x, k) => { const y = vfpHdBare(x); if (k && solo.has(s.P[k - 1]) && y.split(/\s+/).length < 4 && /^[a-z][a-z' -]+$/i.test(y) && !VFP_SEN_REF.test(y) && !VFP_SEN_PREP.test(y) && !VFP_SEN_FILL.test(y) && !VFP_SEN_LEAD.test(y) && !VFP_SEN_PRI.test(y) && !vfpHdWhen(y) && !/^(?:and|the|an?|if|when|it|too|also)\b/i.test(y)) solo.add(x); }); let L = s.L || (s.P.length > 1 ? vfpSenCore(s.P, front, !!(s.H && (s.H.rep || s.P.some(x => VFP_SEN_REMW(x)))), solo) : null); if (!L) { L = [s.P.join(' ')]; L.rest = []; const u = front && front.find(f => vfpHdBare(L[0]).startsWith(f[0])); if (u) L[0] = u[1] + '. ' + L[0]; }
     if (s.H) { if (/^\+/.test(s.H.day)) s.H = { ...s.H, day: vfpHdAfter(seen, s.H.day) }; if (s.H.day) c = { day: s.H.day, part: s.H.part, wk: s.H.wk }; else if (s.H.rep) c = { rep: s.H.rep }; else if (s.H.part) c = { ...c, rep: '', part: s.H.part, last: 0 }; } if (solo && solo.size) moved = true;
     if (s.H && s.H.time && !s.H.rep && VFP_HD_SKIP.test(L[0])) return null;   // the time would be lost
-    if (c.wk && /^\*/.test(c.day)) { const N = c.day.slice(1).split(/,\s*|\s+and\s+/); L.forEach((e, k) => N.forEach(d => { if (L.rest[k]) R[G.length] = L.rest[k]; G.push(vfpHdPut(e, { day: d, wk: true }, !k && s.H && !s.H.rep ? s.H.time : '', true)); })); seen = N.pop(); continue; }
-    L.forEach((e, k) => { const f = vfpHdFront(e) || vaDayNm(e) && !vfpHdHasDay(e) && (e.match(/^((?:sun|mon|tues|wednes|thurs|fri|satur)day)\b/i) || [])[1]; if (f && !(s.H && s.H.day && !k)) c = { day: f, part: '', wk: /^next\s+week$/i.test(f) || c.wk && /^(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i.test(f) }; const y = vfpHdPut(e, c, !k && s.H && !s.H.rep ? s.H.time : '', true).replace(/^((?:(?:add|create|make)\s+)?(?:(?:an?|the|my)\s+)?(?:(?:new|next|another)\s+)?(?:appointment|event|meeting))[.:]\s+(?=\S)/i, (m, a) => (/^(?:new|next|another)\s/i.test(a) ? 'New appointment ' : a + ' ')); if (y !== e) moved = true; if (L.rest[k]) R[G.length] = L.rest[k]; G.push(y); const d = c.day || (vfpHdBare(e).match(vaAskRe('\\b' + vfpHdDays() + '(?=[\\s,]|$)')) || [])[0]; if (d) seen = d; });
+    if (c.wk && /^\*/.test(c.day)) { const N = c.day.slice(1).split(/,\s*|\s+and\s+/); L.forEach((e, k) => N.forEach(d => { if (L.rest[k]) R[G.length] = L.rest[k]; G.push(vfpHdPut(e, { day: d, wk: c.wk }, !k && s.H && !s.H.rep ? s.H.time : '', true)); })); seen = N.pop(); continue; }
+    L.forEach((e, k) => { const f = vfpHdFront(e) || vaDayNm(e) && !vfpHdHasDay(e) && (e.match(/^((?:sun|mon|tues|wednes|thurs|fri|satur)day)\b/i) || [])[1]; if (f && !(s.H && s.H.day && !k)) c = { day: f, part: '', wk: /^next\s+week$/i.test(f) ? 1 : /^(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i.test(f) ? c.wk || 0 : 0 }; const y = vfpHdPut(e, c, !k && s.H && !s.H.rep ? s.H.time : '', true).replace(/^((?:(?:add|create|make)\s+)?(?:(?:an?|the|my)\s+)?(?:(?:new|next|another)\s+)?(?:appointment|event|meeting))[.:]\s+(?=\S)/i, (m, a) => (/^(?:new|next|another)\s/i.test(a) ? 'New appointment ' : a + ' ')); if (y !== e) moved = true; if (L.rest[k]) R[G.length] = L.rest[k]; G.push(y); const d = c.day || (vfpHdBare(e).match(vaAskRe('\\b' + vfpHdDays() + '(?=[\\s,]|$)')) || [])[0]; if (d) seen = d; });
   }
-  if (!moved || G.length < 2 && !/^\*/.test(c.day || '') && !(heads && S[0].P.length > 1 && /\sand\s/i.test(G[0]) && vaTwoParse(G[0])) || G.length > 40) return null; G.rest = R; return G;
+  if (!moved || G.length < 2 && !/^\*/.test(c.day || '') && !(heads && S[0].H && S[0].H.day && !vfpSenOnly(S[0].H.day)) && !(heads && S.length === 1 && S[0].H && S[0].H.rep && S[0].H.time && /day/i.test(S[0].H.rep) && G[0] !== S[0].P[0]) && !(heads && S[0].P.length > 1 && /\sand\s/i.test(G[0]) && vaTwoParse(G[0])) || G.length > 40) return null; G.rest = R; return G;
 }
 // ---- "Pick up Leo at 3. No, 3:30.": the new time goes in the entry before it, and those words don't ----
 const VFP_FIX_W = '(?:no+|nope|wait|hang\\s+on|hold\\s+on|actually|sorry|oops|whoops|i\\s+mean|i\\s+meant|i\\s+should\\s+say|or\\s+rather|rather|correction|scratch\\s+that|strike\\s+that|my\\s+mistake|(?:let[\'\\u2019]?s\\s+)?(?:better\\s+)?make\\s+(?:that|it)|(?:let[\'\\u2019]?s|let\\s+me)\\s+(?:say|do|go\\s+with|make\\s+it)|(?:change|switch|move)\\s+(?:that|it)\\s+to|(?:it|that)(?:[\'\\u2019]?s|\\s+is|\\s+should\\s+be)|(?:it|that)\\s+was|should\\s+be|not\\s+that)', VFP_FIX_SOFT = '(?:oh|ah|and|but|um+|uh+|er+|well|ok(?:ay)?|please|instead)', VFP_FIX = new RegExp('^(?:' + VFP_FIX_SOFT + '[\\s,.!\\u2013\\u2014-]+)*(' + VFP_FIX_W + ')(?:[\\s,.!\\u2013\\u2014-]+(?:' + VFP_FIX_W + '|' + VFP_FIX_SOFT + ')(?![\\w\'\\u2019]))*(?:[\\s,.!:\\u2013\\u2014-]+|$)', 'i'), VFP_FIX_SURE = /\b(?:no+|nope|wait|hang\s+on|hold\s+on|actually|sorry|oops|whoops|mean|meant|should|rather|correction|scratch|strike|mistake|make|say|change|switch|move|let['\u2019]?s|let\s+me)\b/i;
@@ -10263,9 +10274,21 @@ function vfpHdWake(L) {
   const f = L ? L.findIndex(e => vfpSenHasT(e)) : -1, x = f < 0 ? '' : L[f], m = L && L.filter(e => vfpSenHasT(e)).length > 1 && /^(?:(?:i|we)\s+(?:need|have|want)\s+to\s+)?(?:wake|get)\s+up(?:\s+early)?[.,]?\s+(?:at|by)\b/i.test(x) && !vfpHdHasDay(x) && vfpSenFig(x).match(/\b(?:at|for)\s+(\d{1,2})(?::(\d{2}))?(?!\d)(?!\s*p\.?\s?m)/i), now = new Date(); if (!m || +m[1] < 3 || +m[1] > 11 || +m[1] * 60 + +(m[2] || 0) > now.getHours() * 60 + now.getMinutes()) return L;
   for (let i = f; i < L.length; i++) { if (vfpHdHasDay(L[i])) break; if (vfpSenHasT(L[i])) L[i] = vfpHdPut(L[i], { day: 'tomorrow' }, ''); } return L;
 }
-function vfpSentences(text) { return vfpHdWake(vfpSenRead(text)); }
+// brief 2031: "every other Wednesday" is read with its mark; when no entry in the line is a repeat, the line is read as it always was
+function vfpSentences(text0) {   // brief 0228
+  const held = vfpBiHold(text0), L = vfpSentences0(held); if (!L || held === String(text0)) return L; return Object.assign(L.map(vfpBiBack), { rest: (L.rest || []).map(x => x && vfpBiBack(x)) });
+}
+function vfpSentences0(text0) {
+  if (vfpSeeDays(text0)) return null;   // brief 0850
+  let text = vfpWkAfterNext(text0); { const y = vfpEvUnder(text); if (y !== text) text = y; }   // brief 0228
+  const m = vfpEvWeek(vfpEvMark(text)); if (!vfpEvCount(m)) { const L = vfpSentences1(text), E = [], rest = []; let did = false; (L || [text]).forEach((e, i) => { const P = vfpEvPair(e); if (P) did = true; E.push(...(P || [e])); if (L && L.rest && L.rest[i]) rest[E.length - 1] = L.rest[i]; }); if (did) return Object.assign(E, { rest }); if (L) return L; return text === text0 ? null : Object.assign([text], { rest: [] }); }
+  const L = vfpSentences1(m), E = [], rest = []; (L || [m]).forEach((e, i) => { const P = vfpEvEach(e); E.push(...P); if (L && L.rest && L.rest[i]) rest[E.length - 1] = L.rest[i]; });
+  if (!E.some(vfpEvGoes) || vfpEvCount(E.join('') + rest.join('')) < vfpEvCount(m)) return vfpSentences1(text);
+  if (E.length < 2 && E[0] === vfpEvMark(text)) return L && L.length === 1 ? Object.assign([E[0]], { rest }) : null; return Object.assign(E.map(e => (vfpEvGoes(e) ? e : vfpEvBack(e))), { rest: rest.map(x => x && vfpEvBack(x)) });
+}
+function vfpSentences1(text) { { const h = String(text || '').match(VFP_WK_FRONT) || (vfpSplitSentences(String(text || '').trim())[0] || '').match(VFP_WK_HEAD), all = String(text || '').match(/\b(?:(?:next|this)\s+week|the\s+week\s+after\s+next)\b/gi) || []; vfpWkHeadN = h && all.length === 1 ? (/after/i.test(h[1]) ? 2 : 1) : 0; } vfpWkApart = new Set(); vfpWkLater = new Set(); const said = String(text || '').trim(), L = (vfpSenNote(said) ? null : vfpWkTwice(said)) || vfpWkEach(vfpHdWake(vfpSenRead(text)), vfpSenNote(said) ? '' : said); if (!L || L.length < 2) return L; const rest = L.rest, G = vfpWkNight(vfpWkFirst(L, String(text))); G.forEach((e, i) => { if (G.slice(0, i).some(x => vfpWkDays(x).length || vfpWkOther(x))) vfpWkLater.add(vfpWkKey(e)); }); G.rest = rest; return G; }   // brief 0924: the first day, and tonight
 function vfpSenRead(text) {
-  const said = String(text || '').trim(); let P = vfpSplitSentences(said); if (vfpSenNote(P[0] || '')) return vfpSenCore(said); let changed = false, front = null;
+  const said = String(text || '').trim(); let P = vfpSplitSentences(said); if (vfpSenNote(P[0] || '')) return vfpSenCore(said); let changed = false, front = null; { const w = vfpWkAll(P); if (w) { if (P.length > 1 || w.length > 1) changed = true; if (changed) P = w; } }   // brief 0924
   P = P.flatMap(x => { const m = x.match(vaAskRe('^(?:(?:and|then)\\s+)?((?:' + vfpHdDays() + ')\\s*,\\s*at\\s+' + VFP_SEN_CLOCK + ')\\s*,\\s*(\\S.*)$')); return m ? [m[1].replace(',', '') + '.', vfpCapWhen(m[2])] : [x]; }).map(x => (/\b(?:every|each)\s+single\s/i.test(x) && vfpHdWhen(x) ? x.replace(/\b(every|each)\s+single\s/i, '$1 ') : x)); const F = vfpSenFix(P); if (F) { P = F; changed = true; } if (P.length > 1) { const f = vfpSenFront(P); if (f) { P = f.P; front = f.front; changed = true; } }
   if (P.length > 1) { const D = vfpSenDays(P, front); if (D) return D; }
   const L = P.length > 1 ? vfpSenCore(P, front) : changed && /[.!?]\s+\S/.test(P[0]) ? null : vfpSenCore(P[0] || said); if (L) return L; if (!changed) return null;
@@ -10281,7 +10304,7 @@ function vfpSenMadeBy(was, ops) {
   const out = [], fresh = k => (state[k] || []).filter(x => !(x && x.shared) && !was[k].has(x)), drop = (k, x) => () => { state[k] = state[k].filter(y => y !== x); }, nm = x => (typeof x === 'string' ? x : x.name || x.text || x.title || ''), day = k => (k && k !== nowKey() ? ', ' + fmtDateLabel(k) : '');
   // two saved in the same instant would share an id
   for (const k of ['appointments', 'tasks', 'notes', 'goals', 'habits', 'bucket', 'reminders', 'projects']) for (const x of fresh(k)) if (x && typeof x.id === 'number') { const id = x.id; while (state[k].some(y => y !== x && y && y.id === x.id)) x.id++; if (x.id !== id && /^(?:app|tas)/.test(k)) fresh('reminders').forEach(q => { if (q.link && q.link.id === id) q.link.id = x.id; }); }
-  const seen = new Set(); for (const a of fresh('appointments')) { if (a.seriesId) { if (seen.has(a.seriesId)) continue; seen.add(a.seriesId); } out.push({ what: 'Appointment', name1: v => { if (v === undefined) return a.title; if (a.seriesId) { state.appointments.forEach(x => { if (x.seriesId === a.seriesId) x.title = v; }); if (state.recurRules && state.recurRules[a.seriesId] && state.recurRules[a.seriesId].title) state.recurRules[a.seriesId].title = v; } else a.title = v; }, name: a.title + day(a.date) + (a.timeStart ? ' at ' + fmt12(a.timeStart) : ''), undo: () => { if (a.seriesId) { state.appointments = state.appointments.filter(x => x.seriesId !== a.seriesId); if (state.recurRules) delete state.recurRules[a.seriesId]; cleanupSeriesReminders(a.seriesId); } else { state.appointments = state.appointments.filter(x => x !== a); cleanupItemReminders('appt', a.id); } } }); }
+  const seen = new Set(); for (const a of fresh('appointments')) { if (a.seriesId) { if (seen.has(a.seriesId)) continue; seen.add(a.seriesId); } out.push({ what: 'Appointment', name1: v => { if (v === undefined) return a.title; if (a.seriesId) { state.appointments.forEach(x => { if (x.seriesId === a.seriesId) x.title = v; }); if (state.recurRules && state.recurRules[a.seriesId] && state.recurRules[a.seriesId].title) state.recurRules[a.seriesId].title = v; } else a.title = v; }, name: a.title + day(a.date) + (a.timeStart ? ' at ' + fmt12(a.timeStart) : ''), undo: () => { if (a.seriesId) { state.appointments = state.appointments.filter(x => x.seriesId !== a.seriesId); if (state.recurRules) delete state.recurRules[a.seriesId]; if (state.recurEnds) delete state.recurEnds[a.seriesId]; cleanupSeriesReminders(a.seriesId); } else { state.appointments = state.appointments.filter(x => x !== a); cleanupItemReminders('appt', a.id); } } }); }
   for (const o of ops) out.push({ what: 'Appointment', name: o.event.title + day(o.event.date) + (o.event.timeStart ? ' at ' + fmt12(o.event.timeStart) : ''), undo: () => { vfpCalEnqueue({ op: 'remove', group_id: o.group_id, id: o.id }); } });
   for (const r of fresh('reminders')) out.push({ what: 'Reminder', name1: v => (v === undefined ? r.text : (r.text = v)), name: r.text + ' \u2014 ' + remWhenLabel(r.whenMs), undo: drop('reminders', r) });
   for (const t of fresh('tasks')) out.push({ what: 'Task', name1: v => (v === undefined ? t.text : (t.text = v)), name: t.text + day(t.date), undo: () => { state.tasks = state.tasks.filter(y => y !== t); cleanupItemReminders('task', t.id); } });
@@ -10342,6 +10365,449 @@ function vaOnBack(src, clean) {
   if (/\bon$/i.test(clean)) return clean; const m = String(src).match(/\b(?:turn|switch|put|leave|keep|flip|power|log|clock|sign|try|have|get|pass|carry|move|hold|go|come|pop|stick|sew|set|bring|pull|slip|hang|snap)\b(?:[^.,;]*?\s(\S+))?\s+on(?=\s*(?:$|[.!?,]|(?:at|by|in|around|from|for|every|each|and|when|before|after|until|till|tonight|today|tomorrow|this|next)\b))(?!\s+(?:the\s+\d|this\s+(?:mon|tues|wednes|thurs|fri|satur|sun)|next\s+(?:mon|tues|wednes|thurs|fri|satur|sun)))/i);
   return m && clean.toLowerCase().endsWith((m[1] || m[0].split(/\s+/)[0]).toLowerCase()) ? clean + ' on' : clean;
 }
+// ---------- Days and weeks from now (28 Dec 2026, brief 0924) ----------
+// "A week from Tuesday", "Tuesday next week", "the week after next", "next month", "the day after": worked out here as a date, which the rest of the app reads as it always has
+const VFP_WK_WD = '(?:sun|mon|tues|wednes|thurs|fri|satur)day', VFP_WK_N = '(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\d{1,3}|a\\s+couple\\s+of)', VFP_WK_END = '(?![\\w\'\\u2019-])', VFP_WK_PT = '(?:\\s+(morning|afternoon|evening|night))?';
+const VFP_WK_NW = '(?:next\\s+week|the\\s+week\\s+after\\s+next)' + VFP_WK_END, VFP_WK_NWD = /^(?:next\s+week|the\s+week\s+after\s+next)$/i, VFP_WK_ANY = /\bfrom\s+(?:now|today|tonight|tomorrow|this|next|the|(?:sun|mon|tues|wednes|thurs|fri|satur)day|[a-z]{3,9}\.?\s+\d)|\bnext\b|\bafter\b|\bfollowing\b|\b(?:starting|beginning|until|till|through|thru)\b|\b(?:every|each|daily|weekly|weekdays)\b|\blist\b|\bbed\b|\blights\s+out\b|\bin\s+(?:an?|half|\d{1,3}|[a-z]+(?:\s+[a-z]+)?\s+(?:minutes?|mins?|hours?|hrs?))\b|\band\b|,/i;
+const vfpWkNum = n => { n = String(n).toLowerCase().replace(/\s+/g, ' '); return +n || VA_REL_W[n] || 1; }, vfpWkIdx = w => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(String(w).replace(/^on\s+/i, '').slice(0, 3).toLowerCase());
+const vfpWkPlus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), vfpWkNow = () => vfpWkPlus(new Date(), 0);
+const vfpWkSay = d => vaMonDay(d) + (Math.abs(d - vfpWkNow()) > 300 * 864e5 ? ', ' + d.getFullYear() : '');   // a year from now says its year
+const vfpWkNext = (w, from) => { const d = from || vfpWkNow(), k = vfpWkIdx(w); return vfpWkPlus(d, (k - d.getDay() + 7) % 7 || 7); };   // the next one after that day
+const vfpWkOf = (n, w) => { const t = vfpWkNow(); return vfpWkPlus(t, ((8 - t.getDay()) % 7 || 7) + 7 * (n - 1) + (w ? (vfpWkIdx(w) + 6) % 7 : 0)); };   // that day of next week (1), or of the week after it (2)
+const vfpWkMonth = () => { const t = vfpWkNow(); return new Date(t.getFullYear(), t.getMonth() + 1, 1); };
+const vfpWkPart = p => (p ? ' in the ' + p.toLowerCase().replace('night', 'evening') : ''), vfpWkUp = s => { s = String(s).trim(); return s ? s[0].toUpperCase() + s.slice(1) : s; };
+let vfpWkAsk = false;   // the reminders sheet: all of it is a reminder
+const vfpWkRem = s => vfpWkAsk || /\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(s);
+// the words before a weekday that make it something else: "every Tuesday", "the first Monday", "this Friday"
+const VFP_WK_OWN = /(?:\b(?:this|next|last|every|each|other|first|second|third|fourth|1st|2nd|3rd|4th|by|before|after|until|till|through|to|between|from)\s+(?:on\s+)?|[-\u2013]\s*)$/i;
+const VFP_WK_ODD = /\b(?:sun|mon|tues|wednes|thurs|fri|satur)day\s+or\s+(?:on\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)day\b|\bin\s+(?:an?|\S+)\s+(?:weeks?|months?)\b/i;
+const vfpWkDays = s => { const out = []; if (vaDayNm(s) || VFP_WK_ODD.test(s)) return out; for (const m of String(s).matchAll(new RegExp('\\b(?:on\\s+)?(' + VFP_WK_WD + ')' + VFP_WK_PT + VFP_WK_END, 'gi'))) if (!VFP_WK_OWN.test(s.slice(0, m.index).replace(/\bafter\s+next(\s+(?:on\s+)?)$/i, 'Z$1')) && !/^\s*(?:to|through|thru|until|till|[-\u2013])\s*(?:sun|mon|tues|wednes|thurs|fri|satur)day/i.test(s.slice(m.index + m[0].length))) out.push({ i: m.index, n: m[0].length, w: m[1], part: m[2] }); return out; };
+const VFP_WK_LIST = '\\b((?:on\\s+)?(next\\s+)?' + VFP_WK_WD + '(?:\\s*,\\s*(?:and\\s+)?(?:on\\s+)?(?:next\\s+)?' + VFP_WK_WD + '|\\s+(?:and|&)\\s+(?:on\\s+)?(?:next\\s+)?' + VFP_WK_WD + ')+)' + VFP_WK_END;
+
+// "a week from Tuesday", "two weeks from today", "a month from tomorrow". "An hour from now" is in an hour
+function vfpWkFrom(s) {
+  s = s.replace(new RegExp('\\b((?:' + VFP_WK_N + '|half\\s+an|fifteen|twenty|thirty|forty(?:[\\s-]five)?|ninety)\\s+(?:minutes?|mins?|hours?|hrs?))\\s+from\\s+now' + VFP_WK_END, 'gi'), 'in $1');
+  const X = '(now|today|tonight|tomorrow|(?:(?:this|next)\\s+)?' + VFP_WK_WD + '|' + CLK_MONS + '\\s+\\d{1,2}(?:st|nd|rd|th)?|the\\s+\\d{1,2}(?:st|nd|rd|th))';
+  return s.replace(new RegExp('\\b(?:(?:on|in)\\s+)?(' + VFP_WK_N + ')\\s+(day|week|month|year)s?\\s+from\\s+' + X + VFP_WK_PT + VFP_WK_END, 'gi'), (m, n, u, x, p, i) => {
+    const t = vfpWkNow(), w = x.match(new RegExp(VFP_WK_WD + '$', 'i')), k = /^(?:now|today|tonight)$/i.test(x) ? t : /^tomorrow$/i.test(x) ? vfpWkPlus(t, 1) : w ? vfpWkNext(w[0]) : vaAskWhen('on ' + x); if (!k) return m;
+    const c = vfpWkNum(n); let d = /^day/i.test(u) ? vfpWkPlus(k, c) : /^week/i.test(u) ? vfpWkPlus(k, 7 * c) : null; if (!d) { const mo = k.getMonth() + (/^year/i.test(u) ? 12 : 1) * c, last = new Date(k.getFullYear(), mo + 1, 0).getDate(); d = new Date(k.getFullYear(), mo, Math.min(k.getDate(), last)); }
+    return (i ? 'on ' : 'On ') + vfpWkSay(d) + vfpWkPart(p || (/^tonight$/i.test(x) ? 'night' : '')); });
+}
+// "Next week I have the dentist on Tuesday at 2 and lunch on Thursday": both are next week's
+const VFP_WK_PLANS = 'plan(?:\\s+(?:out|for|ahead\\s+for))?|review|preview|map\\s+out|think\\s+(?:about|through)|talk\\s+about|discuss|prep(?:are)?(?:\\s+for)?|get\\s+ready\\s+for|look\\s+(?:at|over|through|ahead\\s+to)|go\\s+(?:over|through)|organi[sz]e|sort\\s+out|budget(?:\\s+for)?|cook\\s+for|shop\\s+for|pack\\s+for', VFP_WK_PLAN = new RegExp('\\b(?:' + VFP_WK_PLANS + ')\\s+(?:(?:my|our|the)\\s+)?$', 'i');
+const vfpWkPlan = s => String(s).replace(vaAskRe('^(\\s*(?:please\\s+)?remind\\s+me)\\s+(to\\s+(?:' + VFP_WK_PLANS + ')\\s+(?:(?:my|our|the)\\s+)?(?:next\\s+(?:week|month|year)|the\\s+week\\s+after\\s+next))\\s*,?\\s+((?:on\\s+)?' + VA_ASK_D + '(?:\\s+at\\s+' + VA_ASK_T + ')?|at\\s+' + VA_ASK_T + '\\s+(?:on\\s+)?' + VA_ASK_D + ')([\\s.!]*)$'), (m, a, job, when, z) => a + ' ' + when.replace(/^On/, 'on') + ' ' + job);   // brief 1912
+function vfpWkWeek(s, asRem) {
+  const nw = s.match(new RegExp('\\b' + VFP_WK_NW, 'i')); if (!nw || /\b(?:every|each|weekly|daily)\b/i.test(s)) return s; const n = /after/i.test(nw[0]) ? 2 : 1, rem = asRem || vfpWkRem(s), all = vfpWkDays(s), LEAD = '^\\s*(?:(?:and|then|so|ok(?:ay)?)[\\s,]+)*';
+  const front = s.match(new RegExp(LEAD + '(?:(?:in|for|on)\\s+)?' + VFP_WK_NW + '\\s*[,:]?\\s*', 'i')), ask = s.match(new RegExp(LEAD + '(?:please\\s+)?remind\\s+me\\s+(?:(?:in|on)\\s+)?' + VFP_WK_NW + '\\s*,?\\s*', 'i')); let from = -1, cut = null, of = false;
+  if (front) { from = 0; cut = [front[0].length - front[0].trimStart().length, front[0].length]; } else if (ask) { from = 0; cut = [ask[0].search(new RegExp(VFP_WK_NW, 'i')), ask[0].length]; }
+  else {
+    const a = s.match(new RegExp('\\b(?:on\\s+)?' + VFP_WK_WD + VFP_WK_PT + '((?:\\s+at\\s+' + VA_ASK_T + ')?\\s*,?\\s+(?:(?:of|in)\\s+)?)' + VFP_WK_NW, 'i')), b = s.match(new RegExp('\\b(?:in\\s+)?' + VFP_WK_NW + '\\s*,?\\s+(?=(?:on\\s+)?' + VFP_WK_WD + ')', 'i'));
+    if (a && !VFP_WK_OWN.test(s.slice(0, a.index))) { from = a.index; const k = a[0].search(new RegExp('(?:\\s*,)?\\s+(?:(?:of|in)\\s+)?' + VFP_WK_NW + '$', 'i')); of = /\bof\s+(?:next|the)\b/i.test(a[0].slice(k)); cut = [a.index + k, a.index + a[0].length]; } else if (b) { if (VFP_WK_PLAN.test(s.slice(0, b.index))) return s; from = b.index; cut = [b.index, b.index + b[0].length]; }
+    else if (n === 2 && !all.length) { const z = s.match(new RegExp('\\s+(?:(?:in|on)\\s+)?' + VFP_WK_NW + '(?=\\s*(?:$|[.,!]|at\\s))', 'i')); if (!z || /\b(?:for|about|of|until|till|by|from|to|plan|review|before|after|is|are)$/i.test(s.slice(0, z.index))) return s; return s.slice(0, z.index) + ' on ' + vfpWkSay(vfpWkPlus(vfpWkNow(), 14)) + s.slice(z.index + z[0].length); }
+    else return s; }
+  const ctx = all.filter(d => d.i >= from), is = /\bis\s+(?:on\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)day\b/i.test(s); if (/\b(?:sun|mon|tues|wednes|thurs|fri|satur)day\s*(?:to|through|thru|until|till|[-\u2013])\s*(?:sun|mon|tues|wednes|thurs|fri|satur)day\b/i.test(s)) return s;
+  if (!ctx.length) return n === 1 || !(front || ask) ? s : front ? vfpWkUp('on ' + vfpWkSay(vfpWkPlus(vfpWkNow(), 14)) + ' ' + s.slice(cut[1])) : s.slice(0, cut[0]) + 'on ' + vfpWkSay(vfpWkPlus(vfpWkNow(), 14)) + ' ' + s.slice(cut[1]);
+  if (!rem && n === 1 && ctx.length < 2 && !of && !is) return s;   // one day of next week, as an appointment or a task: the app has it right
+  let y = s; for (const d of [...ctx].reverse()) y = y.slice(0, d.i) + (d.i ? 'on ' : 'On ') + vfpWkSay(vfpWkOf(n, d.w)) + vfpWkPart(d.part) + y.slice(d.i + d.n);
+  // the week itself goes: it's in the dates now
+  const c = y.match(new RegExp('(?:(?:\\s*,)?\\s+(?:(?:of|in|for|on)\\s+)?|^\\s*(?:(?:in|for|on)\\s+)?|^)' + VFP_WK_NW + '\\s*[,:]?', 'i')); y = (y.slice(0, c.index) + ' ' + y.slice(c.index + c[0].length)).replace(/\s{2,}/g, ' ').trim(); y = y.replace(vaAskRe('^(On\\s+' + CLK_MONS + '\\s+\\d{1,2})\\s*,?\\s+(\\S.*?)\\s+(at\\s+' + VA_ASK_T + ')(?=\\s+and\\b|\\s*,)'), (m, d, j, t) => (vfpWkRem(j) ? m : vfpWkUp(j) + ' ' + d.replace('On', 'on') + ' ' + t));   // the thing first, when another one follows
+  return /^[a-z]/.test(y) ? vfpWkUp(y) : y;
+}
+// "Next month, pay the insurance": the first of next month. "The 5th" in it is next month's
+function vfpWkNextMonth(s) {
+  { const f = s.match(VFP_WK_MFRONT), q = f && s.slice(f[0].length), y = f && !/\b(?:every|each)\b/i.test(q) && vfpWkMDate(vfpWkUp(q)); if (y && y !== vfpWkUp(q)) return y; }   // brief 2221
+  const NM = '(?:in\\s+)?next\\s+month' + VFP_WK_END; if (!/\bnext\s+month\b/i.test(s) || /\b(?:every|each|monthly|first|second|third|fourth|last)\b/i.test(s) || vfpWkDays(s).length) return s; const d = vfpWkMonth(), N = vaMonDay(d).split(' ')[0]; { const k = s.match(new RegExp('\\s+' + NM + '\\s*,?\\s+on\\s+the\\s+(\\d{1,2})(?:st|nd|rd|th)\\b', 'i')); if (k && +k[1] <= new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() && !/\bremind\s+me$/i.test(s.slice(0, k.index))) return s.slice(0, k.index) + ' on ' + N + ' ' + k[1] + s.slice(k.index + k[0].length); }
+  let r = null, pre = ''; const f = s.match(new RegExp('^\\s*' + NM + '\\s*[,:]?\\s+(\\S.*)$', 'i')), a = !f && s.match(new RegExp('^(\\s*(?:please\\s+)?remind\\s+me\\s+)' + NM + '\\s*,?\\s+(\\S.*)$', 'i')), z = !f && !a && s.match(new RegExp('^(.*?\\S)\\s+' + NM + '([\\s.!]*)$', 'i'));
+  if (f && /^(?:is|are|was|were|will|would|has|have\s+been|looks?|starts?|might|may|could|['\u2019]s)\b/i.test(f[1])) return s; if (f) r = f[1]; else if (a) { pre = a[1]; r = a[2]; } else if (z && (vfpWkRem(z[1]) || vfpSenVerb(z[1].replace(VA_HAVE_TO, ''))) && !/\b(?:for|about|of|until|till|by|from|to|before|after|is|are|plan|review|the|my|our|whole|all)$/i.test(z[1]) && !/^\s*(?:plan|review|see|look|check)\b/i.test(z[1])) return z[1] + ' on ' + vaMonDay(d) + z[2]; else return s;
+  if (vaAskRe('\\b' + CLK_MONS + '\\s+\\d').test(r)) return pre + (pre ? r : vfpWkUp(r)); const nth = /\b(?:on\s+)?the\s+(\d{1,2})(?:st|nd|rd|th)\b/i; if (nth.test(r)) { r = r.replace(nth, 'on ' + N + ' $1'); return pre + (pre ? r : vfpWkUp(r)); }
+  return pre ? pre + 'on ' + vaMonDay(d) + ' ' + r : 'On ' + vaMonDay(d) + ' ' + (VA_HAVE_TO.test(r) ? r.replace(VA_HAVE_TO, '') : r);
+}
+// "Next week's shopping list. Milk and bread.": the list has no week of its own
+function vfpWkShop(s) {
+  if (!/\b(?:shopping|grocery|hardware)\s+list\b/i.test(s)) return s; const W = '(?:(?:this|next)\\s+(?:week|weekend|month)|(?:the\\s+)?(?:week|weekend)|today|tonight|tomorrow|' + VFP_WK_WD + ')', named = (state.shoppingLists || []).some(l => new RegExp('\\b' + W + '\\b', 'i').test(l.name || '')); if (named) return s;
+  return s.replace(new RegExp('\\b(?:(?:my|the|our)\\s+)?(?:' + W + '[\'\\u2019]?s|weekly|monthly)\\s+((?:shopping|grocery|hardware)\\s+list)\\b', 'i'), (m, l, i) => (i && !/^\s*$/.test(s.slice(0, i)) ? 'the ' + l : vfpWkUp(l))).replace(new RegExp('^(\\s*)(?:(?:my|the|our)\\s+)?((?:shopping|grocery|hardware)\\s+list)\\s+for\\s+(?:' + W + VFP_WK_END + '|(?:the|my|our|a|an)\\s+[a-z][\\w\'\\u2019-]*(?:\\s+[a-z][\\w\'\\u2019-]*)?(?=[.:,]))', 'i'), (m, a, l) => a + vfpWkUp(l)).replace(new RegExp('(\\b(?:to|on|onto|in)\\s+(?:my|the|our)\\s+(?:shopping|grocery|hardware)\\s+list)\\s+for\\s+' + W + VFP_WK_END, 'i'), '$1');
+}
+// "Every Tuesday starting next week, yoga at 7": when it starts isn't part of its name
+function vfpWkStart(s) {
+  if (!/\b(?:every|each|daily|weekly|weekdays|weekends)\b/i.test(s)) return s; const W = '(next\\s+week|next\\s+month|today|tomorrow|(?:on\\s+)?(?:(?:this|next)\\s+)?' + VFP_WK_WD + '|(?:on\\s+)?' + CLK_MONS + '\\s+\\d{1,2}(?:st|nd|rd|th)?|on\\s+the\\s+\\d{1,2}(?:st|nd|rd|th))' + VFP_WK_END, m = s.match(new RegExp('\\s*,?\\s*\\b(?:(?:starting|beginning)(?:\\s+(?:from|in))?|from)\\s+' + W + '(?!\\s*(?:to|through|thru|until|till|[-\\u2013])\\s*(?:\\d|' + VFP_WK_WD + '|' + CLK_MONS + '\\b))\\s*,?', 'i')); if (!m) return s;
+  if (!vfpWkRem(s) && vaAskClock(s) && /\b(?:every|each)\s+(?:single\s+)?(?:morning|afternoon|evening|(?:week)?night)\b/i.test(s)) { const q = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length), y = vaEveryDaily(q); if (y !== q) return vfpWkStart(y.replace(/[.!\s]+$/, '') + ' starting ' + m[1] + '.'); }   // brief 0228
+  const w = m[1].toLowerCase(), wd = w.match(new RegExp(VFP_WK_WD + '$')), day = w === 'next month' ? 'on ' + vaMonDay(vfpWkMonth()) : w === 'next week' && /\b(?:daily|weekdays?|(?:every|each)\s+(?:single\s+)?(?:(?:week\s*)?day|morning|afternoon|evening|(?:week)?night))\b/i.test(s) ? 'on ' + vaMonDay(vfpWkOf(1)) : wd ? 'on ' + vaMonDay(vfpWkNext(wd[0])) : /^on\s|^(?:next|to)/.test(w) ? m[1].replace(/^On\b/, 'on') : 'on ' + m[1];
+  let r = (s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)).replace(/\s{2,}/g, ' ').trim(); const end = (r.match(/[.!\s]+$/) || [''])[0]; r = r.slice(0, r.length - end.length); const rm = r.match(/^((?:please\s+)?remind\s+me)\s+(.*)$/i);
+  if (rm) { const e = rm[2].match(new RegExp('^((?:every|each)\\s+(?:' + VFP_WK_WD + '|day|weekday|week|morning|evening|night)|daily|weekly)\\b\\s*(?:(at\\s+' + VA_ASK_T + ')\\s*)?,?\\s*((?:to|about)\\s+\\S.*)$', 'i')); if (!e) return rm[1] + ' ' + rm[2] + ' ' + day + end; const ew = e[1].match(new RegExp(VFP_WK_WD + '$', 'i')), base = day === 'next week' ? vfpWkOf(1) : vaAskWhen(day), d = base && (ew ? vfpWkPlus(base, (vfpWkIdx(ew[0]) - base.getDay() + 7) % 7) : base); return d ? rm[1] + ' on ' + vfpWkSay(d) + (e[2] ? ' ' + e[2] : '') + ' ' + e[3] + ' ' + e[1].toLowerCase().replace(/\b(?:sun|mon|tues|wednes|thurs|fri|satur)day/, x => vfpWkUp(x)) + end : s; }
+  const f = r.match(new RegExp('^(?:on\\s+)?((?:every|each)\\s+(?:' + VFP_WK_WD + '(?:\\s*,\\s*(?:and\\s+)?' + VFP_WK_WD + '|\\s+and\\s+' + VFP_WK_WD + ')*|day|weekday|week)|daily|weekly)\\s*,?\\s+(\\S.*)$', 'i')); if (f) r = f[2] + ' ' + f[1][0].toLowerCase() + f[1].slice(1); const c = r.match(VA_CAL_END); return vfpWkUp(c ? r.slice(0, c.index) + ' ' + day + c[0] : r + ' ' + day) + end;
+}
+// "Tomorrow bed at 9:30" is the evening, as "Bed at 9:30 tomorrow" is
+const vfpWkBed = s => String(s).replace(vaAskRe('^(\\s*(?:(?:please\\s+)?remind\\s+me\\s+)?)((?:on\\s+)?(?:' + VA_ASK_D + '))\\s*[,.]?\\s+((?:go\\s+to\\s+)?bed|lights\\s+out)\\s+(at\\s+' + VA_ASK_T + ')'), (m, r, d, b, t) => r + (r.trim() ? b.toLowerCase() : vfpWkUp(b)) + ' ' + t + ' ' + d.replace(/^(?:On|Today|Tonight|Tomorrow|This|Next)\b/, x => x.toLowerCase()));
+// "In an hour call Ann": a task today, and a reminder in an hour
+function vfpWkSoon(s) {
+  if (vfpWkRem(s) || vaAskClock(s)) return s; const R = '(in\\s+(?:' + VA_REL + '))', ok = j => vfpSenVerb(j) && !/\band\b/i.test(j) && !/\bin\s+(?:an?|\d)/i.test(j) && !/^(?:add|put|set|new|create|make|schedule|book|start|begin|note|task)\b/i.test(j), short = w => /(?:minutes?|mins?|hours?|hrs?|an\s+hour(?:\s+and\s+a\s+half)?)$/i.test(w);
+  let m = s.match(vaAskRe('^\\s*' + R + '\\s*,?\\s+(?:(?:i|we)\\s+(?:need|have)\\s+to\\s+)?(\\S.*?)([\\s.!]*)$')); if (m && short(m[1]) && ok(m[2])) return vfpWkUp(m[2]) + ' and remind me ' + m[1].toLowerCase() + m[3];
+  m = s.match(vaAskRe('^\\s*(\\S.*?)\\s+' + R + '([\\s.!]*)$')); return m && short(m[2]) && ok(m[1]) && /^(?:call|phone|ring|text|e-?mail|message|check|leave|pick|collect|turn|switch|take|feed|move|get|let|bring|water|grab|open|close|lock|unlock|stop|start|go|meet|give)\b/i.test(m[1]) && !/\bdone$/i.test(m[1]) ? m[1] + ' and remind me ' + m[2].toLowerCase() + m[3] : s;
+}
+// The day after the one that was said before it: "Dentist on Tuesday at 2 and lunch with Sue the day after at noon". seen: a day from the sentence before
+function vfpWkAfter(s, seen) {
+  return s.replace(/(?:\s*,)?\s+(?:on\s+)?the\s+(?:day\s+after(?:\s+that)?|next\s+day|following\s+day)(?=\s*(?:$|[.,!]|(?:at|around|from|by)\s))/i, (m, i) => { const d = (s.slice(0, i).match(vaAskRe('\\b' + vfpHdDays() + '(?=[\\s,.]|$)', 'gi')) || []).pop() || seen; return d ? ' on ' + vfpHdAfter(d, '+day') : m; });
+}
+// The whole of it, for one thing said
+let vfpWkIn = false;
+function vfpWk(s0, asRem) {
+  const s = String(s0); if (vfpWkIn || !VFP_WK_ANY.test(s) || s.length > 600) return s0; if (asRem && !vfpWkRem(s)) { const l = new RegExp('^\\s*(?:' + VFP_WK_NW + '|' + VFP_WK_N + '\\s+(?:day|week|month|year)s?\\s+from\\s)', 'i').test(s) ? 'Remind me ' + s.trim() : vaSheetLead(s), z = vfpWk(l, true); return z === l ? s0 : z; } let y = vfpWkShop(s); if (VFP_HD_SKIP.test(y) && !asRem && !vfpWkRem(y) || /\?\s*$/.test(y)) return y;
+  vfpWkIn = true; try { y = vfpWkPlan(vfpWkForWeek(vfpWkAfterNext(y))); y = vfpWkBed(vfpWkFrom(vfpWkStart(y))); y = vfpWkNextMonth(vfpWkWeek(vfpWkAfter(y), asRem)); if (!vfpWkLater.has(vfpWkKey(s))) y = vfpWkFirst1(y); if (!asRem) y = vfpWkSoon(y); } catch (e) { return s0; } finally { vfpWkIn = false; } return y;
+}
+// ---- one line that's more than one thing ----
+// a thing for today with no time: a task, said so. "Gym" by itself would tick the habit
+const vfpWkTask = x => { const y = vfpWkUp(x); return VFP_HD_SOLO.test(vfpHdBare(y)) && !VA_ASK_APPT.test(y) ? 'Add task ' + y : y; };
+let vfpWkApart = new Set(), vfpWkLater = new Set();   // vfpWkLater: entries with another day said before them, so theirs isn't the first
+const vfpWkKey = x => String(x).replace(/[.!\s]+$/, '').toLowerCase();   // things said in sentences of their own: "Call Ann at 2. Bank at 3."
+// what time of day it's for, in minutes, as the app would read it. null: no time
+function vfpWkMins(e) { const x = vfpSenFig(String(e).replace(/^\s*(?:please\s+)?remind\s+me\s+/i, '')).replace(vaAskRe('\\b' + VA_ASK_D, 'gi'), ' ').replace(/\s{2,}/g, ' '), m = [...x.matchAll(/\b(?:at|from|by|around)\s+(noon|midnight|\d{1,2}(?::\d{2})?(?:\s*[ap]\.?\s?m\b)?)/gi)][0]; if (!m) return null; const t = vaTwoTime(x.slice(0, m.index).trim() || x.slice(m.index + m[0].length).trim() || 'Go', 'at ' + m[1]); return t ? t.m : null; }
+const vfpWkAhead = e => { const m = vfpWkMins(e), n = new Date(); return m === null || m > n.getHours() * 60 + n.getMinutes(); };
+// "Next Monday, Wednesday and Friday, gym at 6": one for each, in the order they come. "Monday, Wednesday and Friday" said on a Monday starts today, if its time is still to come
+function vfpWkMany(s0) {
+  const s = String(s0).trim(); if (/\b(?:every|each|weekly|daily|between)\b/i.test(s) || VFP_HD_SKIP.test(s) && !vfpWkRem(s) || /\?\s*$/.test(s) || vaDayNm(s)) return null; const end = (s.match(/[.!]+$/) || ['.'])[0];
+  const m = s.match(new RegExp(VFP_WK_LIST, 'i')); if (!m || VFP_WK_OWN.test(s.slice(0, m.index)) && !/\bnext\s+$/i.test(s.slice(0, m.index))) return null; const D = m[1].match(new RegExp(VFP_WK_WD, 'gi')); if (new Set(D.map(vfpWkIdx)).size !== D.length || D.length === 2 && !/\band\b|&/i.test(m[1]) || /\b(?:about|discuss|compare|review|regarding)\s+(?:\S+\s+){0,2}$/i.test(s.slice(0, m.index))) return null;
+  const nw = s.match(new RegExp('\\s*,?\\s*(?:\\b(?:in|of|for)\\s+)?\\b' + VFP_WK_NW + '\\s*,?', 'i')), rem = vfpWkRem(s); let L; if (nw) L = D.map(w => vfpWkOf(/after/i.test(nw[0]) ? 2 : 1, w)); else if (m[2] || /\bnext\s+$/i.test(s.slice(0, m.index))) { let d = null; L = D.map(w => (d = vfpWkNext(w, d))); } else if (!rem && (vfpWkIdx(D[0]) === new Date().getDay() || !s.slice(0, m.index).trim())) { const now = vfpWkIdx(D[0]) === new Date().getDay() && vfpWkAhead((s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)).trim()); if (!now && s.slice(0, m.index).trim()) return null; L = D.map((w, i) => (i || !now ? vfpWkNext(w) : vfpWkNow())); } else return null;
+  let a = s.slice(0, m.index), b = s.slice(m.index + m[0].length).replace(/[.!]+$/, ''); if (nw) { const z = '\u0004', q = a + z + b, k = q.replace(new RegExp('\\s*,?\\s*(?:\\b(?:in|of|for)\\s+)?\\b' + VFP_WK_NW + '\\s*,?', 'i'), ' '); a = k.slice(0, k.indexOf(z)); b = k.slice(k.indexOf(z) + 1); } a = a.replace(/\bnext\s*$/i, '').replace(/\bon\s*$/i, '').replace(/[\s,]+$/, '').trim(); b = b.replace(/^[\s,]+/, '');
+  if (new RegExp('\\b(?:on\\s+)?' + VFP_WK_WD + '\\b', 'i').test(a + ' ' + b)) return null; if (!(a || b) || !a && b.split(/\s+/).length < 2 && !VFP_HD_SOLO.test(b) || /^(?:is|are|was|were|will|would|works|and)\b/i.test(b)) return null;
+  return L.map((d, i) => { const on = !i && !nw && +d === +vfpWkNow() ? (vaAskClock(s) ? ' today' : '') : ' on ' + vfpWkSay(d), t = on ? x => x : vfpWkTask; return t(a ? vfpWkUp(a) + on + (b ? ' ' + b : '') : vfpWkUp(b.replace(/^(?:(?:i|we)\s+have\s+|there['\u2019]?s\s+)/i, '')) + on) + end; });
+}
+// "Call the bank on Tuesday and pay the rent on Friday": two jobs, each on its own day. "Call Ann on Tuesday and Bob on Wednesday": "Call Bob"
+function vfpWkSplit(s0) {
+  const s = String(s0).trim(), end = (s.match(/[.!]+$/) || ['.'])[0], x = s.replace(/[.!]+$/, ''); if (!/\band\b/i.test(x) || vaAskClock(x) || vfpWkRem(x) || VFP_HD_SKIP.test(x) || /[?$]|\b(?:every|each|list|until|between)\b/i.test(x) || vaDayNm(x)) return null;
+  const D = '(' + VA_ASK_D + ')', have = (x.match(VA_HAVE_TO) || [''])[0], y = x.slice(have.length); let m = y.match(vaAskRe('^(\\S.*?)\\s+' + D + '\\s*,?\\s+and\\s+(?:then\\s+)?(\\S.*?)\\s+' + D + '$')), a, b; if (m) { a = [m[1], m[2]]; b = [m[3], m[4]]; } else { m = y.match(vaAskRe('^' + D + '\\s*,?\\s+(\\S.*?)\\s*,?\\s+and\\s+(?:then\\s+)?' + D + '\\s*,?\\s+(\\S.*)$')); if (!m) return null; a = [m[2], m[1]]; b = [m[4], m[3]]; }
+  const ev = z => VFP_HD_SOLO.test(z) || VA_GO_TO.test(z.split(/\s+/).slice(0, 2).join(' ')); a[0] = a[0].replace(VA_HAVE_TO, ''); b[0] = b[0].replace(VA_HAVE_TO, ''); const any = vaAskRe('\\b' + VA_ASK_D); if (any.test(a[0]) || any.test(b[0]) || /\band\b/i.test(b[0]) || /\bfrom$/i.test(a[0]) || !vfpSenVerb(a[0]) && !(ev(a[0]) && ev(b[0])) || a[1].toLowerCase() === b[1].toLowerCase()) return null;
+  if (!vfpSenVerb(b[0]) && !vfpWkDo(a[0], b[0]) && !(ev(a[0]) && ev(b[0]))) { let c = vfpWkVerb(a[0], b[0]); const v = a[0].match(/^\S+(?:\s+(?:up|off|out|down|back|over)(?=\s))?/)[0]; if (c === b[0]) { if (/^to\s/i.test(c) && /^\S+\s+to\s/i.test(a[0]) || (!ev(c) || /^(?:book|order|buy|cancel|pay)\b/i.test(a[0])) && !VA_ASK_APPT.test(c) && /^(?:(?:the|my|our|his|her|their|some|an?)\s+)?[a-z][a-z'\u2019-]*(?:\s+[a-z][a-z'\u2019-]*){0,2}$/.test(c) && !/^(?:off|on|out|home|away|back|then|maybe|again|to|from|with|at|in|for|not|i|we)\b/i.test(c)) c = v + ' ' + c; else return null; } b[0] = c; } const put = z => (/^today$/i.test(z[1]) ? vfpWkTask(z[0]) : vfpWkUp(z[0]) + (' ' + z[1]).replace(/^\s(?:On|Tonight|Tomorrow|This|Next|The)\b/, q => q.toLowerCase())) + end; return [put(a), put(b)];
+}
+// "Call Ann at 9 and Bob at 10": the second is a call too
+function vfpWkVerb(first, n) {
+  if (VA_ASK_APPT.test(n) || VA_GO_TO.test(n) || /^(?:Mass|Pilates|Zumba|Cross[Ff]it|Barre|Bible|Choir|Karate|Soccer|Tennis|Golf|Homework|Laundry|Groceries|Errands|Trash)\b/.test(n) || /\b(?:plumber|electrician|roofer|cleaners?|contractor|handyman|technician|inspector|(?:baby)?sitter|delivery|movers|package|appointment|wedding|birthday|interview|webinar|zoom)\b/i.test(n) && !/^(?:call|phone|ring|text|e-?mail|message|pay)\b/i.test(first)) return n; return vaRemVerb(first, n);
+}
+// ---- the first day of a line that goes on to other days ----
+const vfpWkToday = () => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()];
+// "Monday" as today, in one entry. '' when it isn't there, or its time has gone
+function vfpWkAsToday(e, sure) { const d = vfpWkDays(e)[0]; if (!d || vfpWkIdx(d.w) !== new Date().getDay() || !sure && !vfpWkAhead(e)) return ''; const p = d.part && d.part.toLowerCase(), h = new Date().getHours(); if (p && h >= { morning: 12, afternoon: 18, evening: 22, night: 24 }[p]) return ''; if (!p && !vaAskClock(e) && !vfpWkRem(e)) return vfpWkTask((e.slice(0, d.i).trimEnd() + ' ' + e.slice(d.i + d.n).replace(/^\s*,\s*/, ' ').trimStart()).trim().replace(/\s+(?=[.!]*$)/, '')); const t = !p ? 'today' : p === 'night' ? 'tonight' : 'this ' + p; return e.slice(0, d.i) + (d.i ? t : vfpWkUp(t)) + e.slice(d.i + d.n); }
+const vfpWkOther = e => { const x = String(e).replace(/\s+and\s+remind\s+me\b.*$/i, ''), d = vfpWkDays(x)[0]; return d ? vfpWkIdx(d.w) !== new Date().getDay() : !/\b(?:every|each)\b/i.test(x) && vaAskRe('\\b' + VA_ASK_D).test(x) && !/\b(?:today|tonight|this\s+(?:morning|afternoon|evening))\b/i.test(x); };
+function vfpWkFirst(L, said) {   // entries, one for each thing
+  if (!/\btoday\b/i.test(said)) L = L.map(e => (/\stoday[.!\s]*$/i.test(e) && !vaAskClock(e) && !vfpWkRem(e) ? vfpWkTask(e.replace(/\s+today(?=[.!\s]*$)/i, '')) : e));
+  const i = L.findIndex(e => vfpWkDays(e).length || vfpWkOther(e)); if (i < 0 || vfpWkOther(L[i]) || !L.slice(i + 1).some(vfpWkOther) || VFP_HD_SKIP.test(L[i]) && !vfpWkRem(L[i])) return L;
+  // the day stays in one piece: the first thing in it with a time says which week it is
+  const on = []; for (let k = i; k < L.length; k++) { const d = vfpWkDays(L[k])[0]; if (!d) continue; if (vfpWkIdx(d.w) !== new Date().getDay()) break; on.push(k); } const t = on.find(k => vfpWkMins(L[k]) !== null); if (t !== undefined && !vfpWkAhead(L[t])) return L;
+  on.forEach(k => { const y = vfpWkAsToday(L[k], true); if (y && (vfpWkDays(L[k]).length < 2 || vfpWkRem(y) || vaTwoParse(y))) L[k] = y; }); return L;
+}
+function vfpWkFirst1(s) {   // one sentence with two things in it: "Dentist Monday at 2 and gym Tuesday at 6"
+  const d = vfpWkDays(s)[0]; if (!d || vfpWkIdx(d.w) !== new Date().getDay() || !/\band\b|,/i.test(s) || /\b(?:every|each)\b/i.test(s)) return s; const p = vfpWkRem(s) ? vaRemTwoPlan(s) || vaRemDayPlan(s) : vaTwoParse(s); if (!p) return s;
+  if (p.out) { const o = p.out; if (!o[0].day || vfpWkIdx(o[0].day) !== new Date().getDay() || /\band\b|,/i.test(o[0].day) || !o.slice(1).some(x => x.day && x.day !== o[0].day) || !vfpWkAhead(o[0].name + ' ' + o[0].at)) return s; } else { const cut = s.slice(0, s.search(/\band\b|,/i)); if (!vfpWkDays(cut).length || !vfpWkOther(s.slice(cut.length)) || !vfpWkAhead(cut)) return s; }
+  const t = d.part ? (/night/i.test(d.part) ? 'tonight' : 'this ' + d.part.toLowerCase()) : 'today'; return s.slice(0, d.i) + (d.i ? t : vfpWkUp(t)) + s.slice(d.i + d.n);
+}
+// a brain dump's line: is its first day, a weekday that's today, today? As in vfpWkFirst1 and vfpWkMany
+// brief 1912: a line in a brain dump settles its own first day when it goes on to another day and none was said before it, or has a list of days; otherwise the day is the one the server gave
+function vfpWkDumpDay(out, before) { const D = out.flatMap(x => (x.day ? vaTwoDays(x.day) : [])); return D.some(d => vfpWkIdx(d) !== new Date().getDay()) && (vaTwoDays(out[0].day || '').length > 1 || !vfpWkDays(before).length && !vfpWkOther(before)); }
+function vfpWkDumpToday(out) { const D = out.flatMap(x => (x.day ? vaTwoDays(x.day) : [])), now = new Date(); return D.length > 1 && vfpWkIdx(D[0]) === now.getDay() && /^(?:on\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i.test(D[0]) && D.some(d => vfpWkIdx(d) !== now.getDay()) && out[0].t.m > now.getHours() * 60 + now.getMinutes(); }
+const vfpWkTwoDays = (day, wk) => vaTwoDays(day).map(d => (wk && vfpWkIdx(d) === new Date().getDay() && /^(?:on\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)day$/i.test(d) ? 'today' : d));
+// "Remind me to take my pills at 8 pm tonight. Remind me to lock the door at 10.": tonight goes on
+function vfpWkNight(L) {
+  let was = null; return L.map(e => { const x = String(e).replace(/\s+and\s+remind\s+me\b.*$/i, ''), m = vfpWkMins(x), on = /\b(?:tonight|this\s+evening)\b/i.test(x), day = vaAskRe('\\b' + VA_ASK_D).test(x) || VFP_SEN_DAYISH.test(x) || VFP_HD_EVERY.test(x); if (on && m !== null) { was = m < 720 && !/\d\s*a\.?\s?m\b/i.test(x) ? m + 720 : m; return e; } if (day) { was = null; return e; } if (m === null || was === null) return e;
+    const f = vfpSenFig(x), h = f.match(/\bat\s+(\d{1,2})(?::(\d{2}))?(?!\d)(?!\s*[ap]\.?\s?m)/i); if (!h || /\b(?:morning|breakfast|wake|get\s+up|alarm|noon|midnight|lunch)\b/i.test(x) || +h[1] > 11 || m >= was) { if (m > was) was = m; return e; } const k = (+h[1] % 12) * 60 + +(h[2] || 0) + 720; if (k <= was) return e; was = k; const end = (String(e).match(/[.!\s]*$/) || [''])[0]; return x === e || !/\band\s+remind/i.test(e) ? String(e).slice(0, String(e).length - end.length) + ' tonight' + end : x + ' tonight' + e.slice(x.length); });
+}
+// ---- more than one day under "Next week." (28 Dec 2026, brief 1912) ----
+// what somebody does, said by itself: never a thing that the verb before it goes on to. "Pack on Thursday and fly on Friday" isn't "Pack fly"
+const VFP_WK_DO = /^(?:fly|drive|leave|travel|pack|unpack|relax|rest|sleep|nap|cook|bake|study|hike|camp|swim|ski|jog|move|clean|tidy|vacuum|dust|mow|rake|exercise|meditate|pray|vote|volunteer|babysit|declutter|garden|fast|perform|present|teach|arrive|depart|return|head|go|stay|celebrate|practice|rehearse|train|work|shop|walk|run|ride|sail|fish|read|write|paint|iron|sew|knit)\b/i, VFP_WK_GET = /^(?:buy|order|get|grab|pick\s+up|collect|find|bring|return|sell|need)\b/i;
+const vfpWkDo = (a, b) => VFP_WK_DO.test(b) && !(VFP_WK_GET.test(a) && /^(?:paint|iron|fish|dust|walk|run|ride|work|garden|fast|head|return|train|practice|rest|present)$/i.test(b));   // "Buy milk on Tuesday and paint on Friday" is paint to buy
+// the job of the thing before it, when the second has none: "Call Ann on Tuesday and Bob on Thursday"
+function vfpWkCarry(a, b, timed) {
+  if (!b || vfpSenVerb(b) || vfpWkDo(a, b) || /^remind\s+me\b/i.test(b)) return b; { const w = a.match(/^(.*?)\s+with\s+\S/i); if (w && /^with\s+\S/i.test(b)) return w[1] + ' ' + b; }   // brief 0228
+  const c = vfpWkVerb(a, b); if (c !== b) return c; { const v = a.match(/^(?:meet(?:\s+(?:up\s+)?with)?|see|visit|call|phone|ring|text|e-?mail|message|facetime|zoom|interview|pick\s+up|drop\s+off|collect|drive|take|ask|tell|pay)(?=\s+(?:\$|(?:the|my|our)\s|[A-Z]))/i); if (v && (/^(?:(?:my|our)\s+)?[A-Z][\w'\u2019-]*(?:\s+[A-Z][\w'\u2019-]*)?(?:\s+(?:at|around|from)\s.*)?$/.test(b) && !/^(?:Lunch|Dinner|Breakfast|Brunch|Coffee|Drinks|Dentist|Gym|Yoga|Swim|Haircut|Physio|Therapy|Movie|Party|Meeting|Zoom)\b/i.test(b) || /^\$\d/.test(b) && /^pay$/i.test(v[0]))) return v[0].toLowerCase() + ' ' + b; } if (timed || !vfpSenVerb(a) || VFP_HD_SOLO.test(b) || VA_ASK_APPT.test(b) || VA_GO_TO.test(b.split(/\s+/).slice(0, 2).join(' '))) return b;
+  return /^(?:(?:the|my|our|his|her|their|some|an?)\s+)?[a-z][a-z'\u2019-]*(?:\s+[a-z][a-z'\u2019-]*){0,2}$/.test(b) ? a.match(/^\S+(?:\s+(?:up|off|out|down|back|over)(?=\s))?/)[0].toLowerCase() + ' ' + b : b;
+}
+const vfpWkOn = (n, d) => (n ? vfpWkSay(vfpWkOf(n, d.w)) + vfpWkPart(d.part) : vfpWkUp(d.w.toLowerCase()) + (d.part ? ' ' + d.part.toLowerCase() : ''));   // brief 0228: 0 is the day as it was said
+const VFP_WK_LOOSE = /\b(?:about|for|of|that|was|by|before|after|since|from|to|than|with|at|in)\s*$/i;
+// One sentence with two weekdays or more in it, all in the week that was said (1: next week, 2: the one after): a sentence for each, with its date. null: it can't be told apart, so it's left as it was
+function vfpWkCut(s0, n) {
+  const s = String(s0).trim(), x = /\b[ap]\.\s?m\.$/i.test(s) ? s : s.replace(/[.!\s]+$/, ''), end = '.'; if (/\b(?:every|each|weekly|daily|between|until|till|or|if|whether)\b|\?\s*$/i.test(x) || VFP_HD_SKIP.test(x) && !vfpWkRem(x) || vaDayNm(x)) return null;
+  const lead = (x.match(/^(?:and\s+|then\s+)*(?:please\s+)?(?:set\s+(?:an?\s+)?reminder|remind\s+me)\b\s*/i) || [''])[0], rem = !!lead || vfpWkAsk, b = x.slice(lead.length).replace(VFP_WK_BY, (m, i) => (i ? 'on ' : 'On ')), D = vfpWkDays(b); if (D.length < 2 || (b.match(new RegExp('\\b' + VFP_WK_WD, 'gi')) || []).length !== D.length) return null;
+  { let y = b; for (const d of [...D].reverse()) y = y.slice(0, d.i) + ' ' + y.slice(d.i + d.n); if (vaAskRe('\\b' + VA_ASK_D).test(y) || VFP_WK_NWD.test(y) || /\b(?:next|this|last)\s+(?:week|month)\b/i.test(y)) return null; }
+  const TM = vaAskRe('^\\s*,?\\s*((?:at|around)\\s+' + VA_ASK_T + '(?:' + VA_TO + VA_ASK_T + ')?|from\\s+' + VA_ASK_T + VA_TO + VA_ASK_T + '|\\d{1,2}(?::\\d{2})?\\s*[ap]\\.?\\s?m\\.?|noon|midnight)(?=[\\s,]|$)'), SEP = '(?:\\s*,\\s*(?:(?:and|then)\\s+)*|\\s+(?:and|&)\\s+(?:then\\s+)?|\\s+then\\s+)', L = [], at = t => (t ? (/^(?:\d|noon|midnight)/i.test(t[1]) ? 'at ' : '') + t[1] : ''), front = !b.slice(0, D[0].i).trim();
+  if (front && !rem) { const w = b.slice(D[0].i + D[0].n, D[1].i), k = !new RegExp(SEP + '$', 'i').test(w) && w.match(new RegExp('^([\\s,]*\\S.*?)' + SEP + '(?!.*(?:,|\\band\\b))(\\S.*)$', 'i')); if (k) { const r = k[2] + b.slice(D[1].i), z = D.length > 2 ? vfpWkCut(r, n) : [vfpWkUp(vfpWkDated(r, n)) + end], u = vfpWkUp(k[1].replace(/^[\s,]+/, '')); return z && !VFP_WK_LOOSE.test(k[2]) ? [u + ' on ' + vfpWkOn(n, D[0]) + end, ...z] : null; } }
+  if (front) for (let i = 0; i < D.length; i++) {
+    let w = b.slice(D[i].i + D[i].n, i + 1 < D.length ? D[i + 1].i : undefined); if (i + 1 < D.length) { const m = w.match(new RegExp(SEP + '$', 'i')); if (!m) return null; w = w.slice(0, m.index); } const t = w.match(TM), th = (t ? w.slice(t[0].length) : w).replace(/^[\s,]+/, '').trim(); L.push({ d: D[i], t: at(t), th, tail: '' }); if (!th && i + 1 === D.length) return null; }
+  else { let th = b.slice(0, D[0].i).trim();
+    for (let i = 0; i < D.length; i++) {
+      const w = b.slice(D[i].i + D[i].n, i + 1 < D.length ? D[i + 1].i : undefined), t = w.match(TM), r = t ? w.slice(t[0].length) : w, e = { d: D[i], t: at(t), th, tail: '' }; L.push(e); if (i + 1 === D.length) { e.tail = r.trim(); if (!e.th && e.tail && !/^(?:with|in|on|for|about|from|of|to|by|at)\b/i.test(e.tail)) { e.th = e.tail; e.tail = ''; } if (/^,|\b(?:and|then)\b/i.test(e.tail)) return null; break; }
+      const h = r.match(new RegExp('^' + SEP, 'i')); if (h) th = r.slice(h[0].length).trim(); else { const k = r.match(new RegExp('^(\\s+(?:with|in|on|for|about|from|of|to|by)\\s+\\S.*?)' + SEP + '(?!.*(?:,|\\band\\b))(\\S.*)$', 'i')); if (!k) return null; e.tail = k[1].trim(); th = k[2].trim(); } } }
+  // a day with nothing of its own is one of a list: the same thing, and the time said for the last of them
+  if (front) for (let i = L.length - 2; i >= 0; i--) { if (!L[i].th) { L[i].th = L[i + 1].th; L[i].same = true; } } else for (let i = 1; i < L.length; i++) if (!L[i].th) { L[i].th = L[i - 1].th; L[i].again = true; }
+  if (!front) for (let i = L.length - 2; i >= 0; i--) if (!L[i].t && L[i + 1].again && !L[i].tail) { if (!L[i + 1].t && L[i + 1].tail) L[i].tail = L[i + 1].tail; L[i].t = L[i + 1].t; }
+  L.forEach((e, i) => { if (e.again && !e.t && !e.tail && L[i - 1].t) e.t = L[i - 1].t; }); if (L.some((e, i) => e.again && !e.t && L.some((z, j) => j < i && z.th === e.th && z.t))) return null;   // "Gym on Monday at 6 and Wednesday": the second has the first's (brief 0850)
+  for (const [i, e] of L.entries()) { e.th = e.th.replace(/\s+(?:is|are)$/i, '').replace(/^[\s,]+/, ''); if (!e.th || /\b(?:about|for|of|that|was|by|before|after|since|from|to|than|with|at|in)$/i.test(e.th) && !(/\bin$/i.test(e.th) && /^on\s/i.test(b.slice(e.d.i, e.d.i + 3)))) return null; if (!front && /,|\band\b/i.test(e.th) && i && !/\bwith\s+[A-Z][\w'\u2019-]*\s+and\s+[A-Z]/.test(e.th)) return null; }
+  // the evening goes on: "Swim on Monday at 6 and Wednesday at 7"
+  { const bare = /^(?:at|from)\s+(?:[1-9]|1[01])(?::\d{2})?(?!\s*[ap]\.?\s?m)\b/i, span = /^(from\s+(?:[1-9]|1[01])(?::\d{2})?)(\s*(?:to|until|till|-|\u2013)\s*(?:[1-9]|1[01])(?::\d{2})?)$/i; let late = false; for (const e of L) { if (!e.again) { const k = rem || !e.t ? null : vfpWkMins(e.th + ' ' + e.t); late = k !== null && k >= 780 && !/\bbreakfast\b/i.test(e.th) && !/^(?:at|from)\s+(?:[89]|1[01])(?::\d{2})?(?!\s*[ap]\.?\s?m)\b/i.test(e.t); } else if (late && bare.test(e.t)) e.t = span.test(e.t) ? e.t.replace(span, '$1 pm$2 pm') : /^at\s+\d{1,2}(?::\d{2})?$/i.test(e.t) ? e.t + ' pm' : e.t; } }
+  let to = ''; return L.map((e, i) => {
+    const on = 'on ' + vfpWkOn(n, e.d), t = e.t ? ' ' + e.t : '', tail = e.tail ? ' ' + e.tail : '';
+    if (/^remind\s+me$/i.test(e.th)) return 'Remind me ' + on + t + tail + end;
+    if (rem && !(i && /^remind\s+me\b/i.test(e.th))) { let j = e.th; const m = j.match(/^(to|about|that)\s+/i); if (m) { to = m[1]; j = j.slice(m[0].length); } else if (!to) to = 'to'; if (i && !front && !e.again) j = vfpWkCarry(L[i - 1].job || L[i - 1].th.replace(/^to\s+/i, ''), j); e.job = j; return 'Remind me ' + on + t + ' ' + to + ' ' + j + tail + end; }
+    if (i && !e.again) e.th = vfpWkCarry(L[i - 1].th, e.th, !!e.t || !!vaAskClock(e.th)); const one = front && /\band\b|,/i.test(e.th) && vaAskClock(e.th); return (one ? 'On ' + on.slice(3) + ' ' + e.th : vfpWkUp(e.th) + ' ' + on + t + tail) + end; });
+}
+const VFP_WK_HEAD = /^\s*(?:(?:and|then|so|ok(?:ay)?|for|in)[\s,]+)*(next\s+week|the\s+week\s+after\s+next)[\s.:!,]*$/i, VFP_WK_FRONT = /^\s*(?:(?:and|then|so|ok(?:ay)?|for|in)[\s,]+)*(next\s+week|the\s+week\s+after\s+next)\s*[,:]?\s+(?=\S)/i;
+// A sentence with one weekday in it, in that week: its date
+const vfpWkDated = (s, n) => { const d = vfpWkDays(s); return d.length === 1 ? s.slice(0, d[0].i) + (d[0].i ? 'on ' : 'On ') + vfpWkOn(n, d[0]) + s.slice(d[0].i + d[0].n) : s; };
+// "the day after" under it: the weekday that comes next. seen: the last weekday said
+const VFP_WK_WDS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function vfpWkDayAfter(s, seen) {
+  const N = '(?:day\\s+after(?:\\s+that)?|(?:next|following)\\s+day)', nx = w => (vfpWkIdx(w) ? VFP_WK_WDS[(vfpWkIdx(w) + 1) % 7] : '');
+  { const m = seen && nx(seen) && s.match(new RegExp('^\\s*(?:and\\s+)?(?:on\\s+)?the\\s+' + N + '\\s*,?\\s+(?=[a-z])', 'i')); if (m) return 'On ' + nx(seen) + ' ' + s.slice(m[0].length); }
+  return s.replace(new RegExp('(?:\\s*,)?\\s+(?:on\\s+)?the\\s+' + N + '(?=\\s*(?:$|[.,!]|(?:at|around|from|by)\\s))', 'i'), (m, i) => { const d = vfpWkDays(s.slice(0, i)), w = d.length ? d[d.length - 1].w : seen; return w && nx(w) ? ' on ' + nx(w) : m; });
+}
+// "Next week." and what's said under it. P: the sentences. null when there's nothing here with two days in it
+function vfpWkUnder(P0) {
+  // "Swim Monday at 6. Wednesday at 7 and Friday at 8.": the days go on, when nothing comes after them that could be theirs
+  { const D = '(?:on\\s+)?' + VFP_WK_WD, U = D + '(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)' + D + ')*\\s+(?:(?:at|around)\\s+' + VA_ASK_T + '|from\\s+' + VA_ASK_T + VA_TO + VA_ASK_T + ')', only = vaAskRe('^\\s*(?:and\\s+(?:then\\s+)?)?(' + U + '(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)' + U + ')*)[\\s.!]*$'), J = []; let wk = false; P0.forEach((x, i) => { if (VFP_WK_HEAD.test(x) || VFP_WK_FRONT.test(x)) wk = true; const m = wk && J.length && x.match(only), last = J[J.length - 1], nx = P0[i + 1]; if (m && !VFP_WK_HEAD.test(last) && vfpWkDays(last).length && !last.match(only) && (!nx || vfpWkDays(nx).length)) J[J.length - 1] = last.replace(/[.!\s]+$/, '') + ', ' + m[1] + '.'; else J.push(x); }); P0 = J; }
+  // "Next week, X and Y" is the same as "Next week. X and Y"
+  const out = [], P = [], own = new Set(); let did = false; for (const x of P0) { const f = x.match(VFP_WK_FRONT), y = f && x.slice(f[0].length); if (f && (vfpWkCut(vfpWkDayAfter(y, ''), 1) || P0.length > 1 && vfpWkDays(y).length === 1 && !/\b(?:every|each)\b/i.test(y))) { own.add(P.length); P.push(vfpWkUp(f[1]) + '.', vfpWkUp(y)); } else P.push(x); }
+  for (let i = 0; i < P.length; i++) {
+    const h = P[i].match(VFP_WK_HEAD);
+    if (!h || i + 1 >= P.length || i && !own.has(i) && !vfpHdHasDay(P[i - 1]) && !P.slice(0, i).some(z => VFP_WK_HEAD.test(z) || (vfpHdWhen(z) || {}).day)) {   // "Buy milk. Next week.": the week goes back to the milk, as it did
+      out.push(P[i]); continue; }
+    const n = /after/i.test(h[1]) ? 2 : 1, S = []; let j = i + 1, cut = own.has(i), seen = ''; for (; j < P.length && !P[j].match(VFP_WK_HEAD) && !P[j].match(VFP_WK_FRONT); j++) { const w = vfpHdWhen(P[j]); if (w && (w.day || w.rep || w.time) && !/^\+day$/.test(w.day)) break; const y = vfpWkDayAfter(P[j], seen), c = vfpWkCut(y, n); if (!c && seen && vfpWkDays(y).length && /^\s*(?:and\s+)?remind\s+me\b(?!.*\b(?:to|that)\s)/i.test(y)) cut = true; { const d = vfpWkDays(y); if (d.length) seen = d[d.length - 1].w; } S.push(c || [y]); if (c) S[S.length - 1].cut = true; if (c || y !== P[j]) cut = true; }
+    if (!cut) { out.push(P[i]); continue; } did = true; const dated = S.map(z => (z.cut ? z : vfpWkDays(z[0]).length === 1 ? [vfpWkDated(z[0], n)] : z)), all = S.every((z, k) => z.cut || dated[k][0] !== z[0] || vfpHdHasDay(z[0]));
+    if (!all) out.push(P[i]); out.push(...dated.flat()); i = j - 1; }
+  return did ? out : null;
+}
+// ---- words kept as they were said, and a repeat that goes on (29 Dec 2026, brief 0850) ----
+// The two marks a spoken line can carry while it's read: the space in "every other Wednesday", and a stand-in for the join in "bi-weekly", which makes it one word, so no rule reads "weekly" in it as a repeat. Neither is ever kept, sent or shown
+const VFP_MARKS = /\u2005|zhyph[a-e]z/i, vfpSaidStr = s => (VFP_MARKS.test(s) ? vfpBiBack(vfpEvBack(s)) : s);
+function vfpSaidFix(o, seen) {   // o itself is changed, and given back
+  if (typeof o === 'string') return vfpSaidStr(o); if (!o || typeof o !== 'object') return o; seen = seen || new Set(); if (seen.has(o)) return o; seen.add(o);
+  for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === 'string') { if (VFP_MARKS.test(v)) o[k] = vfpSaidStr(v); } else if (v && typeof v === 'object') vfpSaidFix(v, seen); } return o;
+}
+let vfpMarkOn = 0;   // a line with a mark in it is being read
+// what's on the page already: its words, its boxes, and what a tap on it would do
+function vfpMarksOff() {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: n => (n.nodeType === 1 && /^(?:SCRIPT|STYLE)$/.test(n.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  for (let n; (n = w.nextNode());) { if (n.nodeType === 3) { if (VFP_MARKS.test(n.data)) n.data = vfpSaidStr(n.data); continue; } if (/^(?:INPUT|TEXTAREA)$/.test(n.tagName) && VFP_MARKS.test(n.value)) n.value = vfpSaidStr(n.value); for (const a of n.attributes) if (VFP_MARKS.test(a.value)) a.value = vfpSaidStr(a.value); }
+}
+// A repeat whose last laid-down day has gone by, because the planner wasn't opened: does it go on?
+// Not one that was ended: its end is kept (recurEnds, since 16 July 2026; the days left out, since 30 July). One last added to before that can't be told apart from one that was ended, so it's left alone. So is one whose last two days or more were taken out one at a time, and a calendar file's meeting that its file ended
+const VFP_REP_SURE = Date.UTC(2026, 7, 1), vfpRepNext = (k, kind) => { const d = new Date(k + 'T12:00:00'); do d.setDate(d.getDate() + vfpEvStep(kind)); while (kind === 'weekdays' && (d.getDay() === 0 || d.getDay() === 6)); return dateKey(d); };
+function vfpRepGoesOn(sid, list, last, rule, kind) {
+  const td = dateKey(today), end = (state.recurEnds || {})[sid] || (rule && rule.until) || '', at = Number(last.id); if (end && end < td || !(at >= VFP_REP_SURE && at < Date.now() + 3 * 864e5)) return false;
+  let out = 0, next = vfpRepNext(last.date, kind); for (const ex = new Set((rule && rule.exdates) || []); ex.has(next); next = vfpRepNext(next, kind)) out++;   // the days after it that were taken out, or moved
+  if (CAL_IMPORT_SERIES.test(String(sid))) { const id = String(sid).replace(/-s\d+$/, ''); if (!list.some(a => a.srcUid) || !(state.calImports || []).some(m => m.id === id) || !end && last.srcUid && next <= vaKeyPlus(dateKey(new Date(Number(id.slice(3)))), 90)) return false; }   // its rows stop inside the 90 days it brought in: the file ended it
+  return out - list.filter(a => a.detached).length < 2;
+}
+// "What do I have on Tuesday and Friday?": the days asked about, in order. Null when it isn't a question about more than one
+function vfpSeeDays(s0) {
+  if (String(s0).length > 300) return null;
+  const nw = String(s0).match(new RegExp('(?:^\\s*|\\s+)(?:(?:in|for|of)\\s+)?' + VFP_WK_NW + '\\s*[.,:]?', 'i')), wk = nw ? (/after/i.test(nw[0]) ? 2 : 1) : 0, s = (nw ? String(s0).replace(nw[0], '') : String(s0)).trim().replace(/^\s*(?:(?:hey|hi|hello|so|ok(?:ay)?|and)[\s,]+)*(?:(?:(?:can|could|will|would)\s+you\s+)?(?:please\s+)?tell\s+me\s+)?/i, ''), D = VA_ASK_D.replace("(?!['\\u2019])", ''), see = q => VA_ASK_SEE.some(r => r.test(q)), key = d => { const w = wk && d.match(new RegExp('^\\s*(?:(?:on|for)\\s+)?(' + VFP_WK_WD + ')', 'i')); return w ? dateKey(vfpWkOf(wk, w[1])) : wk ? null : vaAskDay(d.replace(/^for\s+/i, ''), true); }; if (!vaAskRe('\\b(?:and|or|to|through|thru|until|till)\\b|,|&').test(s) || /\b(?:tasks?|to-?\s?do\s+list|remind)\b/i.test(s)) return null; let K = null;
+  const SEP = '(?:\\s*,\\s*(?:(?:and|or)\\s+)?|\\s+(?:and|or|&)\\s+)', PRE = '(?:for\\s+)?', END = "(?:['\\u2019]s)?[\\s.!?]*$", list = s.match(vaAskRe('\\s(' + PRE + D + '(?:' + SEP + PRE + D + ')+)' + END)), span = s.match(vaAskRe('\\s(?:(?:from\\s+|on\\s+)?(' + D + ')\\s*(?:to|through|thru|until|till|[-\\u2013])\\s*(' + D + ')|between\\s+(' + D + ')\\s+and\\s+(' + D + '))' + END)), two = s.match(/^(.*?\S)[,?]?\s+and\s+((?:what|do|have|am|are|is)\b.*)$/i);
+  if (span && see(s.slice(0, span.index) + ' on ' + (span[1] || span[3]).replace(/^on\s+/i, ''))) { const a = key(span[1] || span[3]); let b = key(span[2] || span[4]); if (a && b) { if (b < a) b = vaKeyPlus(b, 7); K = []; for (let k = a; k <= b && K.length < 8; k = vaKeyPlus(k, 1)) K.push(k); if (K.length > 7) return null; } }
+  else if (list && see(s.slice(0, list.index) + ' ' + (list[1].match(vaAskRe('^' + PRE + D)) || [''])[0])) K = (list[1].match(vaAskRe(PRE + D, 'gi')) || []).map(key);
+  else if (two && see(two[1]) && see(two[2])) K = [two[1], two[2]].map(q => { const d = q.match(vaAskRe(PRE + D + '(?=' + END + ')')); return d && key(d[0]); });
+  return !K || K.some(k => !k) || (K = [...new Set(K)].sort()).length < 2 ? null : K;
+}
+function vfpSeeOpen(K) { vaAskOpen(K[0], K); }
+// "Cancel the dentist on Tuesday and book the vet on Friday": two jobs, each as it's read by itself
+function vfpWkChg(s0) {
+  const s = String(s0).trim(), CH = '(?:cancel|call\\s+off|delete|remove|confirm|postpone|reschedule|move|change|push|shift)', m = s.match(vaAskRe('^((?:please\\s+)?(' + CH + ')\\s+(?!(?:at|on|in|from|for|with|to|by)\\b)\\S.*?)\\s*,?\\s+and\\s+(?:then\\s+)?(\\S.*)$')); if (!m || /\?\s*$|\b(?:every|each|if|unless|because|instead|remind|tasks?|list|between)\b/i.test(s) || /\band\b/i.test(m[3]) || /^(?:it|that|this|them|then)\b/i.test(m[1].slice(m[1].search(/\s/)).trim())) return null;
+  const when = z => vaAskRe('\\b' + VA_ASK_D).test(z), end = z => z.trim().replace(/[.!\s]+$/, q => (/\b[ap]\.\s?m\.$/i.test(z.trim()) ? '.' : '')) + '.', any = vaAskRe('\\b' + VA_ASK_D, 'gi'); let b = m[3]; if (!when(m[1]) || !when(b)) return null;
+  if (!vfpSenVerb(b) && !VFP_WK_DO.test(b)) { if (!/^(?:the|my|our|his|her|their)\s+[a-z]/i.test(b) || !/^(?:please\s+)?(?:cancel|call\s+off|delete|remove|confirm|postpone|reschedule)\b/i.test(m[1]) || !(b.match(any) || []).length) return null; b = m[2] + ' ' + b; }
+  return Object.assign([end(vfpWkUp(m[1])), end(vfpWkUp(b))], { rest: [] });
+}
+// "Swim on Friday at 8 and on Saturday at 11", "Gym on Monday at 6 and Wednesday": one thing, on each day. A day with no time has the one before it
+function vfpWkAgain(s0) {
+  const s = String(s0).trim(), cal = vfpCalVoiceTarget(s) && s.match(VA_CAL_END), x = (cal ? s.slice(0, cal.index) : s).replace(/[.!\s]+$/, q => (/\b[ap]\.\s?m\.$/i.test(s) ? '.' : '')), tail = cal ? cal[0].replace(/[\s.!]+$/, '') : ''; if (/\?\s*$|\b(?:every|each|next|this|last|between|until|till)\b/i.test(x) || vfpWkRem(x) || VFP_HD_SKIP.test(x)) return null;
+  const WD = '(?:on\\s+)?' + VFP_WK_WD, TM = '(?:at\\s+' + VA_ASK_T + '|from\\s+' + VA_ASK_T + VA_TO + VA_ASK_T + ')', SEP = '(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)', DT = WD + '\\s+' + TM, TD = TM + '\\s+' + WD, one = '(?:' + DT + '|' + TD + ')', any = '(?:' + DT + '|' + TD + '|' + WD + ')', m = x.match(vaAskRe('^(\\S.*?)\\s+(' + one + '(?:' + SEP + any + ')+)$'));
+  if (!m || /,|\b(?:and|or)\b/i.test(m[1]) || vaAskClock(m[1]) || vaAskRe('\\b' + VA_ASK_D).test(m[1]) || /\b(?:about|for|of|that|was|by|before|after|since|from|to|than|with|at|in|is|are)$/i.test(m[1])) return null;
+  const L = [...m[2].matchAll(vaAskRe(any, 'gi'))].map(u => ({ d: vfpWkUp(u[0].match(new RegExp(VFP_WK_WD, 'i'))[0]), t: (u[0].match(vaAskRe(TM)) || [''])[0], td: vaAskRe('^' + TM + '\\s').test(u[0]) })); if (L.length < 2 || L.length > 7 || new Set(L.map(u => u.d)).size < L.length) return null;
+  const k0 = vfpWkMins(m[1] + ' ' + L[0].t); if (L.every(u => u.t) && !L.slice(1).some(u => u.td || k0 !== null && k0 >= 780 && k0 < 1020 && /^at\s+1[01](?::\d{2})?$/i.test(u.t)) && !/(?:,|\band)\s+on\s/i.test(m[2])) return null;   // read right already. Not "Call Ann Wednesday at 1 and Tuesday at 11", which was 11 at night
+  let late = false; const bare = /^at\s+(?:[1-9]|1[01])(?::\d{2})?$/i; L.forEach((u, i) => { if (!u.t) { u.t = L[i - 1].t; return; } if (!i) { late = k0 !== null && k0 >= 780 && !/\bbreakfast\b/i.test(m[1]) && !/^at\s+(?:[89]|1[01])\b(?!.*[ap]\.?\s?m)/i.test(u.t); } else if (late && bare.test(u.t) && +u.t.match(/\d+/)[0] < 9) u.t += ' pm'; });
+  return Object.assign(L.map(u => vfpWkUp(m[1]) + ' on ' + u.d + ' ' + u.t + tail + '.'), { rest: [] });
+}
+// "Leo has soccer on Tuesday, piano on Thursday and a party on Saturday": three things of Leo's, each on its day
+function vfpWkHas(s0) {
+  const s = String(s0).trim(), x = s.replace(/[.!\s]+$/, ''); if (/\?\s*$|\b(?:every|each|until|between|if|because)\b/i.test(x) || vfpWkRem(x) || vaAskClock(x) || vfpCalVoiceTarget(x)) return null; const D = VA_ASK_D, m = x.match(vaAskRe("^((?:(?:my|our|the)\\s+)?[a-z][\\w'\\u2019-]*(?:\\s+[a-z][\\w'\\u2019-]*)?\\s+(?:has\\s+got|have\\s+got|has|have)|[a-z]+['\\u2019]s\\s+got|(?:we|they|i)['\\u2019]ve\\s+got)\\s+(\\S.*?\\s+" + D + '(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)\\S.*)$')); if (!m || /\b(?:has|have|got)\s+to$/i.test(m[1]) || /^(?:to|been|had|no|not|never|already|just)\b/i.test(m[2]) || vfpSenVerb(m[1]) || /^(?:do|does|did|what|when|who|which|how|if)\b/i.test(m[1])) return null;
+  const L = [], one = vaAskRe('^(\\S.*?)\\s+(' + D + ')(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|$)'); let r = m[2]; while (r) { const u = r.match(one); if (!u || /,|\band\b/i.test(u[1]) || /^(?:it|that|this|then|on|at|to|(?:(?:i|we|he|she|they|you)\s+)?(?:am|is|are|was|were|be|have|has|had|also|not|need|needs|want|wants|must|should|will|can|could|might|may|going|gotta|(?:have|has|got)\s+to))\b/i.test(u[1]) || L.length > 6) return null; L.push(u); r = r.slice(u[0].length); } if (L.length < 2 || new Set(L.map(u => u[1].toLowerCase())).size < L.length) return null;
+  return Object.assign(L.map((u, i) => (i && (vfpSenVerb(u[1]) || /\s(?:has|have|is|are|goes|plays|needs|wants|gets)\s/i.test(u[1])) ? vfpWkUp(u[1]) : vfpWkUp(m[1]) + ' ' + u[1]) + ' ' + u[2].replace(/^(?:On|The|This|Next|Today|Tonight|Tomorrow)\b/, q => q.toLowerCase()) + '.'), { rest: [] });
+}
+// "Dinner with Ann on Tuesday at 7 and Bob on Friday at 8": the second is in the evening too
+function vfpWkEve(s) {
+  const NM = "[a-z][\\w'\\u2019-]*(?:\\s+(?!(?:on|at|this|next|the|to)\\b|(?:sun|mon|tues|wednes|thurs|fri|satur)day|to(?:day|night|morrow))[a-z][\\w'\\u2019-]*)?", D = VA_ASK_D, m = String(s).match(vaAskRe('^(\\s*\\S.*?\\bwith\\s+)(' + NM + ')\\s+(' + D + '\\s+at\\s+' + VA_ASK_T + '|at\\s+' + VA_ASK_T + '\\s+' + D + ')((?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)' + NM + '\\s+(?:' + D + '\\s+at\\s+' + VA_ASK_T + '|at\\s+' + VA_ASK_T + '\\s+' + D + '))+)([\\s.!]*)$')); if (!m || !/^[A-Z]/.test(m[2]) || vfpWkRem(s)) return s;
+  const k = vfpWkMins(m[1] + m[2] + ' ' + m[3].match(vaAskRe('at\\s+' + VA_ASK_T))[0]); if (k === null || k < 1020) return s;
+  return m[1] + m[2] + ' ' + m[3] + m[4].replace(vaAskRe('((?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+))(' + NM + ')(\\s+(?:' + D + '\\s+)?at\\s+[5-9](?::\\d{2})?)(?![\\d:]|\\s*[ap]\\.?\\s?m\\b|\\s*o[\'\\u2019]?\\s*clock|\\s+(?:in\\s+the|at\\s+night))', 'gi'), (z, sep, n, at) => (!/^[A-Z]/.test(n) || VFP_HD_SOLO.test(n) || VA_GO_TO.test(n) || vfpSenVerb(n) || /^(?:Mass|Pilates|Zumba|Cross[Ff]it|Barre|Bible|Choir|Karate|Soccer|Tennis|Golf|Yoga|Church|Swim|Gym)\b/.test(n) ? z : sep + n + at + ' pm')) + m[5];
+}
+// "Make the shopping list for next week on Sunday at 5": the list is a job to do, not something to buy
+function vfpListJob(text) {
+  const W = '(?:(?:\\s*,?\\s*' + VA_ASK_W + ')+)', FOR = "(?:\\s+for\\s+(?:(?:the|this|next|our|my)\\s+)*(?:week|weekend|month|party|trip|holidays?|house|kitchen|thanksgiving|christmas|(?:sun|mon|tues|wednes|thurs|fri|satur)day)(?:['\\u2019]s\\s+\\w+)?)?", m = String(text).match(vaAskRe('^\\s*(?:please\\s+)?((make|write(?:\\s+(?:up|out))?|do|finish|start|plan|prepare|check|go\\s+over|review|update|print|type\\s+up|put\\s+together|work\\s+on)\\s+(?:the|my|our|an?)\\s+(?:(?:new|big|weekly)\\s+)?(?:shopping|grocery|groceries|hardware)\\s+list' + FOR + ')(' + W + ')?[\\s.!]*$')); if (!m) return false;
+  const when = (m[3] || '').trim(); if (!when && !/^(?:make|write|do|finish|start|prepare|plan|type|put|print)/i.test(m[2])) return false; const name = clkName(vfpStopBack(m[1])).replace(/[.!\s]+$/, '');
+  vaTitled(name, () => (vaAskClock(when) ? processVoice('Go ' + when.replace(/^,\s*/, '')) : voiceCreateTask('Go ' + (when || 'today'), 'go ' + (when || 'today').toLowerCase()))); return true;
+}
+// "Remind me on Friday, January 29 to call Ann": a weekday and its date are one day, and leave no comma behind. Said together and not agreeing, they're left as they were
+const VFP_DATE1 = new RegExp('\\b(?:on\\s+)?(' + VFP_WK_WD + ')\\s*,?\\s+((?:the\\s+)?(' + CLK_MONS + ')\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:\\s*,?\\s+(20\\d\\d))?|the\\s+(\\d{1,2})(?:st|nd|rd|th)(?!\\s+(?:of|floor|street|avenue|grade|birthday|anniversary|time|one|hole)\\b))(?![\\w:\'\\u2019])\\s*(,\\s+(?=(?:to|about|that)\\b))?', 'gi');
+function vfpDateOne(s) {
+  if (/\b(?:hours?|minutes?|mins?|days?|nights?|weeks?)\s+(?:before|after)\b/i.test(s)) return String(s); return String(s).replace(VFP_DATE1, (m, w, d, mo, n, y, nth, c, i, all) => {
+    const t = vfpWkNow(); let k; if (nth) { k = new Date(t.getFullYear(), t.getMonth(), +nth); if (k < t) k = new Date(t.getFullYear(), t.getMonth() + 1, +nth); } else { const mi = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(mo.slice(0, 3).toLowerCase()); k = new Date(+y || t.getFullYear(), mi, +n); if (!y && k < t) k = new Date(t.getFullYear() + 1, mi, +n); }
+    return k.getDay() !== vfpWkIdx(w) || /\b(?:every|each|next|last|this|before|after|by|until|till|from|to)\s*$/i.test(all.slice(0, i)) ? m : (i ? 'on ' : 'On ') + (nth ? d.toLowerCase() : d.replace(/^the\s+/i, '')) + (c || /\s$/.test(m) ? ' ' : ''); });
+}
+// ---- the next small set (29 Dec 2026, brief 0228) ----
+// "Dentist on Tuesday at 2 and call the bank on Friday": two things on two days, with no "Next week." over them. The cut is vfpWkCut's; here each keeps the day as it was said, and what comes after reads it as one said by itself
+const VFP_WK_TELL = /\b(?:about|that|whether|because|since|says?|said|tell|told|ask|asked|know|re|regarding|between|if|unless|instead|not|moved?|changed?|switch(?:ed)?|swap(?:ped)?)\b/i;
+let vfpWkHeadN = 0; const VFP_WK_DOWN2 = new RegExp('\\b(?:this|last|next)\\s+' + VFP_WK_WD + '\\b', 'i');   // vfpWkHeadN: the line starts with "Next week." (1) or "The week after next." (2), and says no other
+function vfpWkCut0(s0) {
+  { const c = vfpCalVoiceTarget(String(s0)) && String(s0).match(VA_CAL_END); if (c) { const z = vfpWkCut0(String(s0).slice(0, c.index) + '.'), end = c[0].replace(/[\s.!]+$/, ''); if (z) { const out = z.map(e => e.replace(/[.!\s]+$/, '') + end + '.'); out.rest = []; return out; } return null; } }   // a calendar said at the end is for each of them
+  let s = String(s0).trim(); if (!/\band\b|,|\bthen\b/i.test(s) || /\b(?:every|each)\b|\band\s+remind\s+me\b|\b(?:mornings|afternoons|evenings|nights)\b/i.test(s) || VFP_WK_TELL.test(s.replace(/^\s*(?:please\s+)?remind\s+me\s+(?:about|that)\b/i, ''))) return null;
+  { const n = vfpWkHeadN; if (n) { const D = vfpWkDays(s); if (D.length && !VFP_WK_DOWN2.test(s)) { let y = s; for (const d of [...D].reverse()) y = y.slice(0, d.i) + (d.i ? 'on ' : 'On ') + vfpWkSay(vfpWkOf(n, d.w)) + vfpWkPart(d.part) + y.slice(d.i + d.n); s = y; } } }   // under "Next week.", a day that's still a weekday is that week's
+  const W = VFP_WK_WDS.filter(w => !new RegExp('\\b' + w + '\\b', 'i').test(s)), said = {}; let full = false;
+  const x = s.replace(new RegExp('\\b(?:on\\s+)?((?:next|this)\\s+' + VFP_WK_WD + '(?!\\s*,?\\s+(?:' + CLK_MONS + '\\s+\\d|the\\s+\\d))|(?:' + VFP_WK_WD + '\\s*,?\\s+)?' + CLK_MONS + '\\s+\\d{1,2}(?:st|nd|rd|th)?(?!\\s*(?::|[ap]\\.?m))|(?:' + VFP_WK_WD + '\\s*,?\\s+)?the\\s+\\d{1,2}(?:st|nd|rd|th)(?!\\s+(?:of|floor|street|avenue|grade|birthday|anniversary|time|one|hole)\\b)|the\\s+day\\s+after\\s+tomorrow|today|tonight|tomorrow)(?![\\w\'\\u2019-])', 'gi'), (m, d, i) => { const w = W.pop(); if (!w) { full = true; return m; } said[w] = (/^on\s/i.test(m) || !/^(?:next|this|today|tonight|tomorrow|the\s+day)\b/i.test(d) ? 'on ' : '') + d.replace(new RegExp('^' + VFP_WK_WD + '\\s*,?\\s+(?=the\\s|[a-z]+\\.?\\s+\\d)', 'i'), '').replace(/^(?:The|Next|This|Today|Tonight|Tomorrow)\b/, q => q.toLowerCase()); return (i ? 'on ' : 'On ') + w; });
+  if (/\bwith\s+\S/i.test(s) && vaAskRe('\\band\\s+[A-Z][\\w\'\\u2019-]*\\s+(?:on\\s+)?' + VA_ASK_D, '').test(s) && /\band\s+[A-Z][a-z]/.test(s)) return null;   // "Dinner with Ann on Tuesday at 7 and Bob on Friday": a person or a place? Left as one
+  const D = full ? [] : vfpWkDays(x.replace(VFP_WK_BY, 'on ')); if (D.length < 2 || D.length > 6) return null;
+  const rem = vfpWkRem(s), clock = !!vaAskClock(s), three = D.length > 2; const asked = rem && vfpWkAsk && !/^\s*(?:please\s+)?(?:remind\s+me|(?:set\s+)?(?:an?\s+)?reminder)\b/i.test(s) ? 'Remind me ' + (vfpSenVerb(s) ? 'to ' : '') + s : s;
+  if (rem && /\b(?:hour|minute|min|day|night|week)s?\s+(?:before|after)\b(?!\s+tomorrow\b)/i.test(s) || !(rem && three) && (rem ? vaRemTwoPlan(asked) || vaRemDayPlan(asked) : vaTwoParse(s))) return null;   // read right already
+  if (!clock && !rem && !three) return null;   // two jobs with no time: vfpWkSplit's
+  const L = vfpWkCut(x, 0); if (!L || L.length < 2 || L.some(z => /^(?:remind\s+me\s+(?:on\s+\S+\s+)?(?:to\s+)?)?(?:back|home|again|there|out|away|off|in|over|up|down|it|them|him|her|that|this|then|maybe|same|or|with\b.*)\s+on\s/i.test(z))) return null;
+  const thing = z => (rem ? z.replace(/^remind\s+me\s+on\s+\S+\s+(?:(?:morning|afternoon|evening|night)\s+)?(?:.*?\s)??(?:to|about|that)\s+(?=\S)/i, '') : z.replace(/\s+on\s+(?:sun|mon|tues|wednes|thurs|fri|satur)day\b.*$/i, '')).replace(/[.\s]+$/, ''), T = L.map(thing); if (new Set(T.map(z => z.toLowerCase())).size < 2) return null;   // one thing on two days: read as it was
+  if (!clock && !rem && !T.every(z => vfpSenVerb(z) || VFP_WK_DO.test(z) || VFP_HD_SOLO.test(z) || VA_ASK_APPT.test(z) || VA_GO_TO.test(z.split(/\s+/).slice(0, 2).join(' ')))) return null;
+  const out = L.map(z => Object.keys(said).reduce((y, w) => y.replace(new RegExp('\\bon\\s+' + w + '\\b', 'i'), (m, i) => (i ? said[w] : vfpWkUp(said[w]))), z)).map(z => (vfpWkAsk && !/\b[ap]\.\s?m\.$/i.test(z) ? z.replace(/\.$/, '') : z)); out.rest = []; return out;
+}
+// "the Wednesday after next": the one after next Wednesday
+const vfpWkAfterNext = s => String(s).replace(new RegExp('\\b(?:on\\s+)?(?:the\\s+)?(' + VFP_WK_WD + ')\\s+after\\s+next(?!\\s+(?:' + VFP_WK_WD + '|week|weekend|month|year)\\b)' + VFP_WK_PT + VFP_WK_END + '(?!\\s+(?:is|was|are|will|works?|looks?|suits)\\b)', 'gi'), (m, w, p, i) => (i ? 'on ' : 'On ') + vfpWkSay(vfpWkPlus(vfpWkNext(w), 7)) + vfpWkPart(p)).replace(/\b(?:(?:on|over|for)\s+)?the\s+weekend\s+after\s+next(?![\w'\u2019-])(?!\s+(?:is|was|are|will|works?|looks?|suits)\b)/gi, (m, i, all) => { if (VFP_WK_PLAN.test(all.slice(0, i) + (/^(?:for|over)\s/i.test(m) ? 'for ' : '')) || /\b(?:about|for|of|discuss|enjoy|have)\s+$/i.test(all.slice(0, i)) || /^for\s/i.test(m)) return m; const t = vfpWkNow(), k = t.getDay(); return (i ? 'on ' : 'On ') + vfpWkSay(vfpWkPlus(t, (k ? 6 - k : -1) + 14)); });
+// "Plan the budget for next week on Sunday at 5": next week is what the budget is for, so the when goes before it, which the app reads right. Not a thing that is itself next week: "Plan a meeting for next week on Tuesday at 3"
+const VFP_WK_EVT = /\b(?:meetings?|part(?:y|ies)|trips?|dates?|calls?|appointments?|appts?|events?|visits?|picnic|wedding|shower|interviews?|games?|play\s?dates?|outing|reservations?|bookings?|flights?|dinner|brunch|lunch|barbecue|bbq|reunion|vacation|session|class|conference|presentation|movie|concert|birthday|delivery|tour)\b/i;
+function vfpWkForWeek(s) {
+  if (!/\bfor\s+(?:next\s+week|the\s+week\s+after\s+next)\b/i.test(s)) return s;
+  s = s.replace(vaAskRe('^(\\s*(?:please\\s+)?(?:schedule|book|set\\s+up|add|put\\s+in)\\s+\\S[^,.]*?)\\s+for\\s+(next\\s+week|the\\s+week\\s+after\\s+next)\\s*,?\\s+((?:on\\s+)?' + VFP_WK_WD + '\\b)'), (m, a, w, d) => (vaAskClock(a) || !VFP_WK_EVT.test(a) || VFP_WK_PLAN.test(a + ' ') ? m : a + ' ' + w + ' ' + (/^on/i.test(d) ? d : 'on ' + d)));   // brief 0850: it's when, not what for
+  const O = '(?:(?!\\b(?:and|then|on|at|for)\\b)[^,.])*?', WK = '(for\\s+(?:next\\s+week|the\\s+week\\s+after\\s+next))', THING = '(?:budget|plan|plans|planner|menu|meals?|lunches|dinners|groceries|food|snacks|schedule|agenda|calendar|roster|rota|to-?\\s?do\\s+list|chores?|goals|outfits|clothes|invoices|lessons?)';
+  const V = '(?:(?:' + VFP_WK_PLANS + '|draft|finali[sz]e|set|update|check(?!\\s+(?:in|out|up|on)\\b))\\s+\\S' + O + '|(?:make|do|write(?:\\s+(?:up|out))?|cook|buy|get|order|pick\\s+up|print|type(?:\\s+up)?|work\\s+(?:on|out)|figure\\s+out)\\s+' + O + '\\b' + THING + ')', m = s.match(vaAskRe('^(\\s*(?:(?:please|add|schedule)\\s+)?)((?:remind\\s+me\\s+to\\s+)?)(' + V + ')\\s+' + WK + '\\s*,?\\s+((?:on\\s+)?(?:' + VFP_WK_WD + '(?:\\s+(?:morning|afternoon|evening|night))?|tomorrow|today|tonight)(?:\\s+(?:at|around)\\s+' + VA_ASK_T + ')?|(?:at|around)\\s+' + VA_ASK_T + '\\s+(?:on\\s+)?(?:' + VFP_WK_WD + '|tomorrow|today))([\\s.!]*)$'));
+  if (!m || VFP_WK_EVT.test(m[3])) return s; return m[2] ? m[1] + m[2].replace(/\s+to\s+$/i, ' ') + m[5] + ' to ' + m[3] + ' ' + m[4] : m[1] + m[3] + ' ' + m[5] + ' ' + m[4];
+}
+// "Meeting bi-weekly on Monday at 10": the word is kept, and the "weekly" in it isn't a repeat, as in "Biweekly"
+const VFP_BI = /\b(bi|semi|tri)([-\u2010\u2011\u2013]|\s)(weekly)\b/gi;
+const VFP_BI_SEP = ['-', ' ', '\u2010', '\u2011', '\u2013'], vfpBiHold = s => String(s).replace(VFP_BI, (m, a, b, c) => a + 'zhyph' + 'abcde'[Math.max(VFP_BI_SEP.indexOf(b), 0) || (/\s/.test(b) ? 1 : 0)] + 'z' + c), vfpBiBack = s => String(s).replace(/zhyph([a-e])z/gi, (m, k) => VFP_BI_SEP['abcde'.indexOf(k.toLowerCase())]);   // brief 0850: the word keeps its own join, with nothing to remember
+// "Trash every Wednesday and recycling every Thursday at 7 pm": two things, a repeat for each. A time said once is for all of them
+function vfpEvPair(e0, all0) {   // all0: under a week, two that each have a time come apart too
+  const e = String(e0); if (vfpEvCount(e) || vfpWkRem(e) || VFP_EV_SKIP.test(e) || VFP_HD_SKIP.test(e) || projScopeId != null || /\b(?:tasks?|to-?\s?dos?|priority|list|between)\b/i.test(e)) return null; const cal = vfpCalVoiceTarget(e), s = (cal ? cal.text : e).trim().replace(/[.!\s]+$/, m => (/\b[ap]\.\s?m\.$/i.test((cal ? cal.text : e).trim()) ? '.' : ''));
+  const WD = VFP_WK_WD, SEP = '(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+(?:then\\s+)?)', DS = '(?:every|each)\\s+' + WD + 's?(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)(?:(?:every|each)\\s+)?' + WD + ')*(?:\\s+(?:morning|afternoon|evening|night))?', all = [...s.matchAll(new RegExp('\\b' + DS + '(?![\\w\'\\u2019-])', 'gi'))]; if (all.length < 2 || all.length > 5) return null;
+  const TM = vaAskRe('^\\s*,?\\s*((?:at|around)\\s+' + VA_ASK_T + '(?:' + VA_TO + VA_ASK_T + ')?|from\\s+' + VA_ASK_T + VA_TO + VA_ASK_T + ')(?=[\\s,.]|$)'), front = !s.slice(0, all[0].index).replace(/^\s*(?:add|schedule|put|book)\b/i, '').trim(), L = [];
+  if ((s.match(new RegExp('\\b' + WD, 'gi')) || []).length !== all.reduce((n, d) => n + d[0].match(new RegExp(WD, 'gi')).length, 0)) return null;   // a day of its own somewhere else
+  for (let i = 0; i < all.length; i++) {
+    let w = s.slice(all[i].index + all[i][0].length, i + 1 < all.length ? all[i + 1].index : undefined); const t = w.match(TM); if (t) w = w.slice(t[0].length); L[i] = { ...L[i], d: all[i][0], t: t ? t[1] : '' };
+    if (front) { if (i + 1 < all.length) { const m = w.match(new RegExp(SEP + '(?:on\\s+)?$', 'i')); if (!m) return null; w = w.slice(0, m.index); } w = w.replace(/^[\s,]+/, '').trim(); const u = !t && w.match(vaAskRe('^(.*?\\S)\\s+((?:at|around)\\s+' + VA_ASK_T + '|from\\s+' + VA_ASK_T + VA_TO + VA_ASK_T + ')$')); if (u) { w = u[1]; L[i].t = u[2]; } L[i].th = w; }
+    else { if (!i) L[0].th = s.slice(0, all[0].index).trim(); if (i + 1 < all.length) { const m = w.match(new RegExp('^' + SEP + '(\\S.*?)\\s*$', 'i')); if (!m) return null; L[i + 1] = { th: m[1] }; } else if (w.trim()) return null; } }
+  if (L.some(x => !x.th || /^(?:on|and|then|the|a|an|my|with|for|at|from|to|or|both|again)$/i.test(x.th) || /[,.]|\band\b/i.test(x.th) || /\b(?:on|the|a|an|my|with|for|at|from|to|or|of|about)$/i.test(x.th) || vaAskClock(x.th) || vaDayNm(x.th)) || new Set(L.map(x => x.th.toLowerCase())).size < L.length) return null;
+  if (!all0 && L.length === 2 && L.every(x => x.t) && !L.some(x => /,|\band\b/i.test(x.d))) return null;   // read right already
+  for (let i = L.length - 2; i >= 0; i--) if (!L[i].t) L[i].t = L[i + 1].t; for (let i = 1; i < L.length; i++) if (!L[i].t) L[i].t = L[i - 1].t; L.forEach((x, i) => { if (i) x.th = vfpWkVerb(L[i - 1].th, x.th); });
+  return L.map(x => vfpWkUp(x.th) + ' ' + x.d.toLowerCase().replace(new RegExp(WD, 'g'), vfpWkUp) + (x.t ? ' ' + x.t : '') + (cal ? ' on the ' + cal.g.name + ' calendar' : '') + '.');
+}
+// "Next week. Yoga every Tuesday at 7.": what repeats under it starts in that week
+const vfpEvPlain = s => (String(s).match(new RegExp('\\b(?:every|each)\\s+(?:' + VFP_WK_WD + '|day|weekday|morning|afternoon|evening|night)\\b|\\bdaily\\b', 'gi')) || []).length;
+function vfpEvUnder(text) {
+  if (!/\b(?:next\s+week|the\s+week\s+after\s+next)\s*[.,:]/i.test(text) || !vfpEvPlain(text)) return text; const HD = /^\s*(next\s+week|the\s+week\s+after\s+next)\s*(?:[.:]\s*$|[,:]\s+(?=\S))/i, WD = new RegExp('\\b' + VFP_WK_WD + 's?\\b', 'gi'), LIST = new RegExp('\\b(?:every|each)\\s+' + VFP_WK_WD + '(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)(?:(?:every|each)\\s+)?' + VFP_WK_WD + ')*', 'i'), out = []; let head = '', on = 0, put = [], did = false;
+  const done = () => { if (put.length) { out.push(head + '.', ...put); put = []; } }, end = x => x.trim().replace(/[.!\s]+$/, m => (/\b[ap]\.\s?m\.$/i.test(x.trim()) ? '.' : '')), skip = x => /\b(?:starting|beginning|other|second|2nd|alternate)\b|\?\s*$/i.test(x) || VFP_EV_SKIP.test(x) && !/^\s*(?:please\s+)?remind\s+me\s+(?:every|each)\b/i.test(x) || vfpSenNote(x), go = x => { const w = on > 1 ? vaMonDay(vfpWkOf(2)) : 'next week', z = end(x), u = z.match(/\s+(?:until|till|through|thru|for\s+(?:the\s+next\s+)?\S+\s+(?:days?|weeks?|months?))\b/i), c = u || vfpCalVoiceTarget(x) && z.match(VA_CAL_END); out.push((c ? z.slice(0, c.index) + ' starting ' + w + z.slice(c.index) : z + ' starting ' + w) + '.'); did = true; };
+  for (const x0 of vfpSplitSentences(text)) { let x = x0; const h = x.match(HD); if (h) { done(); head = h[1]; on = /after/i.test(head) ? 2 : 1; x = vfpWkUp(x.slice(h[0].length)); if (!x.trim()) continue; }
+    if (!on || !vfpEvPlain(x) || skip(x)) { (on ? put : out).push(x); continue; }
+    const P = vfpEvPair(x, true); if (P) { P.forEach(go); continue; } const l = x.match(LIST), n = (x.match(WD) || []).length; if (l ? (l[0].match(WD) || []).length === n : !n) { go(x); continue; }   // the days in it are all the repeat's
+    const k = end(x).match(/^(.*?)(?:\s*,\s*(?:and\s+)?|\s+and\s+)(.*)$/i), two = k && [k[1], k[2]]; if (two && two.every(p => (p.match(WD) || []).length === 1) && vfpEvPlain(x) === 1 && vfpEvPlain(k[1]) + vfpEvPlain(k[2]) === 1) two.forEach(p => (vfpEvPlain(p) ? go(vfpWkUp(p)) : put.push(vfpWkUp(p) + '.'))); else put.push(x); }
+  if (!did) return text; done(); return out.join(' ');
+}
+// ---- a brain dump: "Next week." at the top of it ----
+// Its lines and sentences: p, what comes after it, where it starts, and n: 1 under "Next week.", 2 under "The week after next.", 0 before one or after "This week."
+function vfpWkDumpParts(t0) {
+  const t = String(t0), NW = '(next\\s+week|the\\s+week\\s+after\\s+next)', LEAD = '^\\s*(?:[-*\\u2022#]+\\s*)?(?:(?:ok(?:ay)?|so|well|and|then|for|in|(?:(?:my|our|the)\\s+)?(?:plans?|list|to-?\\s?dos?|things\\s+to\\s+do|schedule)(?:\\s+(?:for|is))?)[\\s,:]+)*', HEAD = new RegExp(LEAD + NW + '(?![\\w\'\\u2019])(?!\\s+(?:is|was|will|looks?|might|may|could|would|seems|starts?|has|and|or)\\b)', 'i'), STOP = new RegExp(LEAD + '(?:this\\s+(?:week|weekend|month|morning|afternoon|evening)|today|tonight|tomorrow|next\\s+(?:month|year|weekend)|later(?:\\s+on)?|someday|sometime|one\\s+day|anytime|other(?:\\s+(?:things|stuff))?|' + CLK_MONS + ')\\s*[.:!,;\\u2013\\u2014-]*\\s*$', 'i');
+  const X = t.split(/(\n+|[.!?;](?=\s|$))/), out = []; let n = 0, at = 0; for (let i = 0; i < X.length; i += 2) { const p = X[i], sep = X[i + 1] || '', h = p.match(HEAD); if (h) n = /after/i.test(h[1]) ? 2 : 1; else if (STOP.test(p)) n = 0; out.push({ p, sep, i: at, n, h: h ? h[0].length : 0 }); at += p.length + sep.length; } return out;
+}
+const VFP_WK_DOWN = () => new RegExp('\\b(?:(?:this|last|next|' + VFP_WK_WD + ')\\s+)' + VFP_WK_WD + '\\b|\\b(?:today|tonight|tomorrow)\\b|\\b' + CLK_MONS + '\\s+\\d', 'i');   // it says a day of its own
+// What came back: a thing on a weekday that was said under it goes in that week. The words sent, and the words in the box, are as they were said
+function vfpWkDumpUnder(data, text) {
+  const P = vfpWkDumpParts(text), t = String(text).toLowerCase(), td = nowKey(), all = [...(data.tasks || []).map(x => ({ x, name: x.text })), ...(data.appointments || []).map(x => ({ x, name: x.title }))]; if (!P.some(p => p.n) && vfpWkAfterNext(text) === String(text)) return;
+  const days = [new Set(), new Set(), new Set()], WD = () => new RegExp('\\b' + VFP_WK_WD + 's?\\b', 'gi'); P.forEach(p => { if (!VFP_WK_DOWN().test(p.p)) (p.p.match(WD()) || []).forEach(w => days[p.n].add(vfpWkIdx(w))); });
+  const kinds = [0, 1, 2].filter(n => days[n].size), where = name => { const w = String(name || '').toLowerCase().match(/[a-z\d'\u2019]+/g) || []; for (let i = w.length ? t.indexOf(w[0]) : -1; i >= 0; i = t.indexOf(w[0], i + 1)) { let k = i; if (w.every(x => { const m = t.indexOf(x, k); if (m < 0 || m - k > 40) return false; k = m + x.length; return true; })) return i; } return -1; };
+  for (const { x, name } of all) { if (!x || !/^\d{4}-\d\d-\d\d$/.test(x.date || '')) continue; const i = where(name), p = i < 0 ? null : P.find(q => i >= q.i && i < q.i + q.p.length + q.sep.length), k = new Date(x.date + 'T12:00:00').getDay(); if (x.date < td) continue;
+    const an = p && [...p.p.matchAll(new RegExp('\\b(' + VFP_WK_WD + ')\\s+after\\s+next(?!\\s+(?:week|month|year))', 'gi'))].find(m => vfpWkIdx(m[1]) === k); if (an) { x.date = dateKey(vfpWkPlus(vfpWkNext(an[1]), 7)); continue; }
+    const n = p ? p.n : i < 0 && kinds.length === 1 ? kinds[0] : 0; if (!n || !days[n].has(k) || p && VFP_WK_DOWN().test(p.p) || x.date > vaKeyPlus(td, 7 * n)) continue; x.date = dateKey(vfpWkOf(n, VFP_WK_WDS[k])); }
+}
+// the same lines with those days as dates, for what the page reads again: two things in one line
+function vfpWkDumpText(text) {
+  const P = vfpWkDumpParts(text); if (!P.some(p => p.n)) return vfpWkAfterNext(text); return vfpWkAfterNext(P.map(({ p, sep, n, h }) => { if (!n || VFP_WK_DOWN().test(p)) return p + sep; let y = p.slice(h).replace(/^[\s,:]+/, ''); for (const d of vfpWkDays(y).reverse()) y = y.slice(0, d.i) + 'on ' + vfpWkSay(vfpWkOf(n, d.w)) + vfpWkPart(d.part) + y.slice(d.i + d.n); return (h && y.trim() && !/^\s*[.]/.test(y) ? y : h ? '' : y) + sep; }).join(''));
+}
+// ---- an imported meeting every two weeks goes on, as a weekly one does ----
+// Its rows are all 14 days apart, and there are three or more. One whose rows stop before the end of the 90 days its import brought in was ended by its file
+function vfpImpTwo(list) {
+  const rows = (list || []).filter(a => a && !a.detached), ds = [...new Set(rows.map(a => a.date))].sort(), sid = String((rows[0] || {}).seriesId || ''); if (ds.length < 3 || !CAL_IMPORT_SERIES.test(sid) || rows.some(a => a.recurType)) return false;
+  for (let i = 1; i < ds.length; i++) if (Math.round((new Date(ds[i] + 'T12:00:00') - new Date(ds[i - 1] + 'T12:00:00')) / 864e5) !== 14) return false;
+  const at = +sid.slice(3).replace(/-s\d+$/, ''); if (!(at > 1e12)) return false; return vaKeyPlus(ds[ds.length - 1], 14) > vaKeyPlus(dateKey(new Date(at)), 90);
+}
+// ---- "Next month." and the dates said under it (29 Dec 2026, brief 2221) ----
+const VFP_WK_BY = new RegExp('\\bby\\s+(?=' + VFP_WK_WD + '\\b)', 'gi');   // "by Wednesday" is its day, as in a sentence by itself
+const VFP_WK_ORD = new RegExp('\\b(on|by)\\s+the\\s+((?:twenty|thirty)[\\s-]+(?:' + CLK_NTHS.slice(0, 9).join('|') + ')|thirtieth|' + CLK_NTHS.join('|') + ')\\b(?=\\s*(?:$|[.,!]|(?:at|and|to|with|for|in)\\b))', 'gi');   // "on the fifth"
+const VFP_WK_MHEAD = /^\s*(?:(?:and|then|so|ok(?:ay)?|for|in)[\s,]+)*next\s+month[\s.:!,]*$/i, VFP_WK_MFRONT = /^\s*(?:(?:and|then|so|ok(?:ay)?|for|in)[\s,]+)*next\s+month\s*[,:]\s+(?=\S)/i;
+// "on the 5th", "the 5th", "Tuesday the 9th", "by the 12th": in that month. A weekday with no date is the first one in it. "The first Tuesday" is that month's
+function vfpWkMDate(x) {   // x: a sentence
+  const d0 = vfpWkMonth(), N = vaMonDay(d0).split(' ')[0], last = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate(), at = (i, d, own) => (own ? '' : i ? 'on ' : 'On ') + N + ' ' + d;
+  let y = x.replace(new RegExp('\\b(?:on\\s+)?the\\s+(first|second|third|fourth|last)\\s+(' + VFP_WK_WD + ')\\b(?!\\s+of\\b)', 'gi'), (m, w, d, i) => (i ? 'on the ' : 'On the ') + w + ' ' + d + ' of next month'); if (y !== x) return y;
+  x = x.replace(VFP_WK_ORD, (m, o, w) => o + ' the ' + clkNthOf(w) + 'th');
+  y = x.replace(new RegExp('\\b(?:(on|by)\\s+)?(?:' + VFP_WK_WD + '\\s+)?the\\s+(\\d{1,2})(?:st|nd|rd|th)\\b(?!\\s+(?:of|floor|street|avenue|grade|birthday|anniversary|time|one|hole)\\b)', 'gi'), (m, by, d, i) => (+d < 1 || +d > 31 ? m : at(i, Math.min(+d, last), !by && /\b(?:from|to|until|till|before|after|since|through|between)\s+$/i.test(x.slice(0, i))))); if (y !== x || /\b(?:every|each)\b/i.test(x)) return y;
+  const D = vfpWkDays(y); for (const k of [...D].reverse()) { const w = (vfpWkIdx(k.w) - d0.getDay() + 7) % 7; y = y.slice(0, k.i) + at(k.i, 1 + w) + vfpWkPart(k.part) + y.slice(k.i + k.n); } return y;
+}
+// Two dates or more in a sentence: one for each. It's read as two weekdays are, with the dates put back
+function vfpWkMCut(y) {
+  const N = vaMonDay(vfpWkMonth()).split(' ')[0], re = new RegExp('\\bon\\s+' + N + '\\s+(\\d{1,2})\\b', 'gi'), all = [...y.matchAll(re)].map(m => m[1]), one = [...new Set(all)]; if (one.length < 2 || one.length > 7 || vfpWkDays(y).length) return null;
+  const W = VFP_WK_WDS.slice(1).concat('Sunday'), c = vfpWkCut(y.replace(re, (m, d) => m.slice(0, 2) + ' ' + W[one.indexOf(d)]), 1); return c && c.map(z => one.reduce((s, d, i) => s.replace(new RegExp('\\b(on)\\s+' + vfpWkSay(vfpWkOf(1, W[i])) + '\\b', 'i'), (m, o) => o + ' \u2060' + N + ' ' + d), z).replace(/\u2060/g, ''));
+}
+// The heading goes when everything under it has a date of its own; otherwise it stays in front, for the ones that don't
+function vfpWkMonthUnder(P0) {
+  const P = []; let did = false; for (const x of P0) { const f = x.match(VFP_WK_MFRONT), y = f && vfpWkMDate(vfpWkUp(x.slice(f[0].length))), c = y && vfpWkMCut(y); if (c) { did = true; P.push(...c); } else P.push(x); }
+  const out = []; for (let i = 0; i < P.length; i++) {
+    if (!VFP_WK_MHEAD.test(P[i]) || i + 1 >= P.length || i && !vfpSenAlone(P[i - 1])) { out.push(P[i]); continue; }
+    const S = []; let j = i + 1; for (; j < P.length && !VFP_WK_MHEAD.test(P[j]) && !VFP_WK_HEAD.test(P[j]) && !P[j].match(VFP_WK_FRONT) && !(vfpHdWhen(P[j]) && /\b(?:today|tomorrow|week)\b/i.test(P[j])); j++) { const y = vfpWkMDate(P[j]), c = vfpWkMCut(y); S.push(...(c || [y])); }
+    const has = z => vaAskRe('\\b' + CLK_MONS + '\\s+\\d').test(z) || /\bof\s+next\s+month\b/i.test(z), w = S.length && vfpHdWhen(S[0]), gone = S.length && (S.every(has) || w && w.day && has(S[0])); if (S.join('|') !== P.slice(i + 1, j).join('|') || gone) did = true; if (!gone) out.push(P[i]); out.push(...S); i = j - 1; }
+  return did ? out : null;
+}
+// The sentences of a line, with every day worked out. Null when nothing in them changes
+function vfpWkAll(P0) {
+  const mon = vfpWkMonthUnder(P0); if (mon) P0 = mon; const under = vfpWkUnder(P0); if (under) P0 = under; const P = []; let did = !!under || !!mon, seen = '', month = false; const N = vaMonDay(vfpWkMonth()).split(' ')[0], days = vaAskRe('\\b' + vfpHdDays() + '(?=[\\s,.]|$)', 'gi');
+  // the day after a weekday that's today: today's, if its time is still to come, as the first day of any line that goes on is
+  const base = () => { const k = P.findIndex(y => vfpWkDays(y).length || vaAskRe('\\b' + VA_ASK_D).test(y)), d = k < 0 ? null : vfpWkDays(P[k])[0]; if (!d || vfpWkIdx(d.w) !== new Date().getDay() || d.part || vfpWkIdx(seen) !== vfpWkIdx(d.w) || !vfpWkAhead(vfpHdWhen(P[k]) && P[k + 1] ? P[k + 1] : P[k])) return; P[k] = P[k].slice(0, d.i) + (d.i ? 'today' : 'Today') + P[k].slice(d.i + d.n); seen = 'today'; };
+  P0.forEach((x0, i) => {
+    let x = x0; if (seen && /\bthe\s+(?:day\s+after(?!\s+tomorrow)|(?:next|following)\s+day)\b/i.test(x)) base(); { const m = i || P.length ? x.match(/^((?:and\s+)?(?:on\s+)?the\s+(?:(?:day|week)\s+after\s+that|(?:next|following)\s+day|following\s+week|(?:sun|mon|tues|wednes|thurs|fri|satur)day\s+after(?:\s+that)?))\s*,?\s+(?=[a-z])(\S.*)$/i) || x.match(/^((?:and\s+)?(?:on\s+)?the\s+(?:day|week)\s+after)\s*,\s*(\S.*)$/i) : null; if (m && seen && !/^(?:is|was|works|would|will|at|around|from|by|and|or)\b/i.test(m[2])) { P.push(vfpWkUp(m[1].replace(/^and\s+/i, '')) + '.'); P.push(vfpWkUp(m[2])); did = true; const d = vfpHdWhen(m[1]); if (d && /^\+/.test(d.day)) seen = vfpHdAfter(seen, d.day); return; } }
+    if (seen && P.length) { const m = x.match(/^((?:and\s+)?the\s+day\s+after)\s+(\S.*)$/i), n = x.match(vaAskRe('^(?:and\\s+)?(?:on\\s+)?the\\s+(?:day\\s+after(?:\\s+that)?|(?:next|following)\\s+day)\\s+(at\\s+' + VA_ASK_T + ')\\s*,?\\s+(?=[a-z])(\\S.*?)([.!]*)$'));
+      if (n && !vaAskClock(n[2])) { seen = vfpHdAfter(seen, '+day'); P.push(vfpWkUp(n[2]) + ' on ' + seen + ' ' + n[1] + (n[3] || '.')); did = true; return; }
+      if (m && vaAskClock(m[2]) && !/^(?:the|my|our|his|her|their|an?|that|tomorrow|at|we|i|you|they|he|she)\b/i.test(m[2]) && !new RegExp('^' + CLK_HOL, 'i').test(m[2]) && (vfpSenVerb(m[2]) || VA_GO_TO.test(m[2].split(/\s+/)[0])) && vaAskRe('(?:at|from)\\s+' + VA_ASK_T + '(?:' + VA_TO + VA_ASK_T + ')?[.!\\s]*$').test(m[2])) { seen = vfpHdAfter(seen, '+day'); P.push('On ' + seen + '.'); P.push(vfpWkUp(m[2])); did = true; return; } }
+    if (P0.length > 1 && i + 1 < P0.length && /^\s*(?:in\s+)?next\s+month[.!,\s]*$/i.test(x) && (!i || vfpSenAlone(P0[i - 1]))) { P.push('On ' + vaMonDay(vfpWkMonth()) + '.'); did = month = true; seen = vaMonDay(vfpWkMonth()); return; }   // "Next month. Pay the insurance."
+    if (month) { const y = vfpWkMDate(x); if (y !== x) x = y; else if (vfpHdHasDay(x)) month = false; }
+    if (seen) x = vfpWkAfter(x, seen); { const y = vfpWkShop(x); x = VFP_HD_SKIP.test(y) && !vfpWkRem(y) ? y : vfpWkFrom(y); } if (x !== x0) did = true; P.push(x); const d = String(P[P.length - 1]).match(days); if (d) seen = d.pop().replace(/^on\s+/i, '');
+  });
+  return did ? P : null;
+}
+// "On Wednesday at 3 pick up the cake and on Friday at 5 pick up Mia": the day and time first in both
+function vfpWkApartAt(s0) {
+  const s = String(s0).trim(), x = s.replace(/[.!]+$/, ''), end = s.slice(x.length) || '.'; if (vfpWkRem(x) || VFP_HD_SKIP.test(x) || /\b(?:every|each)\b/i.test(x)) return null; const D = '((?:on\\s+)?(?:' + VA_ASK_D + '))\\s+(at\\s+' + VA_ASK_T + ')\\s*,?\\s+', m = x.match(vaAskRe('^' + D + '(\\S.*?)\\s*,?\\s+and\\s+(?:then\\s+)?' + D + '(\\S.*)$')); if (!m) return null; const low = d => d.replace(/^(?:On|Today|Tonight|Tomorrow|This|Next|The)\b/, q => q.toLowerCase());
+  if (vaAskClock(m[3]) || vaAskClock(m[6]) || vaAskRe('\\b' + VA_ASK_D).test(m[3] + ' ' + m[6]) || /^(?:is|are|and|or|to|for|with)\b/i.test(m[3]) || /^(?:is|are|and|or|to|for|with)\b/i.test(m[6])) return null; return [vfpWkUp(m[3]) + ' ' + low(m[1]) + ' ' + m[2] + end, vfpWkUp(m[6]) + ' ' + low(m[4]) + ' ' + m[5] + end];
+}
+// "Dentist Monday at 3 and Wednesday at 4", "Swim Monday at 6, Wednesday at 7 and Friday at 8", said on a Monday: one for each, so the first can be today
+// "Swim Monday and Wednesday at 6 and Friday at 7": one for each day, whatever today is
+function vfpWkTwice(s0) {
+  const s = String(s0).trim(), x = s.replace(/[.!]+$/, ''), end = s.slice(x.length) || '.', D = '(?:on\\s+)?' + VFP_WK_WD, DS = D + '(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)' + D + ')*', TM = '(?:at\\s+' + VA_ASK_T + '|from\\s+' + VA_ASK_T + VA_TO + VA_ASK_T + ')', U = '(' + DS + ')\\s+(' + TM + ')', SEP = '(?:\\s*[,.]\\s*(?:and\\s+)?|\\s+and\\s+)';
+  const m = x.match(vaAskRe('^(\\S.*?)\\s+(' + DS + '\\s+' + TM + '(?:' + SEP + DS + '\\s+' + TM + ')+)$')); if (!m || vfpWkRem(x) || VFP_HD_SKIP.test(x) || /\b(?:every|each|next|this|last|and|or)\b|,|[.]\s/i.test(m[1]) || vaAskClock(m[1]) || vaAskRe('\\b' + VA_ASK_D).test(m[1])) return null;   // the thing itself, with no day or time of its own
+  const L = [...m[2].matchAll(vaAskRe(U, 'gi'))].map(u => ({ d: u[1].match(new RegExp(VFP_WK_WD, 'gi')), t: u[2] })), all = L.flatMap(u => u.d.map(vfpWkIdx)); if (L.length < 2 || new Set(all).size !== all.length || all[0] !== new Date().getDay() && !L.some(u => u.d.length > 1)) return null;
+  const span = /^(from\s+(?:[1-9]|1[01])(?::\d{2})?)(\s*(?:to|until|till|-|\u2013)\s*(?:[1-9]|1[01])(?::\d{2})?)$/i; let late = false; const out = L.flatMap((u, i) => { const k = vfpWkMins(m[1] + ' ' + u.t), pm = i && late && (/^at\s+(?:[1-9]|1[01])(?::\d{2})?$/i.test(u.t) || span.test(u.t)) ? ' pm' : ''; if (!i) late = k !== null && k >= 780 && !/\bbreakfast\b/i.test(m[1]) && !/^(?:at|from)\s+(?:[89]|1[01])(?::\d{2})?(?!\s*[ap]\.?\s?m)\b/i.test(u.t); return u.d.map(d => m[1] + ' on ' + d + ' ' + (pm && span.test(u.t) ? u.t.replace(span, '$1 pm$2 pm') : u.t + pm) + end); }); out.rest = []; return out;   // "Swim Monday at 6 and Wednesday at 7": the 7 is the evening too
+}
+// The entries, once every sentence is whole: a list of days and two jobs on two days are one each. text: what was said, when it's one line
+function vfpWkEach(L, text) {
+  const one = e0 => { const e = vfpWkEve(e0), w = vfpWkOne(e); return w || (e === e0 ? null : [e]); }, vfpWkOne = e => vfpWkChg(e) || vfpWkAgain(e) || vfpWkHas(e) || vfpWkMany(e) || vfpWkTwice(e) || vfpWkApartAt(vfpWkWeek(e)) || vfpWkSplit(vfpWkFrom(vfpWkWeek(e))) || vfpWkCut0(vfpWkFrom(vfpWkWeek(e))); if (!L) { const w = one(text); if (w) w.rest = []; return w; }
+  const G = [], R = []; let did = false; L.forEach((e, i) => { const w = one(e); if (w) did = true; if (L.rest && L.rest[i]) R[G.length] = L.rest[i]; G.push(...(w || [e])); }); if (!did) return L; G.rest = R; return G;
+}
+// ---- "every day until Friday": it starts when it would have, and stops there ----
+const VFP_WK_REP = /\b(?:every|each)\s+(?:(?:week\s*)?day|morning|afternoon|evening|(?:week)?night)\b|\bon\s+weekdays\b|\bevery\s+(?:sun|mon|tues|wednes|thurs|fri|satur)days?\b|\bdaily\b|\bweekly\b|\bevery\s+week\b/i;
+let vfpWkEnd = null;   // the last day of the repeat that's being added
+function vfpWkUntil(s0) {
+  const s = String(s0); if (!/\b(?:every|each|daily|weekly|weekdays|weekends|(?:sun|mon|tues|wednes|thurs|fri|satur)days)\b/i.test(s) || !/\b(?:until|till|through|thru|for)\b/i.test(s) || VFP_HD_SKIP.test(s) && !vfpWkRem(s)) return null; const day = k => ({ key: dateKey(k) }), t = vfpWkNow(); let m, e = null;
+  const D = '((?:next\\s+)?' + VFP_WK_WD + '|(?:the\\s+)?' + CLK_MONS + '\\s+\\d{1,2}(?:st|nd|rd|th)?|the\\s+\\d{1,2}(?:st|nd|rd|th)|tomorrow|(?:the\\s+)?end\\s+of\\s+(?:(?:the|this|next)\\s+(?:week|month|year)|' + CLK_MONS + ')|next\\s+(?:week|month)|' + CLK_MONS + ')' + VFP_WK_END;
+  if ((m = s.match(new RegExp('\\s*,?\\s*\\b(?:until|till|through|thru)\\s+' + D + '\\s*,?', 'i'))) && !(new RegExp(VFP_WK_WD + '$', 'i').test(m[1]) && new RegExp(VFP_WK_WD + 's?\\s*$', 'i').test(s.slice(0, m.index)))) { const w = m[1].toLowerCase();
+    if (new RegExp('^(?:next\\s+)?' + VFP_WK_WD + '$').test(w)) { e = vfpWkNext(w.replace(/^next\s+/, '')); e.wd = w.replace(/^next\s+/, ''); } else if (w === 'tomorrow') e = vfpWkPlus(t, 1); else if (/week$/.test(w)) e = /next/.test(w) ? (/end/.test(w) ? vfpWkPlus(vfpWkOf(1), 6) : vfpWkPlus(vfpWkOf(1), -1)) : vfpWkPlus(vfpWkOf(1), -1);
+    else if (/end\s+of/.test(w) && !/(?:week|month|year)$/.test(w)) { const k = CLK_MON3.indexOf(w.replace(/^.*\bof\s+/, '').slice(0, 3)); e = new Date(t.getFullYear() + (k < t.getMonth() ? 1 : 0), k + 1, 0); } else if (/end\s+of/.test(w)) e = /year/.test(w) ? new Date(t.getFullYear() + (/next/.test(w) ? 1 : 0), 11, 31) : new Date(t.getFullYear(), t.getMonth() + (/next/.test(w) ? 2 : 1), 0); else if (w === 'next month') e = vfpWkPlus(vfpWkMonth(), -1);
+    else if (/\d/.test(w)) e = vaAskWhen('on ' + w.replace(/^the\s+(?=[a-z])/, '')); else { const k = CLK_MON3.indexOf(w.slice(0, 3)); e = new Date(t.getFullYear() + (k <= t.getMonth() ? 1 : 0), k, 1); e = /through|thru/i.test(m[0]) ? new Date(e.getFullYear(), k + 1, 0) : vfpWkPlus(e, -1); } }
+  else if ((m = s.match(new RegExp('\\s*,?\\s*\\bfor\\s+(?:the\\s+next\\s+)?(' + VFP_WK_N + ')\\s+(day|week|month)s?' + VFP_WK_END + '\\s*,?', 'i')))) { const n = vfpWkNum(m[1]), u = m[2].toLowerCase(); e = { days: u === 'day' ? n : u === 'week' ? 7 * n : 0, months: u === 'month' ? n : 0 }; }
+  if (!m || !e) return null; const head = s.slice(0, m.index), rest = s.slice(m.index + m[0].length), y = (head + (head && rest && !/^[.,!\s]/.test(rest) ? (/^\s*(?:every|each)\b/i.test(head) && !/,/.test(rest) ? ', ' : ' ') : '') + rest).replace(/\s{2,}/g, ' ').trim(); const z = /\b[ap]\.\s?m\.$/i.test(y) ? y : y.replace(/[\s.!]+$/, ''); return { s: /^[a-z]/.test(z) ? vfpWkUp(z) : z, e, words: m[0].replace(/[\s,]+/g, ' ').trim() };
+}
+const vfpWkLast = (e, first) => { const f = new Date(first + 'T12:00:00'); if (e instanceof Date) return e.wd && dateKey(e) < first ? dateKey(vfpWkNext(e.wd, f)) : dateKey(e); return dateKey(e.months ? new Date(f.getFullYear(), f.getMonth() + e.months, f.getDate() - 1) : vfpWkPlus(f, e.days - 1)); };
 let vfpHeardWords = '';   // what the microphone gave, for the "Heard" line
 // no title said out loud starts or ends with a comma, and one that ends "14 Main St" or "7 p.m" gets back the stop that belongs to the word
 function vfpStopBack(x) { if (vfpHeardWords) x = x.replace(/^[\s,;:]+(?=\S)|[\s,;:]+$/g, ''); const w = !/\.$/.test(x) && VFP_STOP_KEEP.test(x + '.') && x.match(/\S+$/); return w && (/^[ap]\.\s?m$/i.test(w[0]) || vfpHeardWords.toLowerCase().includes(w[0].toLowerCase() + '.')) ? x + '.' : x; }
@@ -10358,6 +10824,11 @@ function processVoice(text) {
   // "Ed…" recording as an add is the accepted cost. Only the leading position
   // is rewritten: "meet Ed at 3pm" keeps its Ed (and lands as the appointment).
   if (!vfpSenOn && !vaTitle && !vaPolite && !vaMany && !vaSaid && projScopeId == null && !vfpHeardWords) { const L = vfpSentences(text); if (L) { vfpSayMany(L, s => processVoice(VFP_STOP_KEEP.test(s) ? s : s.replace(/[\s.]+$/, '')), text); return; } }   // brief 1805, typed
+  if (!vfpEvOn && projScopeId == null) {   // brief 2031: every second week
+    const m = vfpEvMark(text); if (vfpEvGoes(m)) { const was = vfpHeardWords; vfpHeardWords = was || vfpEvBack(text); vfpEvOn = true; vfpMarkOn++; try { processVoice(m); } finally { vfpEvOn = false; vfpHeardWords = was; vfpMarkOn--; vfpEvTidy(); } return; }
+    if (text.includes(VFP_EV_SP)) text = vfpEvBack(text);
+  }
+  if (projScopeId == null) { const b = vfpBiHold(text); if (b !== text) { const was = vfpHeardWords; vfpHeardWords = was || text; vfpMarkOn++; try { processVoice(b); } finally { vfpHeardWords = was; vfpMarkOn--; vfpEvTidy(); } return; } }   // brief 0228: "bi-weekly" isn't weekly
   CLK_DAYS.today = dateKey(new Date()); CLK_DAYS.page = viewingDate; CLK_DAYS.rem = false; CLK_DAYS.years = {};   // brief 2307: is it a weekday?
   text = text.replace(/^\s*ed\b[,.:;]?\s*/i, 'Add ');
   text = text.replace(/^\s*(?:and|ad)\b/i, 'Add');
@@ -10373,8 +10844,14 @@ function processVoice(text) {
   // PROJECT PAGE VOICE (11 Oct 2026): said with the project page's button, the
   // sentence goes to that project unless it names another one.
   if (projScopeId != null) { const sid = projScopeId; projScopeId = null; if (projVoiceScoped(text, sid)) return; }
+  // brief 0924: days and weeks from now
+  if (!vaTitle && !vaSaid) { const K = vfpSeeDays(text); if (K) { vfpSeeOpen(K); return; } }   // brief 0850: a question about two days or more
+  if (!vaTitle && !vfpWkEnd) { const u = vfpWkUntil(text); if (u && !vfpWkRem(text)) { const was = vfpHeardWords; vfpHeardWords = was || heardAs;
+    try { if (vaAskClock(u.s) && VFP_WK_REP.test(u.s)) { vfpWkEnd = u.e; processVoice(u.s); return; } if (!vaAskClock(text)) { vaTitled(clkName(vfpStopBack(text)).replace(/[.!\s]+$/, ''), () => processVoice(u.s)); return; } } finally { vfpWkEnd = null; vfpHeardWords = was; } } }
+  if (!vaTitle) { const y = vfpWk(text); if (y !== text) { text = y; t = text.toLowerCase(); } }
   if (!vaTitle && projVoiceBox(text)) return;   // brief 0738: "Target date for the kitchen renovation is March 14"
   if (!vaTitle && vaNotePriority(text)) return;   // 1120, Management's point
+  if (!vaTitle && vfpListJob(text)) return;   // brief 0850
   if (!vaTitle && (vaHabitNew(text) || vaFocusNew(text))) return;   // briefs 1428 and 1805
   { const y = vaTitle ? text : vaValueSaid(text); if (y !== text) { text = y; t = text.toLowerCase(); } }   // brief 1805
   if (!vaTitle) { const y = vaPriorityOff(vaPriorityFirst(vaMeetFor(text))); if (y !== text) { text = y; t = text.toLowerCase(); } }   // brief 1547
@@ -10776,7 +11253,7 @@ function processVoice(text) {
     }
     { const m = recurrence && apText0.match(new RegExp('^\\s*(?:(?:add|schedule|put|book)\\s+)?(?:on\\s+)?(' + CLK_PDS + ')\\s+with\\s', 'i')); if (m && /^\s*with\b/i.test(clean)) clean = m[1][0].toUpperCase() + m[1].slice(1) + ' ' + clean.trim(); }   // brief 1527
     if (vaNick && recurrence) clean = clean.replace(new RegExp('\\b' + vaNick[1] + '\\b', 'i'), vaNick[0]); if (vaTitle) clean = vaTitle; clean = vfpStopBack(clkName(clean)); if (!clean) text = clkName(text); if (vaZone) clean = (clean || text) + ' ' + vaZone;   // briefs 1355, 2016
-    const apptTitle = clean || text;
+    const apptTitle = recurrence ? (clean || text).replace(/^[\s,]+/, '').replace(/\s+(?:starting|beginning)$/i, '').replace(/^[a-z](?=[a-z]*(?:\s|$))/, m => m.toUpperCase()) : clean || text;
 
     if (recurrence) {
       // First occurrence as a Date (noon avoids DST edge cases).
@@ -10790,7 +11267,8 @@ function processVoice(text) {
         while ((firstDate.getDay() === 0 || firstDate.getDay() === 6) && guard < 7) { firstDate.setDate(firstDate.getDate()+1); guard++; }
       }
 
-      let seriesId = Math.max(Date.now(), ...state.appointments.map(a => (a.id >= Date.now() ? a.id + 1 : 0))), dates = collectRecurDates(recurrence.type, firstDate, 12);
+      const vaTwoWk = vfpEvOn && recurrence.type === 'weekly', vaEvery = vaTwoWk ? { every: 2 } : {};   // brief 2031
+      let seriesId = Math.max(Date.now(), ...state.appointments.map(a => (a.id >= Date.now() ? a.id + 1 : 0))), dates = collectRecurDates(vaTwoWk ? VFP_EV2 : recurrence.type, firstDate, 12);
       // brief 1031: a series for each day. The other days start from the same day the first was looked for: a day that was said, or today when it's still to come.
       const vaSets = [dates];
       if (vaRep && vaRepT && !vaRep.week && recurrence.type === 'weekly') {
@@ -10800,16 +11278,22 @@ function processVoice(text) {
           if (dateKey(d) === dateKey(today) && !vaAllDay && (vaNight || startMin <= new Date().getHours() * 60 + new Date().getMinutes())) d.setDate(d.getDate() + 7);
           vaSets.push(collectRecurDates('weekly', d, 12));
         }
+        if (vfpEvOn) { vaSets.splice(0, vaSets.length, ...vfpEvAlign(vaSets)); dates = vaSets[0]; }   // brief 2031
         recurLabel = 'every ' + (vaNight ? vaRep.nums.map(w => dayNamesR[(w + 1) % 7]).map(w => w[0].toUpperCase() + w.slice(1)).join(', ').replace(/, ([^,]*)$/, ' and $1') : vaRep.said);
-        if (vfpCalTo) vaSets.slice(1).forEach(ds => vfpCalAdd(vfpCalTo, { title: apptTitle, date: ds[0], timeStart, timeEnd, allDay: vfpAllDay || vaAllDay, repeat: 'weekly' }));
+        if (vfpCalTo) vaSets.slice(1).forEach(ds => vfpCalAdd(vfpCalTo, { title: apptTitle, date: ds[0], timeStart, timeEnd, allDay: vfpAllDay || vaAllDay, repeat: vaTwoWk ? VFP_EV2 : 'weekly' }));
       }
+      let vaLast = vfpWkEnd ? vfpWkLast(vfpWkEnd, vaSets.map(x => x[0]).sort()[0]) : null; if (vaLast && vaLast < vaSets.map(x => x[0]).sort()[0]) vaLast = null;   // brief 0924: "every day until Friday"
+      if (vaLast) { for (let i = vaSets.length - 1; i >= 0; i--) { vaSets[i] = vaSets[i].filter(k => k <= vaLast); if (!vaSets[i].length) vaSets.splice(i, 1); } dates = vaSets[0]; }
+      // brief 1912: when it starts later than it would have, the message says from when
+      const vaTill = vfpWkFromSay(recurrence, vaSets.map(x => x[0]).sort()[0], vaSets.map(x => new Date(x[0] + 'T12:00:00').getDay()), vaAllDay || vfpAllDay ? null : startMin) + (vaLast ? ' until ' + fmtDateLabel(vaLast) : '');
+      if (vaTwoWk) recurLabel = /^every (?=[A-Z])/.test(recurLabel) ? recurLabel.replace(/^every /, 'every other ') : 'every other ' + new Date(dates[0] + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long' });
       const vaWhen = fmt12(timeStart) + (vaNight && recurrence.type === 'weekly' ? ` (${vaNightOf(dates[0])})` : '');
-      if (vfpCalTo) { vfpCalVoiceAdd(vfpCalTo, { title: apptTitle, date: dates[0], timeStart, timeEnd, allDay: vfpAllDay || vaAllDay, repeat: recurrence.type }, `Recurring appointment added to the ${vfpCalTo.name} calendar: "${apptTitle}" ${recurLabel}` + (vfpAllDay ? ', all day' : ` at ${vaWhen}`)); return; }   // Groups step 4 (4b: all day)
+      if (vfpCalTo) { vfpCalVoiceAdd(vfpCalTo, { title: apptTitle, date: dates[0], timeStart, timeEnd, allDay: vfpAllDay || vaAllDay, repeat: vaTwoWk ? VFP_EV2 : recurrence.type }, `Recurring appointment added to the ${vfpCalTo.name} calendar: "${apptTitle}" ${recurLabel}` + (vfpAllDay ? ', all day' : ` at ${vaWhen}`) + vaTill); return; }   // Groups step 4 (4b: all day)
 
       const vaFirstId = seriesId, vaAll = vaSets.reduce((n, x) => n + x.length, 0);
       vaSets.forEach(set => { dates = set;
       dates.forEach((dk, i) => {
-        state.appointments.push({ id: seriesId + i, title: apptTitle, timeStart: vaAllDay ? '' : timeStart, timeEnd: vaAllDay ? '' : timeEnd, date: dk, location: '', with: '', notes: '', allDay: vaAllDay, done: false, recurring: true, seriesId, recurType: recurrence.type });
+        state.appointments.push({ id: seriesId + i, title: apptTitle, timeStart: vaAllDay ? '' : timeStart, timeEnd: vaAllDay ? '' : timeEnd, date: dk, location: '', with: '', notes: '', allDay: vaAllDay, done: false, recurring: true, seriesId, recurType: recurrence.type, ...vaEvery });
       });
 
       // Series rule record (Stage 1) — the rule behind the rows, for later export.
@@ -10817,16 +11301,16 @@ function processVoice(text) {
       state.recurRules = state.recurRules || {};
       state.recurRules[seriesId] = {
         seriesId,
-        type: recurrence.type,
+        type: recurrence.type, ...vaEvery,
         startDate: dates[0],
         timeStart: vaAllDay ? '' : timeStart, timeEnd: vaAllDay ? '' : timeEnd,
         title: apptTitle,
         location: '', with: '', notes: '', allDay: vaAllDay,
-        until: null,
-        exdates: [],
+        until: vaLast,
+        exdates: vaTwoWk ? vfpEvOff(dates[0]) : [],
       };
+      if (vaLast) { state.recurEnds = state.recurEnds || {}; state.recurEnds[seriesId] = vaLast; }
       seriesId += dates.length; });
-
       const firstKey = vaSets.map(x => x[0]).sort()[0];
       viewingDate = firstKey;
       calViewMonth = new Date(firstKey + 'T12:00:00'); calViewMonth.setDate(1);
@@ -10835,9 +11319,9 @@ function processVoice(text) {
       renderScheduleGrid();
       renderCalStrip();
       showTab('daily', null);
-      if (vaSaid) { vaSaid.push({ title: apptTitle, when: recurLabel + (vaAllDay ? ', all day' : ' at ' + vaWhen), n: vaAll }); return; }
-      if (vaAllDay) showToast(`Recurring appointment added: "${apptTitle}" ${recurLabel}, all day (${vaAll} added). No time was heard: tap here to set one.`, () => openApptPopup(vaFirstId));
-      else showToast(`Recurring appointment added: "${apptTitle}" ${recurLabel} at ${vaWhen} (${vaAll} added)`);
+      if (vaSaid) { vaSaid.push({ title: apptTitle, when: recurLabel + (vaAllDay ? ', all day' : ' at ' + vaWhen) + vaTill, n: vaAll }); return; }
+      if (vaAllDay) showToast(`Recurring appointment added: "${apptTitle}" ${recurLabel}, all day${vaTill} (${vaAll} added). No time was heard: tap here to set one.`, () => openApptPopup(vaFirstId));
+      else showToast(`Recurring appointment added: "${apptTitle}" ${recurLabel} at ${vaWhen}${vaTill} (${vaAll} added)`);
       return;
     }
 
@@ -11063,7 +11547,7 @@ function vtOrdinalDates(s) {
 // 24 Dec 2026 (brief 2209 §1): what the member said, in a message, up to 60 characters. When it's longer it is cut at
 // the end of the last whole word that fits, and "…" shows it was cut. One long word with no space is cut at 60.
 function vfpClip(str, max) {
-  const s = String(str == null ? '' : str).trim(); const n = max || 60;
+  const s = vfpSaidStr(String(str == null ? '' : str).trim()); const n = max || 60;   // brief 0850: its real words, before it's cut
   if (s.length <= n) return s;
   const head = s.slice(0, n + 1); const sp = head.lastIndexOf(' ');
   return (sp > 0 ? head.slice(0, sp) : s.slice(0, n)).replace(/[\s,;:.\-–—]+$/, '') + '\u2026';
@@ -11348,9 +11832,80 @@ function shiftViewDay(dir) {
 // series is kept topped up to ~60 days ahead, every time the app
 // opens, so "say it once" genuinely never runs out. (Same spirit
 // as carry-forward below: the planner keeps the promise for you.)
-// Deleting a series' remaining future instances ends it — a series
-// whose dates are all in the past is never resurrected.
+// Deleting a series' remaining future instances ends it, and an ended
+// one is never resurrected. One whose days ran out because the app
+// wasn't opened goes on from today (vfpRepGoesOn, brief 0850).
 // ============================================================
+// ============================================================
+// EVERY SECOND WEEK (28 Dec 2026, brief 2031)
+// · Kept as a weekly repeat with every: 2, and the weeks between listed in the series' left-out days (exdates in the member's
+//   own rule, skip in a group's). An app still on the older page, and the Claude connector, read a weekly repeat with those
+//   days left out, so they show the right days. This page counts in fortnights and doesn't need the list.
+// · 'every2weeks' is the Repeat box's value, and what is sent to a group: a database without 2031's SQL refuses it, so it can
+//   never be saved as a weekly one.
+// · Said: "every other Wednesday" is read as "every Wednesday" is, with a mark between the two words (a thin space, which
+//   every rule reads as a space). An entry with no time keeps its words, as today.
+// ============================================================
+const VFP_EV2 = 'every2weeks', VFP_EV_SP = '\u2005';
+let vfpEvOn = false, vfpEvSaid = {};
+const vfpEvStep = type => (type === VFP_EV2 ? 14 : type === 'weekly' ? 7 : 1);
+// the weeks between, from the first day to two years from today
+function vfpEvOff(first, was) {
+  const out = (was || []).slice(), far = new Date(Math.max(new Date(first + 'T12:00:00'), new Date(dateKey(new Date()) + 'T12:00:00'))); far.setDate(far.getDate() + 732);
+  const z = dateKey(far), have = new Set(out), d = new Date(first + 'T12:00:00'); d.setDate(d.getDate() + 7);
+  for (let k; (k = dateKey(d)) <= z; d.setDate(d.getDate() + 14)) if (!have.has(k)) out.push(k);
+  return out;
+}
+const vfpEvDay = (first, k) => Math.round((new Date(k + 'T12:00:00') - new Date(first + 'T12:00:00')) / 864e5) % 14 === 0;   // one of the series' own days
+const VFP_EV_DAYS = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' };
+function vfpEvMark(text) {
+  const D = '((?:sun|mon|tues|wednes|thurs|fri|satur)days?|tues?|wed|thu(?:rs?)?|fri|(?:sun|mon|sat)(?=\\s*(?:$|[,.]|at\\b|\\d)))(?![\\w\'\u2019])(?!\\s+(?:of|in)\\s+(?:the|each|every|a|this|next)\\b)(?!\\s*(?:to|through|thru|until|till|[-\u2013])\\s*(?:sun|mon|tues|wednes|thurs|fri|satur)day)', put = (m, w) => { const k = 'every' + VFP_EV_SP + w; vfpEvSaid[k.toLowerCase()] = m; return k; };
+  return String(text || '').replace(new RegExp('\\b((?:every|each)\\s+(?:other|second|2nd))\\s*[.,]\\s+(?=(?:' + D + '|week\\b))', 'gi'), '$1 ')   // a pause: "every other. Wednesday"
+    .replace(new RegExp('\\b(?:every|each)\\s+(?:other|second|2nd|alternate)\\s+' + D, 'gi'), (m, d) => put(m, VFP_EV_DAYS[d.slice(0, 3).toLowerCase()]))
+    .replace(new RegExp('\\b(?:on\\s+)?alternat(?:e|ing)\\s+((?:sun|mon|tues|wednes|thurs|fri|satur)days?)\\b', 'gi'), (m, d) => put(m, VFP_EV_DAYS[d.slice(0, 3).toLowerCase()]))
+    .replace(/\b(?:(?:every|each)\s+(?:other|second|2nd|alternate)\s+week|every\s+(?:two|2)\s+weeks|(?:every|each)\s+fortnight|fortnightly)\b/gi, m => put(m, 'week')).replace(/^(.*\u2005.*?)\s*,?\s*\b(?:starting|beginning)\s+this\s+week\b/i, '$1').replace(/\s*,?\s+and\s+then\s+(every\u2005\w+)(?=[\s.,!]*$)/i, ' $1').replace(/\s*,?\s+and\s+(?:then\s+)?(every\u2005\w+)\s+(?:after(?:\s+(?:that|then)|wards?)?|from\s+(?:then|there)(?:\s+on)?)(?=[\s.,!]*$)/i, ' $1');
+}
+// "Next week. Recycling every other Wednesday at 7. Dentist on Friday at 2.": which week it starts is what matters, so it says when, in front of the heading. What's left stays under it
+function vfpEvWeek(m) {
+  if (!/\b(?:next\s+week|the\s+week\s+after\s+next)\s*[.,:]/i.test(m)) return m; const WD = /\b(?:sun|mon|tues|wednes|thurs|fri|satur)days?\b/gi, HD = /^\s*(next\s+week|the\s+week\s+after\s+next)\s*(?:[.:]\s*$|[,:]\s+(?=\S))/i, T = x => vaAskClock(x.replace(/\u2005/g, ' ')), out = []; let head = '', on = 0, put = [];
+  const done = () => { if (put.length) { out.push(head + '.', ...put); put = []; } }, when = n => (n > 1 ? vaMonDay(vfpWkOf(2)) : 'next week'), end = x => x.trim().replace(/[.!\s]+$/, '');
+  for (const x0 of vfpSplitSentences(m)) { let x = x0; const h = x.match(HD); if (h) { done(); head = h[1]; on = /after/i.test(head) ? 2 : 1; x = x.slice(h[0].length); if (!x.trim()) continue; }
+    if (!on || !vfpEvCount(x) || /\bstarting\b/i.test(x) || VFP_EV_SKIP.test(x)) { (on ? put : out).push(x); continue; }
+    const z = end(x), k = z.match(/^(.*?)(?:\s*,\s*(?:and\s+)?|\s+and\s+)(.*)$/i), both = k && [k[1], k[2]].every(p => (p.match(WD) || []).length === 1 && T(p)) && vfpEvCount(z) === 1;   // "recycling every other Wednesday at 7 and dentist on Friday at 2"
+    { const q = (z.match(WD) || []).length > 1 && vfpEvCount(z) === 1 && !both ? vfpEvEach(z) : [z]; if (q.length > 1) { for (const p of q) (/\bevery\b/i.test(p) ? out : put).push(p.replace(/[.!\s]+$/, '') + (/\bevery\b/i.test(p) ? ' starting ' + when(on) : '') + '.'); continue; } }   // brief 0228
+    if (both) for (const p of [k[1], k[2]]) (vfpEvCount(p) ? out : put).push(vfpWkUp(p) + (vfpEvCount(p) ? ' starting ' + when(on) : '') + '.'); else if ((z.match(WD) || []).length > 1 && vfpEvCount(z) === 1) put.push(x); else out.push(z + ' starting ' + when(on) + '.'); }
+  done(); return on ? out.join(' ') : m;
+}
+const vfpEvBack = s => String(s).replace(/every\u2005(\w+)/gi, m => vfpEvSaid[m.toLowerCase()] || m.replace(VFP_EV_SP, ' other '));
+const vfpEvCount = s => (String(s).match(/\u2005/g) || []).length;
+// lines that aren't put on the calendar keep their words: a note, a goal, a reminder, asking for something, what was done
+const VFP_EV_SKIP = /^\s*(?:(?:make|take|add|write|start|new|an?|the|my|set|create|today['\u2019]?s)\s+)*(?:notes?|ideas?|memo|goal|habit|value|(?:life\s+)?role|focus|reminder)\b|^\s*(?:please\s+)?(?:remind\s+me|remember\b(?!\s+to\b)|capture|spent|paid|bought|went|did|finished|got|had|ate|took|walked|ran|called|made|(?:i|we)\s+(?:spent|paid|bought|went|did|finished|had|ate|took|walked|ran|called|made))\b|\b(?:bucket\s+list|(?:shopping|grocery|hardware|packing)\s+list)\b|\?\s*$|^\s*(?:what|show|open|find|search|move|reschedule|delete|cancel|when|where|who)\b/i;
+const vfpEvGoes = e => vfpEvCount(e) > 0 && !vfpWkAsk && projScopeId == null && !VFP_EV_SKIP.test(e) && (vaAskClock(e.replace(/\u2005/g, ' ')) || /\ball[\s-]day\b|\b(?:meeting|appointment|appt)s?\b/i.test(e) || !!vfpCalVoiceTarget(e));
+// "Trash every Wednesday and recycling every other Wednesday at 7 pm": a repeat for each. A day or a time said once is for both
+function vfpEvEach(e) {
+  if (!vfpEvCount(e) || VFP_EV_SKIP.test(e)) return [e]; const cal = vfpCalVoiceTarget(e), s = (cal ? cal.text : e).replace(/[.!\s]+$/, m => (/\b[ap]\.\s?m\.$/i.test(cal ? cal.text : e) ? '.' : '')), WD = '(?:sun|mon|tues|wednes|thurs|fri|satur)days?', EV = '(?:every|each)\\s+(?:' + WD + '|week\\s*day|day|week)\\b(?:\\s+(?:morning|afternoon|evening|night))?';
+  const tm0 = /\s+(?:(?:at|around|by)\s+(?:noon|midnight|half\s+past\s+\S+|\S+?(?:\s*[ap]\.?\s?m\b\.?)?(?:\s+o['\u2019]?clock)?)|from\s+\S+?(?:\s*[ap]\.?m\.?)?\s+(?:to|until|till)\s+\S+?(?:\s*[ap]\.?m\.?)?)(?=\s|,|$)/i;
+  const T0 = x => vaAskClock(x.replace(/\u2005/g, ' ')), all = [...s.matchAll(new RegExp(EV, 'gi'))]; if (all.length !== 2) return [e];
+  // the two parts meet at the last "and" or comma before the second one's name, or before the second "every" when the days come first
+  { const mid0 = s.slice(all[0].index + all[0][0].length, all[1].index), k = mid0.match(/^(.*?)(?:\s*,\s*(?:and\s+)?|\s+and\s+)(?:on\s+)?$/i), name = s.slice(0, all[0].index).trim();   // "Recycling every other Wednesday at 7 and every Friday at 8": the same thing, each in its own way
+    if (k && name && !/^(?:add|schedule|put|book|on)$/i.test(name) && vfpEvCount(s) < 2) { const nm = name.replace(tm0, ''), a = name + ' ' + all[0][0] + k[1], b0 = nm + ' ' + s.slice(all[1].index), late = vfpWkMins(a.replace(/\u2005/g, ' ')) >= 720, b = late ? b0.replace(/(\s(?:at|around)\s+(?:[1-9]|1[01])(?::[0-5]\d)?)(?=\s*(?:,|$)|\s+(?:with|for|on|in)\b)/i, '$1 pm') : b0, ta = T0(a), tb = T0(b), t = !tb && a.match(tm0) || !ta && b.match(tm0); if (ta || tb) return [a + (ta ? '' : t ? t[0] : ''), b + (tb ? '' : t ? t[0] : '')].map(x => vfpWkUp(x) + (cal ? ' on the ' + cal.g.name + ' calendar' : '')); } }
+  const front = /^\s*(?:(?:add|schedule|put|book)\s+)?$/i.test(s.slice(0, all[0].index)), mid = s.slice(all[0].index + all[0][0].length, all[1].index), j = mid.match(front ? /^(.*\S)(\s*,\s*(?:and\s+)?|\s+and\s+(?:then\s+)?)(?:on\s+)?$/i : /^(.*?)(\s*,\s*(?:and\s+)?|\s+and\s+(?:then\s+)?)(\S.*?)\s*$/i); if (!j) return [e];
+  const cut = all[0].index + all[0][0].length + j[1].length, P = [s.slice(0, cut), s.slice(cut + j[2].length)], T = x => vaAskClock(x.replace(/\u2005/g, ' ')), day = new RegExp('\\b' + WD + '\\b', 'i'), tm = tm0;
+  for (const [a, b] of [[0, 1], [1, 0]]) { if (!day.test(P[a]) && day.test(P[b]) && /every\s+week\b(?!\s*day)/i.test(P[a])) P[a] = P[a].replace(/every(\s+)week\b/i, (m, sp) => 'every' + sp + P[b].match(day)[0].replace(/s$/i, '')); if (!T(P[a]) && T(P[b])) { const t = P[b].match(tm); if (!t) return [e]; P[a] += t[0]; } }
+  if (P.some(x => !T(x) || !x.replace(new RegExp(EV, 'gi'), '').replace(tm, '').replace(/\b(?:on|the|a|my|and)\b|[\s,.]/gi, ''))) return [e];
+  { const t = P[1].match(tm), z = t && P[1].slice(t.index + t[0].length).match(/^\s*,?\s+and\s+(?:then\s+)?(\S.*)$/i); if (z && vfpSenVerb(z[1]) && !T(z[1])) { P[1] = P[1].slice(0, t.index + t[0].length); if (!cal) return [...P.map(x => vfpWkUp(x.trim())), vfpWkUp(z[1])]; } }   // "…, and call Ann"
+  return P.map(x => (x[0].toUpperCase() + x.slice(1)).trim() + (cal ? ' on the ' + cal.g.name + ' calendar' : ''));
+}
+// Two days every second week are in the same weeks: "every other Tuesday and Thursday", said on a Wednesday, is this Thursday and the Tuesday after next
+function vfpEvAlign(sets) {
+  const mon = k => { const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return dateKey(d); }, F = sets.map(x => x[0]), w = mon(F.slice().sort()[0]);
+  return F.map(k => collectRecurDates(VFP_EV2, new Date((vfpEvDay(w, mon(k)) ? k : vaKeyPlus(k, 7)) + 'T12:00:00'), 12));
+}
+// Anything saved with the mark still in it gets the words that were said
+function vfpEvTidy() {
+  const seen = new Set(), go = o => vfpSaidFix(o, seen); [budCapture, projPickCtx, stepDayCtx, remCtx, editCtx, vfpSenMade, vfpStartItems, vfpSendDraft].forEach(go);   // brief 0850: and what's waiting for a tap
+  for (const k of ['appointments', 'tasks', 'reminders', 'notes', 'goals', 'bucket', 'habits', 'values', 'roles', 'projects', 'shoppingLists', 'focusByDate', 'happenedLog', 'recurRules']) go(state[k]); if (typeof state.focus === 'string') state.focus = vfpSaidStr(state.focus); if (!vfpMarkOn) vfpMarksOff();
+}
 const RECUR_HORIZON_DAYS = 60;
 
 function recurHorizonKey() {
@@ -11368,7 +11923,7 @@ function collectRecurDates(type, startDate, minCount) {
     const dow = cursor.getDay();
     if (type !== 'weekdays' || (dow !== 0 && dow !== 6)) dates.push(dateKey(cursor));
     if (dates.length >= (minCount || 1) && dates[dates.length - 1] >= horizon) break;
-    cursor.setDate(cursor.getDate() + (type === 'weekly' ? 7 : 1));
+    cursor.setDate(cursor.getDate() + vfpEvStep(type));
   }
   return dates;
 }
@@ -11408,19 +11963,20 @@ function backfillRecurRules() {
     if (state.recurRules[sid]) return;   // already has a rule — idempotent
     const list = series[sid].slice().sort((a, b) => (a.date < b.date ? -1 : 1));
     const last = list[list.length - 1];
-    const type = last.recurType || inferRecurType(list);
+    const imp2 = vfpImpTwo(list), type = last.recurType || (imp2 ? 'weekly' : inferRecurType(list));   // brief 0228
     if (!type) { skipped++; return; }    // cannot be sure — write no rule (correct and safe)
     const endAt = (state.recurEnds || {})[sid];
+    if (imp2) list.forEach(a => { a.recurType = 'weekly'; a.every = 2; });   // so an older page goes on with it too
     state.recurRules[sid] = {
       seriesId: last.seriesId,
-      type,
+      type, ...(last.every === 2 || imp2 ? { every: 2 } : {}),
       startDate: list[0].date,
       timeStart: last.timeStart, timeEnd: last.timeEnd,
       title: last.title,
       location: last.location || '', with: last.with || '', notes: last.notes || '',
       allDay: !!last.allDay,
       until: endAt || null,
-      exdates: [],
+      exdates: last.every === 2 || imp2 ? vfpEvOff(list[0].date) : [],
     };
     built++;
   });
@@ -11484,23 +12040,26 @@ function topUpRecurringSeries() {
     const rule = (state.recurRules || {})[sid];
     const last = (rule && list.filter(a => !a.detached).pop()) || list[list.length - 1];
     const words = rule || last;
-    if (last.date < todayK) return;    // series ended or was ended by the user — stays ended
     // L14: the user explicitly ended this series at a date. Never generate past it —
     // this is what stops "this and all future" from being undone on the next app open
     // when the chosen date was in the future and past occurrences remain.
     const endAt = (state.recurEnds || {})[sid];
     if (endAt && last.date >= endAt) return;
     if (last.date >= horizon) return;  // already covered
-    const type = last.recurType || inferRecurType(list);
+    const type = last.recurType || (rule && rule.type) || inferRecurType(list);   // brief 0850: an imported one with a day taken out still has its rule
     if (!type) return;
-    const start = new Date(last.date + 'T12:00:00');
-    start.setDate(start.getDate() + (type === 'weekly' ? 7 : 1));
-    let newDates = collectRecurDates(type, start, 1).filter(dk => dk > last.date);
+    const two = type === 'weekly' && ((rule && rule.every) || last.every) === 2, kind = two ? VFP_EV2 : type;   // brief 2031
+    // 29 Dec 2026 (brief 0850): the planner wasn't opened until after its last day. It goes on from today, on its own days
+    const gone = last.date < todayK; if (gone && !vfpRepGoesOn(sid, list, last, rule, kind)) return;
+    if (two && rule) rule.exdates = vfpEvOff(rule.startDate, rule.exdates);
+    const start = new Date((gone && last.detached && rule ? rule.startDate : last.date) + 'T12:00:00');
+    do start.setDate(start.getDate() + vfpEvStep(kind)); while (gone && dateKey(start) < todayK);
+    let newDates = collectRecurDates(kind, start, 1).filter(dk => dk > last.date && !(gone && list.some(a => a.date === dk)));
     if (endAt) newDates = newDates.filter(dk => dk <= endAt);
     if (rule && rule.exdates) newDates = newDates.filter(dk => !rule.exdates.includes(dk));
     if (!newDates.length) return;
     newDates.forEach((dk, i) => {
-      state.appointments.push({ id: Date.now() + added + i, title: words.title, timeStart: words.timeStart, timeEnd: words.timeEnd, date: dk, location: words.location || '', with: words.with || '', notes: words.notes || '', allDay: !!words.allDay, done: false, recurring: true, seriesId: last.seriesId, recurType: type });
+      state.appointments.push({ id: Date.now() + added + i, title: words.title, timeStart: words.timeStart, timeEnd: words.timeEnd, date: dk, location: words.location || '', with: words.with || '', notes: words.notes || '', allDay: !!words.allDay, done: false, recurring: true, seriesId: last.seriesId, recurType: type, ...(two ? { every: 2 } : {}) });
     });
     added += newDates.length;
   });
@@ -11566,14 +12125,14 @@ function vfpOwnSeries(f, type) {
   const first = new Date(f.date + 'T12:00:00');
   let guard = 0;
   if (type === 'weekdays') while ((first.getDay() === 0 || first.getDay() === 6) && guard++ < 7) first.setDate(first.getDate() + 1);
-  const dates = collectRecurDates(type, first, 12);
+  const dates = collectRecurDates(type, first, 12), two = type === VFP_EV2 ? { every: 2 } : {}, kind = two.every ? 'weekly' : type;   // brief 2031
   const seriesId = Date.now();
   dates.forEach((dk, i) => state.appointments.push({ id: seriesId + i, title: f.title, timeStart: f.timeStart, timeEnd: f.timeEnd, date: dk,
-    location: f.location || '', with: '', notes: '', allDay: false, done: false, recurring: true, seriesId, recurType: type }));
+    location: f.location || '', with: '', notes: '', allDay: false, done: false, recurring: true, seriesId, recurType: kind, ...two }));
   state.recurRules = state.recurRules || {};
-  state.recurRules[seriesId] = { seriesId, type, startDate: dates[0], timeStart: f.timeStart, timeEnd: f.timeEnd, title: f.title,
-    location: f.location || '', with: '', notes: '', allDay: false, until: null, exdates: [] };
-  const label = type === 'daily' ? 'every day' : type === 'weekdays' ? 'every weekday' : 'every ' + names[new Date(dates[0] + 'T12:00:00').getDay()];
+  state.recurRules[seriesId] = { seriesId, type: kind, ...two, startDate: dates[0], timeStart: f.timeStart, timeEnd: f.timeEnd, title: f.title,
+    location: f.location || '', with: '', notes: '', allDay: false, until: null, exdates: two.every ? vfpEvOff(dates[0]) : [] };
+  const label = type === 'daily' ? 'every day' : type === 'weekdays' ? 'every weekday' : (two.every ? 'every other ' : 'every ') + names[new Date(dates[0] + 'T12:00:00').getDay()];
   return { seriesId, dates, label };
 }
 
@@ -12660,7 +13219,7 @@ async function submitAiDump() {
     }
     const resp = await fetch('/api/ai-structure', {
       method: 'POST', headers,
-      body: JSON.stringify({ text, today: nowKey() })
+      body: JSON.stringify({ text, today: nowKey(), now: vaAskHM(new Date().getHours() * 60 + new Date().getMinutes()) })   // now: brief 1912
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
@@ -12668,7 +13227,8 @@ async function submitAiDump() {
       showToast(data.error || 'Couldn\'t structure this — try again');
       return;
     }
-    vaTwoDump(data, text); vaDumpGone(data, text);
+    let read = text; try { vfpWkDumpUnder(data, text); read = vfpWkDumpText(text); } catch (e) {}   // brief 0228: "Next week." at the top
+    vaTwoDump(data, read); vaDumpGone(data, read);
     closeAiDump();
     openAiReview(data);
   } catch (e) {
@@ -14170,6 +14730,7 @@ function rollDayIfNeeded() {
   dayDrawnFor = null;
   try { setTopbarDate(); setQuote(); } catch (e) {}
   try { checkCarryForward(); } catch (e) {}
+  try { topUpRecurringSeries(); } catch (e) {}   // brief 0850: an app left open for weeks
   try { renderAll(); } catch (e) {}
   try { updateViewingDateLabel(); } catch (e) {}
   return true;
@@ -18749,7 +19310,7 @@ function calImportCleanOldRows() {
 // meeting's last row from the file, on the meeting's own pattern, alone on its date, and
 // no reminder aimed at it. Anything else counts as changed, and a changed row is kept.
 // ---------------------------------------------------------------------------
-const CAL_TOPUP_KEYS = new Set(['id', 'title', 'timeStart', 'timeEnd', 'date', 'location', 'with', 'notes', 'allDay', 'done', 'recurring', 'seriesId', 'recurType']);
+const CAL_TOPUP_KEYS = new Set(['every', 'id', 'title', 'timeStart', 'timeEnd', 'date', 'location', 'with', 'notes', 'allDay', 'done', 'recurring', 'seriesId', 'recurType']);
 function calImportSeriesIds(importId) {
   const out = new Set();
   (state.appointments || []).forEach(a => {
@@ -18786,7 +19347,8 @@ function calImportSeriesInfo(sid) {
       try { if (r.offset != null && whenMsFromOffset(a, r.offset) === r.whenMs) aimed.add('id:' + a.id); } catch (e) {}
     });
   });
-  return { sid, rows, fileRows, repeats, lastFile, model, type, dateCount, aimed };
+  const every = type === 'weekly' && (repeats.some(a => a.every === 2) || ((state.recurRules || {})[sid] || {}).every === 2) ? 2 : 1;   // brief 0228
+  return { sid, rows, fileRows, repeats, lastFile, model, type, every, dateCount, aimed };
 }
 function calImportRepeatUntouched(a, info) {
   const m = info.model;
@@ -18802,7 +19364,7 @@ function calImportRepeatUntouched(a, info) {
   // on the meeting's own pattern, counted from the model row
   const days = Math.round((new Date(a.date + 'T12:00:00') - new Date(m.date + 'T12:00:00')) / 86400000);
   const dow = new Date(a.date + 'T12:00:00').getDay();
-  if (info.type === 'weekly' && days % 7 !== 0) return false;
+  if (info.type === 'weekly' && days % (7 * info.every) !== 0) return false;
   if (info.type === 'weekdays' && (dow === 0 || dow === 6)) return false;
   return true;
 }
@@ -18855,7 +19417,7 @@ function calImportRepeatsOnce() {
       if (!(at > 1e12) || !info.type) return;
       const win = new Date(dateKey(new Date(at)) + 'T12:00:00'); win.setDate(win.getDate() + 90);
       const next = new Date(info.lastFile.date + 'T12:00:00');
-      do { next.setDate(next.getDate() + (info.type === 'weekly' ? 7 : 1)); } while (info.type === 'weekdays' && (next.getDay() === 0 || next.getDay() === 6));
+      do { next.setDate(next.getDate() + (info.type === 'weekly' ? 7 * info.every : 1)); } while (info.type === 'weekdays' && (next.getDay() === 0 || next.getDay() === 6));
       if (dateKey(next) > dateKey(win)) return;       // filled its 90 days: the file gave no end we can see
       const endKey = info.lastFile.date;
       const after = info.repeats.filter(a => a.date > endKey);
@@ -19163,8 +19725,8 @@ function closeCalImport() {
 
 // The ONE write. Imported occurrences form a RULELESS series: they share a
 // seriesId and carry recurring:true, but get NO recurRules entry — which keeps
-// topUpRecurringSeries() away from them, so an imported fortnightly meeting is
-// never extended into a weekly one by our own top-up logic.
+// topUpRecurringSeries() away from them at first. On the next load backfillRecurRules()
+// gives a weekly one its rule, and one every two weeks its own (vfpImpTwo, brief 0228).
 function commitCalImport() {
   const p = calImportPreview; if (!p) return;
   const sel = p.groups.filter(g => g.selected && g.dates.length);
@@ -19191,6 +19753,7 @@ function commitCalImport() {
   });
   state.calImports = state.calImports || [];
   state.calImports.push({ id: importId, at: Date.now(), count: added, meetings: sel.length });
+  try { backfillRecurRules(); } catch (e) {}   // brief 0850: its rule now, not at the next load, so a day taken out before then doesn't stop it
   closeCalImport();
   renderAppointments(); renderScheduleGrid(); renderCalStrip(); renderCalImportHistory();
   try { persistNow(); } catch (e) {}
@@ -19620,8 +20183,8 @@ function lastRuleOccurrence(rule) {
   const start = new Date(rule.startDate + 'T12:00:00');
   const d = new Date(rule.until + 'T12:00:00');
   if (isNaN(d.getTime()) || isNaN(start.getTime())) return null;
-  for (let i = 0; i < 8; i++) {
-    const ok = rule.type === 'daily' ? true
+  for (let i = 0; i < 15; i++) {
+    const ok = rule.every === 2 ? vfpEvDay(rule.startDate, dateKey(d)) : rule.type === 'daily' ? true
       : rule.type === 'weekdays' ? (d.getDay() >= 1 && d.getDay() <= 5)
       : d.getDay() === start.getDay();                     // weekly: the start date's weekday
     if (ok) break;
@@ -19641,16 +20204,17 @@ function icsEventFromRule(rule, stamp) {
   const L = ['BEGIN:VEVENT',
     'UID:vfp-series-' + rule.seriesId + '@voicefirstplanner.com',
     'DTSTAMP:' + stamp];
+  const left = (rule.exdates || []).filter(dk => rule.every !== 2 || vfpEvDay(rule.startDate, dk));   // brief 2031: not the weeks between
   let rr;
   if (rule.type === 'daily') rr = 'FREQ=DAILY';
   else if (rule.type === 'weekdays') rr = 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR';
-  else rr = 'FREQ=WEEKLY;BYDAY=' + ICS_BYDAY[new Date(rule.startDate + 'T12:00:00').getDay()];
+  else rr = 'FREQ=WEEKLY;' + (rule.every === 2 ? 'INTERVAL=2;' : '') + 'BYDAY=' + ICS_BYDAY[new Date(rule.startDate + 'T12:00:00').getDay()];
   if (rule.allDay) {
     L.push('DTSTART;VALUE=DATE:' + icsDate(rule.startDate));
     L.push('DTEND;VALUE=DATE:' + icsNextDay(rule.startDate));
     if (lastOcc) rr += ';UNTIL=' + icsDate(lastOcc);       // date value matching DTSTART — no time, no Z
     L.push('RRULE:' + rr);
-    (rule.exdates || []).forEach(dk => L.push('EXDATE;VALUE=DATE:' + icsDate(dk)));
+    left.forEach(dk => L.push('EXDATE;VALUE=DATE:' + icsDate(dk)));
   } else {
     L.push('DTSTART:' + icsDT(rule.startDate, rule.timeStart));
     const endDay = icsEndDate(rule.startDate, rule.timeStart, rule.timeEnd);
@@ -19659,7 +20223,7 @@ function icsEventFromRule(rule, stamp) {
     // and a ±12h client misreading cannot reach the next occurrence.
     if (lastOcc) rr += ';UNTIL=' + icsDT(lastOcc, rule.timeStart);
     L.push('RRULE:' + rr);
-    (rule.exdates || []).forEach(dk => L.push('EXDATE:' + icsDT(dk, rule.timeStart)));
+    left.forEach(dk => L.push('EXDATE:' + icsDT(dk, rule.timeStart)));
   }
   L.push('SUMMARY:' + icsEscape(rule.title || 'Appointment'));
   if (rule.location) L.push('LOCATION:' + icsEscape(rule.location));
@@ -19985,8 +20549,8 @@ function addReminderFromForm() {
   const read = remReadPart(), said = (document.getElementById('rem-text').value || '').trim(), text = read ? read.text : vaEveryLast(said);
   const dVal = document.getElementById('rem-date').value;
   const tVal = document.getElementById('rem-time').value;
-  if (left && said) { const L = vfpSentences(said); if (L && (L.length > 1 || L.rest.length || (/[.!?]\s+\S/.test(said) && !/\S.*\bremind\b/i.test(L[0])))) { document.getElementById('rem-text').value = ''; remFields(remOwn); remSet = null; remOwn = remFields(); vfpSayMany(L, s => processVoice(/\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(s) ? s : vaSheetLead(s.replace(/[\s.]+$/, ''))), said); renderReminders(); return; } }   // brief 1805
-  if (left && said) { const two = vaRemTwo(/\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(said) ? said : vaSheetLead(said)) || vaRemTwo('Remind me ' + said); if (two) { document.getElementById('rem-text').value = ''; remFields(remOwn); remSet = null; remOwn = remFields(); two(); return; } }
+  if (left && said) { vfpWkAsk = true; let L; try { L = vfpSentences(said); } finally { vfpWkAsk = false; } if (L && (L.length > 1 || L.rest.length || (/[.!?]\s+\S/.test(said) && !/\S.*\bremind\b/i.test(L[0])))) { document.getElementById('rem-text').value = ''; remFields(remOwn); remSet = null; remOwn = remFields(); vfpSayMany(L, s => processVoice(/\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(s) ? s : vaSheetLead(s.replace(/[\s.]+$/, ''))), said); renderReminders(); return; } }   // brief 1805
+  if (left && said) { const two = vaRemTwo(vfpWk(/\bremind\s+me\b|^\s*(?:set\s+)?(?:an?\s+)?reminder\b/i.test(said) ? said : vaSheetLead(said))) || vaRemTwo(vfpWk('Remind me ' + said)); if (two) { document.getElementById('rem-text').value = ''; remFields(remOwn); remSet = null; remOwn = remFields(); two(); return; } }
   if (!text) { showToast('Type what you want to be reminded about'); return; }
   if (!dVal || !tVal) { showToast('Pick a date and time'); return; }
   const when = new Date(dVal + 'T' + tVal);
@@ -20356,7 +20920,7 @@ function vaRemTwo(s) {
 }
 // The same line in a brain dump, where a reminder with a time goes on the calendar: the days and the half of the day are settled here, as when it's spoken
 function vaRemTwoDump(data, q) {
-  const list = vaRemTwoPlan(q); if (!list) return false;
+  const td = (data.appointments || []).filter(a => a && a.date === nowKey()).map(a => clkName(String(a.title || '').replace(/^\s*remind\s+me\s+(?:to|about|that)\s+/i, '')).toLowerCase()), p1 = vaRemTwoPlan(vfpWkFirst1(q)), list = p1 && td.includes(clkName(p1[0].text).toLowerCase()) ? p1 : vaRemTwoPlan(q); if (!list) return false;   // brief 1912
   const low = s => clkName(String(s || '').replace(/^\s*remind\s+me\s+(?:to|about|that)\s+/i, '').replace(vaAskRe('\\s+' + VA_TWO_EV + '(?=\\s|$)', 'gi'), '').trim()).toLowerCase(), mins = v => +v.slice(0, 2) * 60 + +v.slice(3), hm = v => vaAskHM(((v % 1440) + 1440) % 1440), at = x => x.when.getHours() * 60 + x.when.getMinutes();
   const mine = x => (data.appointments || []).filter(a => a && !a.allDay && a.timeStart && (low(a.title) === low(x.text) || low(a.title) === low(x.said)) && list.some(y => low(y.text) === low(x.text) && mins(a.timeStart) % 720 === at(y) % 720)), of = list.map(mine); if (of.some(a => !a.length)) return true;
   const rows = list.map((x, i) => { const a = of[i].find(b => mins(b.timeStart) % 720 === at(x) % 720) || of[i][0], len = a.timeEnd ? (mins(a.timeEnd) - mins(a.timeStart) + 1440) % 1440 : 0; return { ...a, date: dateKey(x.when), timeStart: hm(at(x)), timeEnd: len ? hm(at(x) + len) : '' }; }), gone = new Set(of.flat());
@@ -20446,8 +21010,9 @@ function vaForEach(s) {
   return { s: L.length ? out.join('') : s, of: n => { const m = String(n).match(/\s*zfor([a-f])/i), f = m && L['abcdef'.indexOf(m[1].toLowerCase())]; return f ? { head: String(n).replace(m[0], ''), rest: ' ' + f.link + ' ' + f.back(f.what) } : null; } };
 }
 function handleReminderVoice(text) {
+  text = vfpDateOne(text);   // brief 0850
   { const two = vaRemTwo(text); if (two) { two(); return; } }   // brief 1024
-  const parsed = parseReminderVoice(text); parsed.text = vfpStopBack(clkName(parsed.text));   // brief 0621
+  const parsed = parseReminderVoice(text); parsed.text = vfpStopBack(clkName(parsed.text)).replace(/\s+[.!]+$/, '');   // briefs 0621 and 0924
   const r = addReminder(parsed.text, parsed.when, null);
   if (!r) return;
   showToast('Reminder set: "' + parsed.text + '" — ' + remWhenLabel(r.whenMs) + (parsed.night ? ' (' + vaNightOf(dateKey(new Date(r.whenMs))) + ')' : '') + (vaSaysEvery(text) || vaSaysEvery(parsed.text) ? '\n' + REM_ONCE : ''));
@@ -20688,6 +21253,9 @@ function vaRemDayPlan(s) {
 const VA_SHEET_WHEN = '(?:(?:every|each)\\s+(?:\\S+\\s+){1,4}?|next\\s+(?:week|month)\\s+|(?:at|by)\\s+(?:(?:half\\s+past|(?:a\\s+)?quarter\\s+(?:past|after|to|till?))\\s+)?' + VA_ASK_T + '\\s+(?:\\S+\\s+){0,5}?|on\\s+(?:\\S+\\s+){1,4}?|in\\s+(?:\\S+\\s+){1,4}?|before\\s+(?:\\S+\\s+){1,7}?|(?:' + VA_ASK_D + ')\\s+(?:\\S+\\s+){0,4}?)';
 const vaSheetSaid = s => (!/\bremind/i.test(s) && vaAskRe('^\\s*(?:about\\s|(?:' + VA_ASK_D + ')\\s+(?:the|my|our|his|her)\\s|in\\s+the\\s+(?:morning|afternoon|evening)\\s|' + VA_SHEET_WHEN + '(?:to|about|that|for|of)\\s)').test(s) ? 'Remind me ' + String(s).trim() : s);
 function parseReminderVoice(text) {
+  text = vfpDateOne(text);   // brief 0850
+  { const p = String(text).match(vaAskRe('^(\\s*(?:(?:please\\s+)?remind\\s+me\\s+)?(?:to\\s+)?(?:' + VFP_WK_PLANS + ')\\s+(?:(?:my|our|the)\\s+)?)(next\\s+week|the\\s+week\\s+after\\s+next)[\\s.!]*$')); if (p) { const x = parseReminderVoice(p[1] + 'zweek'); return { ...x, text: x.text.replace(/zweek/i, p[2]) }; } }   // brief 1912: "Remind me to plan next week": the week isn't when
+  { const u = vfpWkUntil(text); if (u) { const x = parseReminderVoice(u.s); return { ...x, text: x.text.replace(/[\s.!]+$/, '') + ' ' + u.words }; } text = vfpWk(text, true); }   // brief 0924
   CLK_DAYS.today = dateKey(new Date());
   text = clkEvery(vaApos(clkSlash(text), true).replace(new RegExp('((?:every|each)\\s+(?:single\\s+)?(?:morning|afternoon|evening|(?:week)?night)\\s+)(?:from|at)\\s+(' + VA_T + ')' + VA_TO + VA_T, 'i'), '$1at $2')).replace(new RegExp('^(\\s*' + VA_REM_LEAD + '\\s+)by\\s+(?=' + CLK_MONS + '\\s+\\d)', 'i'), '$1on ');   // brief 2016
   { const z = vaZoneOf(text); if (z) { const x = parseReminderVoice(z.s); return { ...x, text: x.text + ' ' + z.z }; } }
@@ -20879,7 +21447,7 @@ function parseReminderVoice(text) {
   if (nth) clean = clean.replace(/^[\s,;:.]+/, '');
   clean = vaEveryLast(vaPutBack(clean, remHeld));
   if (!clean || (part && /^remind\s+me$/i.test(clean))) clean = 'Reminder';
-  return { text: clean, when, part: said || !!(clock || evEach || relAndHalf || relQtr || relWord || relHalf || relMin || relHr || daySaid) || /\btonight\b(?!['\u2019]s\b)|\bin\s+the\s+morning\b/.test(t), night: night && !relTook && !relHalf && !relMin && !relHr };
+  return { text: clean.replace(/^(?:\s*,)+\s*(?:to\s+(?=\S))?|(?:\s*,)+\s*$/gi, ''), when, part: said || !!(clock || evEach || relAndHalf || relQtr || relWord || relHalf || relMin || relHr || daySaid) || /\btonight\b(?!['\u2019]s\b)|\bin\s+the\s+morning\b/.test(t), night: night && !relTook && !relHalf && !relMin && !relHr };
 }
 
 // 16 Dec 2026 (App Room): a reminder card sits above everything at the top of the screen, where the app's messages
@@ -20916,6 +21484,7 @@ function vfpToastClearOfCards(tf) {
   tf.style.zIndex = '100001';
 }
 function showToast(msg, onTap) {
+  if (typeof msg === 'string') msg = vfpSaidStr(msg);   // briefs 2031, 0228, 0850
   if (vfpStartHold) { vfpStartHold.push([msg, onTap]); if (!vfpStartHold.through) return; }   // brief 0747: a new member's first card says it itself
   if (vaToastHold) { vaToastHold.push([msg, onTap]); return; }   // brief 0343: said with its reminder, in one message
   if (vfpSenHold) { vfpSenHold.push([msg, onTap]); return; }   // brief 1805: one message for all the sentences
@@ -22122,6 +22691,7 @@ function vfpSharedView(g) {
 }
 
 function vfpEnqueue(op) {
+  vfpSaidFix(op);   // brief 0850
   if (vtPracticeMode) return;   // brief 0747: and out of its list
   if (vfpStartOps && op.op === 'add') vfpStartOps.push(op);
   const q = vfpQueue();
@@ -22246,7 +22816,7 @@ function vfpSharedGroup(gid) { return vfpShared.find(g => g.group_id === gid); }
 function vfpSharedPausedToast(g) { if (g && g.status !== 'active') { showToast('This list is paused, so it can’t be changed'); return true; } return false; }
 function vfpSharedAddItems(gid, raw, opts) {
   const g = vfpSharedGroup(gid); if (!g || vfpSharedPausedToast(g)) return 0;
-  const items = parseShoppingItems(raw);
+  const items = parseShoppingItems(vfpSaidStr(String(raw || '')));
   items.forEach(text => vfpEnqueue({ op: 'add', group_id: gid, id: vfpUuid(), text: text.slice(0, 200) }));
   if (items.length && !(opts && opts.silent)) {
     showToast(items.length === 1 ? 'Added "' + items[0] + '" to the ' + g.name + ' list' : 'Added ' + items.length + ' items to the ' + g.name + ' list');
@@ -22739,6 +23309,7 @@ function vfpSendFromAppt() {
 }
 
 function vfpSendOpen(kind, item) {
+  vfpSaidFix(item);   // brief 0850
   const title = kind === 'appointment' || kind === 'note' ? (item.title || '') : (item.text || '');
   if (!title.trim() && !(kind === 'note' && (item.body || (item.checklist || []).length))) { showToast('Nothing to send yet'); return; }
   vfpSendDraft = { kind, item, send_id: vfpUuid() };
@@ -23032,7 +23603,7 @@ function vfpCalApply(ev, o) {
   };
   if (o.op === 'add') {
     if (!ev.some(e => e.id === o.id)) {
-      const e = { id: o.id, series_id: null, orig_date: null, date: f.date, repeat: f.repeat || null, until: null, skip: [],
+      const two = f.repeat === VFP_EV2, e = { id: o.id, series_id: null, orig_date: null, date: f.date, repeat: two ? 'weekly' : f.repeat || null, ...(two ? { every: 2 } : {}), until: null, skip: [],
                   added_by: (state.user && state.user.name) || '' };
       put(e); ev.push(e);
     }
@@ -23076,7 +23647,7 @@ function vfpCalDays(e) {
     if (k > end) break;
     const dow = c.getDay();
     if ((e.repeat !== 'weekdays' || (dow !== 0 && dow !== 6)) && e.skip.indexOf(k) < 0) out.push(k);
-    c.setDate(c.getDate() + (e.repeat === 'weekly' ? 7 : 1));
+    c.setDate(c.getDate() + vfpEvStep(e.every === 2 ? VFP_EV2 : e.repeat));
   }
   return out;
 }
@@ -23094,7 +23665,7 @@ function vfpCalAppts() {
                      location: vfpSafe(e.location, 300), with: vfpSafe(e.with, 200), notes: vfpSafe(e.notes, 4000), allDay: !!e.allDay, done: false };
       if (e.repeat) {
         const sid = vfpCalNum(e.id);
-        vfpCalDays(e).forEach(dk => out.push(Object.assign({ id: vfpCalNum(e.id + '|' + dk), date: dk, recurring: true, seriesId: sid, recurType: e.repeat },
+        vfpCalDays(e).forEach(dk => out.push(Object.assign({ id: vfpCalNum(e.id + '|' + dk), date: dk, recurring: true, seriesId: sid, recurType: e.repeat, ...(e.every === 2 ? { every: 2 } : {}) },
                                                             base, { shared: Object.assign({ day: dk }, sh) })));
       } else if (e.series_id) {
         out.push(Object.assign({ id: vfpCalNum(e.id), date: e.date, recurring: true, seriesId: vfpCalNum(e.series_id), detached: true },
@@ -23192,6 +23763,7 @@ async function vfpCalSeriesOps(o) {
   return ops;
 }
 function vfpCalEnqueue(op) {
+  vfpSaidFix(op);   // brief 0850: before it's kept or sent
   if (vtPracticeMode) return;   // brief 0747: practice stays out of a group's calendar
   if (vfpStartOps && op.op === 'add') vfpStartOps.push(op);
   op.qid = vfpUuid(); op.at = Date.now(); if (vfpSenShared && op.op === 'add') vfpSenShared.push(op);
@@ -23259,8 +23831,10 @@ function vfpCalEvent(f) {
            location: f.location || '', with: f.with || '', notes: f.notes || '', repeat: f.repeat || null };
 }
 function vfpCalAdd(g, f) {
+  vfpSaidFix(f);   // brief 0850
   if (vaCalMade) vaCalMade.push(f);   // brief 0343
-  vfpCalEnqueue({ op: 'add', group_id: g.group_id, id: vfpUuid(), event: vfpCalEvent(f) });
+  const id = vfpUuid(); vfpCalEnqueue({ op: 'add', group_id: g.group_id, id, event: vfpCalEvent(f) });
+  if (vfpWkEnd && f.repeat) { const z = vfpWkLast(vfpWkEnd, f.date); if (z >= f.date) vfpCalEnqueue({ op: 'end', group_id: g.group_id, id, day: vaKeyPlus(z, 1) }); }   // brief 0924
 }
 // The day card's "+ Add" form: a Calendar choice, shown only to a member with a live shared calendar.
 function vfpCalFormShow() {
@@ -23313,6 +23887,11 @@ function vfpCalVoiceTarget(text) {
   if (!g) return null;
   const rest = (text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length)).replace(/\s{2,}/g, ' ').trim();
   return { g, text: rest };
+}
+// " from Tue, Jan 26": only when the repeat's first day is later than the first one it could have had (brief 1912)
+function vfpWkFromSay(rec, first, days, start) {
+  const n = new Date(), td = dateKey(n), d = new Date((typeof viewingDate === 'string' && viewingDate > td ? viewingDate : td) + 'T12:00:00'), fits = x => rec.type === 'daily' || (rec.type === 'weekdays' ? x.getDay() > 0 && x.getDay() < 6 : days.includes(x.getDay()));
+  if (rec.type === 'weekly' && dateKey(d) === td && start !== null && start <= n.getHours() * 60 + n.getMinutes()) d.setDate(d.getDate() + 1); for (let i = 0; i < 8 && !fits(d); i++) d.setDate(d.getDate() + 1); return first > dateKey(d) ? ' from ' + fmtDateLabel(first) : '';
 }
 function vfpCalVoiceAdd(g, f, msg) {
   vfpCalAdd(g, f);
@@ -23431,12 +24010,12 @@ function vfpCalKeepCopy(gid, quiet) {
     const a0 = days[0], e = evs.find(x => x.id === ev) || {};
     const sid = now + 100000 + k;
     days.forEach(a => state.appointments.push({ id: now + k++, title: a.title, timeStart: a.timeStart, timeEnd: a.timeEnd, date: a.date,
-      location: a.location, with: a.with, notes: a.notes, allDay: a.allDay, done: false, recurring: true, seriesId: sid, recurType: a0.recurType,
+      location: a.location, with: a.with, notes: a.notes, allDay: a.allDay, done: false, recurring: true, seriesId: sid, recurType: a0.recurType, ...(a0.every === 2 ? { every: 2 } : {}),
       fromCal: gid + '|' + ev + '|' + a.date }));
     state.recurRules = state.recurRules || {};
-    state.recurRules[sid] = { seriesId: sid, type: a0.recurType, startDate: a0.date, timeStart: a0.timeStart, timeEnd: a0.timeEnd, title: a0.title,
+    state.recurRules[sid] = { seriesId: sid, type: a0.recurType, ...(a0.every === 2 ? { every: 2 } : {}), startDate: a0.date, timeStart: a0.timeStart, timeEnd: a0.timeEnd, title: a0.title,
       location: a0.location || '', with: a0.with || '', notes: a0.notes || '', allDay: !!a0.allDay, until: e.until || null,
-      exdates: (e.skip || []).filter(d => d >= a0.date) };
+      exdates: a0.every === 2 ? vfpEvOff(a0.date, (e.skip || []).filter(d => d >= a0.date)) : (e.skip || []).filter(d => d >= a0.date) };
     if (e.until) { state.recurEnds = state.recurEnds || {}; state.recurEnds[sid] = e.until; }
     n++;
   });
