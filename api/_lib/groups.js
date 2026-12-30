@@ -28,7 +28,7 @@ export const GROUP_KINDS = ['duo', 'family', 'team'];
 export const GROUP_BILLING = ['year', 'month'];
 export const SWITCH_CREDIT_NAME = 'Credit for time already paid';   // shown on the checkout page and the receipt (new words)
 const CHECKOUT_SECONDS = 3600;
-const ADDON_MAX = 50;                                                // a sanity limit per line, not a rule
+const ADDON_MAX = 200;                                               // a sanity limit per line, not a rule: a Team of 1,010 (30 Dec 2026, brief 1219; it was 50)
 
 export function baseKey(kind, billing, lifetime) {
   return lifetime ? `vfp_group_${kind}_lifetime_year` : `vfp_group_${kind}_${billing}`;
