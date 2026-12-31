@@ -34,7 +34,7 @@ const USER_PER_HOUR = 30;
 const USER_PER_DAY  = 100;
 
 // ---- Proposal caps ----
-const MAX_TASKS = 10;       // a week's worth, not a backlog
+const MAX_TASKS = 20;       // it's asked for 3 to 7, a week's worth. 30 Dec 2026 (brief 1357): it was 10
 const MAX_TEXT  = 200;
 const MAX_INPUT = 2000;
 

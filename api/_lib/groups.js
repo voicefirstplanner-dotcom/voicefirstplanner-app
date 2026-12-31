@@ -18,7 +18,8 @@
 //     one-time credit at checkout (a coupon for that amount, used once). Anything left beyond the first bill goes on their
 //     Stripe credit balance, which comes off the bills after. When the plan is paid, their own subscription is stopped at
 //     once with no proration (the credit has already been given). A credit, not a refund: VFP gives no refunds.
-//   · Add-ons are added in the app: the subscription's quantity goes up by one, Stripe charges the time left at once
+//   · Add-ons are added in the app: the subscription's quantity goes up by one (31 Dec 2026: or by several lots of five, in one
+//     charge), Stripe charges the time left at once
 //     (always_invoice), and if the card is declined nothing changes (error_if_incomplete).
 //   · A takeover (§2B.9; Dave 8 Nov, answers 2 and 3) is a new subscription for the plan as it stands (its extra people and
 //     Pro moves), at full price; at the Lifetime price for a Lifetime member. The database decides who was first. A second
@@ -258,8 +259,17 @@ export async function groupComplete({ stripe, supabase, session }) {
 
 // ── In the app: the owner adds one more person (Family), five more people (Team) or a Pro move (Team).
 // POST /api/create-portal-session { action: 'group_add', plan_id, what: 'person' | 'five' | 'pro_move' }, signed in.
+// 31 Dec 2026: several fives in one go. { action: 'group_fives', plan_id, count, look: true } changes nothing: it answers with the
+// total, from Stripe's price, and what would be charged now, from Stripe's own preview. { action: 'group_fives', plan_id, count, was,
+// at, try } buys it: `was` is how many lots the plan had when that was shown and `at` the second it was worked out for, so what was
+// shown is what's charged. It has an action of its own so that an older copy of this file never takes a look for a purchase.
+// `try` is new for each press: Stripe keeps its answer to a key for a day, a declined card's too, so
+// with the old key a member who put their card right still got "declined".
+// an older page sends no `try`: the last invoice is in its key, so adding one again after taking it off is new
+const invoiceOf = sub => String(sub && (sub.latest_invoice && sub.latest_invoice.id || sub.latest_invoice) || 0);
 export async function groupAddOn({ stripe, supabase, me, body }) {
-  const planId = body && body.plan_id, what = body && body.what;
+  const fives = !!body && body.action === 'group_fives';
+  const planId = body && body.plan_id, what = fives ? 'five' : body && body.what;
   if (typeof planId !== 'string' || !/^[0-9a-f-]{36}$/i.test(planId)) return [400, { error: 'not_allowed' }];
   const { data: info, error } = await supabase.rpc('vfp_plan_billing', { p_user: me.id, p_plan: planId });
   if (error || !info) return [503, { error: 'Could not reach billing — please try again' }];
@@ -276,15 +286,33 @@ export async function groupAddOn({ stripe, supabase, me, body }) {
   const sub = await stripe.subscriptions.retrieve(info.sub);
   const item = (sub.items && sub.items.data || []).find(it => it.price && (it.price.id === price.id || lineOf(it) === line));
   const now = item ? (item.quantity || 0) : 0;
-  if (now >= ADDON_MAX) return [409, { error: 'too_many' }];
+  const count = fives ? body.count : 1;
+  if (!Number.isInteger(count) || count < 1) return [400, { error: 'not_allowed' }];
+  if (now + count > ADDON_MAX) return [409, { error: 'too_many', left: Math.max(0, ADDON_MAX - now) }];
+  const items = item ? [{ id: item.id, quantity: now + count }] : [{ price: price.id, quantity: count }];
+  const base = (sub.items && sub.items.data && sub.items.data[0]) || {};
+  const start = sub.current_period_start || base.current_period_start, end = sub.current_period_end || base.current_period_end;
+  if (fives && body.look === true) {
+    if (!Number.isInteger(price.unit_amount)) return [503, { error: 'Could not reach billing — please try again' }];
+    const at = unix();
+    const inv = await stripe.invoices.createPreview({ subscription: sub.id,
+      subscription_details: { items, proration_behavior: 'always_invoice', proration_date: at } });
+    return [200, { look: true, count, was: now, at, left: ADDON_MAX - now, billing, total: price.unit_amount * count, due: inv.amount_due,
+      currency: inv.currency || price.currency || 'usd', until: end ? new Date(end * 1000).toISOString() : null, ending: !!(sub.cancel_at_period_end || sub.cancel_at) }];
+  }
+  const at = fives ? body.at : undefined;
+  if (fives && (body.was !== now || !Number.isInteger(at) || at > unix() + 60 || at < unix() - 1800 || (start && at < start))) return [409, { error: 'plan_changed' }];
+  const tryId = typeof body.try === 'string' && /^[0-9a-z-]{8,40}$/i.test(body.try) ? '-' + body.try : '';
   let updated;
   try {
     updated = await stripe.subscriptions.update(sub.id, {
-      items: item ? [{ id: item.id, quantity: now + 1 }] : [{ price: price.id, quantity: 1 }],
+      items,
       proration_behavior: 'always_invoice',          // the time left is charged now
       payment_behavior: 'error_if_incomplete',       // a declined card changes nothing
-    }, { idempotencyKey: `vfp-add-${planId}-${line}-${now + 1}` });
+      ...(at !== undefined ? { proration_date: at } : {}),   // worked out for the same second as what was shown
+    }, { idempotencyKey: `vfp-add-${planId}-${line}${tryId || '-' + (now + count) + '-' + invoiceOf(sub)}` });   // the press by itself: the same press arriving again, even after the first went through, is never a second charge
   } catch (e) {
+    if (tryId && e && (e.type === 'StripeIdempotencyError' || e.code === 'idempotency_key_in_use')) return [200, { ok: true }];   // this press has been taken already
     if (e && (e.type === 'StripeCardError' || e.code === 'card_declined' || /card|payment/i.test(String(e.message)))) return [402, { error: 'payment_failed' }];
     throw e;
   }

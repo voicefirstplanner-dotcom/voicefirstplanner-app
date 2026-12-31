@@ -32,11 +32,11 @@ const USER_PER_HOUR = 30;
 const USER_PER_DAY  = 100;
 
 // ---- Proposal caps — the validator's hard ceilings, whatever the model says ----
-const MAX_GOALS = 5;
+const MAX_GOALS = 20;       // 30 Dec 2026 (brief 1357): it was 5, and a sixth went without a word. It's still asked for 1 to 5
 const MAX_TEXT  = 200;      // chars per goal name
 const MAX_WHY   = 300;      // chars per rationale line
 const MAX_INPUT = 4000;     // chars of input accepted
-const MAX_TOT   = 9999;     // target ceiling
+const MAX_TOT   = 99999999; // target ceiling. 30 Dec 2026 (brief 1357): it was 9999, so "Save $20,000" came back as 9,999
 
 const admin = (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
   ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
@@ -216,6 +216,9 @@ export default async function handler(req, res) {
     if (!a.ok) {
       if (a.status === 200) console.error(`ai-goal invalid-output actor=${userId} ${answeredBy(a)} reason=${a.reason}`);
       else console.error(`ai-goal upstream fail actor=${userId} status=${a.status} ${answeredBy(a)} reason=${a.reason}`);
+      // 30 Dec 2026 (brief 1357): "nothing" is an honest "there's nothing here to plan", and the page shows the member which words those were. Too much for one answer is said as that, not as a fault.
+      if (a.empty) return res.status(502).json({ error: 'Could not draft goals — try again', code: 'nothing', ...(a.test ? { test: a.test } : {}) });
+      if (a.reason === 'cut_off') return res.status(502).json({ error: 'That was too much for one go. Send it in two parts. It\u2019s still in the box.', code: 'too_much', ...(a.test ? { test: a.test } : {}) });
       return res.status(502).json({ error: 'Could not draft goals — try again', ...(a.test ? { test: a.test } : {}) });
     }
     const proposal = a.proposal;

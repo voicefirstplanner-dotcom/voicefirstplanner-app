@@ -36,7 +36,7 @@ const USER_PER_HOUR = 30;
 const USER_PER_DAY  = 100;
 
 // ---- Proposal caps — the validator's hard ceilings, whatever the model says. ----
-const MAX_ITEMS = 20;          // per list
+const MAX_ITEMS = 100;         // per list. 30 Dec 2026 (brief 1357): it was 20, and the rest went without a word. An answer can't be long enough to reach this (maxTokensNew)
 const MAX_TEXT  = 200;         // chars per task text / appt title
 const MAX_FIELD = 300;         // chars per with/location/notes
 const MAX_INPUT = 4000;        // chars of brain-dump accepted
@@ -1298,6 +1298,9 @@ export default async function handler(req, res) {
     if (!a.ok) {
       if (a.status === 200) console.error(`ai-structure invalid-output actor=${userId} ${answeredBy(a)} reason=${a.reason}`);
       else console.error(`ai-structure upstream fail actor=${userId} status=${a.status} ${answeredBy(a)} reason=${a.reason}`);
+      // 30 Dec 2026 (brief 1357): "nothing" is an honest "there's nothing here to plan", and the page shows the member which words those were. Too much for one answer is said as that, not as a fault.
+      if (a.empty) return res.status(502).json({ error: 'Could not structure this — try again', code: 'nothing', ...(a.test ? { test: a.test } : {}) });
+      if (a.reason === 'cut_off') return res.status(502).json({ error: 'That was too much for one go. Send it in two parts. It\u2019s still in the box.', code: 'too_much', ...(a.test ? { test: a.test } : {}) });
       return res.status(502).json({ error: 'Could not structure this — try again', ...(a.test ? { test: a.test } : {}) });
     }
     const proposal = a.proposal;

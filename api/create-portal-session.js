@@ -27,10 +27,11 @@ export default async function handler(req, res) {
 
     // 26 Nov 2026 · Groups step 6 (no new function: Vercel's Hobby plan allows 12). The signed-in account's own only.
     //   { action: 'group_add', plan_id, what: 'person' | 'five' | 'pro_move' }  the plan's owner buys an add-on (§2B.4)
+    //   { action: 'group_fives', plan_id, count, look } or { ..., was, at, try } several lots of five, looked at, then bought (31 Dec 2026)
     //   { action: 'group_joined', stop_own }                                    after joining a plan (§2B.9)
     const gAction = (req.body || {}).action;
-    if (gAction === 'group_add' || gAction === 'group_joined') {
-      const [code, out] = gAction === 'group_add'
+    if (gAction === 'group_add' || gAction === 'group_fives' || gAction === 'group_joined') {
+      const [code, out] = gAction !== 'group_joined'
         ? await groupAddOn({ stripe, supabase, me, body: req.body })
         : await groupJoined({ stripe, supabase, me, body: req.body });
       return res.status(code).json(out);
