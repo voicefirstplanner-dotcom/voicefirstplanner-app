@@ -72,6 +72,8 @@ export function sizeOf(sub) {
   }
   return { extra, moves };
 }
+// they pay Stripe for a Premium or Pro of their own (not a comp, not Lifetime Premium itself)
+const ownPaying = (e) => !!e.stripe_subscription_id && e.comp !== true && ['premium', 'pro'].includes(e.plan) && ['active', 'trialing', 'past_due'].includes(e.status || '');
 const idOf = (x) => (x && typeof x === 'object') ? x.id : (x || null);
 const unix = (ms) => Math.floor((ms || Date.now()) / 1000);
 
@@ -95,7 +97,13 @@ export async function switchCredit(stripe, subId, nowMs) {
   return { cents: Math.floor(paid * (end - now) / (end - start)), sub: sub.id };
 }
 
-// ── The checkout: POST { group: { kind, billing, takeover? }, referral? }, signed in. Every rule is checked here.
+// 1 Jan 2027 (brief 2322): a first Team for more than ten. group.fives is how many lots of five go on top of the ten (0 to 200).
+// { group: { kind: 'team', billing, fives, look: true } } changes nothing: it answers with the prices and the total, from Stripe's own
+// prices, and whether what's left on a plan of their own comes off at checkout. { group: { kind: 'team', billing, fives, total } } goes to
+// Stripe's page; `total` is what was shown, and if it isn't the total any more nothing is started. Closed until VFP_TEAM_COUNT is '1'
+// (set on the test preview first, then live, once a Team with a five has been bought in Stripe's test mode): the page then sells a Team as before.
+const teamCountOpen = () => process.env.VFP_TEAM_COUNT === '1';
+// ── The checkout: POST { group: { kind, billing, takeover?, fives? }, referral? }, signed in. Every rule is checked here.
 export async function groupCheckout({ stripe, supabase, me, body, referral, appUrl }) {
   const g = (body && body.group) || {};
   const billing = g.billing;
@@ -103,6 +111,12 @@ export async function groupCheckout({ stripe, supabase, me, body, referral, appU
   const takeover = typeof g.takeover === 'string' && /^[0-9a-f-]{36}$/i.test(g.takeover) ? g.takeover : null;
   if (!takeover && !GROUP_KINDS.includes(kind)) return [400, { error: 'Unknown plan' }];
   if (!GROUP_BILLING.includes(billing)) return [400, { error: 'Unknown plan' }];
+  const counted = g.look === true || g.fives !== undefined, fives = counted ? g.fives : 0;
+  if (counted) {
+    if (!teamCountOpen()) return [403, { error: 'count_not_open' }];
+    if (takeover || kind !== 'team' || !Number.isInteger(fives) || fives < 0) return [400, { error: 'not_allowed' }];
+    if (fives > ADDON_MAX) return [409, { error: 'too_many', left: ADDON_MAX }];
+  }
   // hidden until the switch says 'all', except for the tester list (the database's answer; in doubt, closed)
   const { data: open, error: openErr } = await supabase.rpc('vfp_plans_open_to', { p_user: me.id });
   if (openErr || open !== true) return [403, { error: 'groups_not_open' }];
@@ -114,7 +128,7 @@ export async function groupCheckout({ stripe, supabase, me, body, referral, appU
   if (e.bf_paid_to && Date.parse(e.bf_paid_to) > Date.now()) return [409, { error: "Your Black Friday plan is already paid for. Changing plan isn't open yet." }];
   const lifetime = e.source === 'lifetime';
   if (lifetime && billing !== 'year') return [400, { error: 'lifetime_annual_only' }];   // §2B.5: annual only at launch
-  let extra = 0, moves = 0, until = null;
+  let extra = fives, moves = 0, until = null;
   if (takeover) {
     const { data: info, error: infoErr } = await supabase.rpc('vfp_plan_takeover_info', { p_user: me.id, p_plan: takeover });
     if (infoErr || !info) return [503, { error: 'Could not start checkout' }];
@@ -125,6 +139,17 @@ export async function groupCheckout({ stripe, supabase, me, body, referral, appU
   const keys = [baseKey(kind, billing, lifetime), extra ? addOnKey(kind, 'extra', addBilling) : null, moves ? addOnKey(kind, 'pro_move', addBilling) : null];
   const prices = await pricesByKey(stripe, keys);
   if (keys.some(k => k && !prices[k])) { console.error('group checkout: price missing for', keys.filter(k => k && !prices[k])); return [503, { error: 'Could not start checkout' }]; }
+  if (counted) {
+    const five = (await pricesByKey(stripe, [addOnKey('team', 'extra', addBilling)]))[addOnKey('team', 'extra', addBilling)], base = prices[keys[0]];
+    if (!five || !Number.isInteger(five.unit_amount) || !Number.isInteger(base.unit_amount)) return [503, { error: 'Could not start checkout' }];
+    const total = base.unit_amount + five.unit_amount * fives;
+    if (g.look === true) {
+      // the line about their own plan is shown only when there is a credit: what they paid Stripe for their own Premium or Pro, with time left
+      const own = ownPaying(e) && !(await isGroupPlanSub({ stripe, supabase, subId: e.stripe_subscription_id })) ? await switchCredit(stripe, e.stripe_subscription_id) : { cents: 0 };
+      return [200, { look: true, fives, total, five: five.unit_amount, currency: base.currency || 'usd', billing, lifetime, credit: own.cents > 0, most: ADDON_MAX }];
+    }
+    if (g.total !== total) return [409, { error: 'plan_changed' }];
+  }
   const lines = [{ price: prices[keys[0]].id, quantity: 1 }];
   if (extra) lines.push({ price: prices[keys[1]].id, quantity: extra });
   if (moves) lines.push({ price: prices[keys[2]].id, quantity: moves });
@@ -136,7 +161,7 @@ export async function groupCheckout({ stripe, supabase, me, body, referral, appU
   if (expiresAt - nowS < 30 * 60) return [409, { error: 'takeover_closed' }];
   // switching over: their own paying plan (not a comp, not Lifetime Premium itself)
   let credit = { cents: 0, sub: null };
-  const paying = e.stripe_subscription_id && e.comp !== true && ['premium', 'pro'].includes(e.plan) && ['active', 'trialing', 'past_due'].includes(e.status || '')
+  const paying = ownPaying(e)
     && !(await isGroupPlanSub({ stripe, supabase, subId: e.stripe_subscription_id }));   // WF4: a Duo/Family/Team they pay for isn't their own plan
   if (paying) credit = await switchCredit(stripe, e.stripe_subscription_id);
   const couponCents = Math.min(credit.cents, firstBill);
