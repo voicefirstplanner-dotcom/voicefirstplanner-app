@@ -301,7 +301,7 @@ function clkOthers(before) {
   if (/\b(?:that|which|who|where)\b.*\b(?:\w+(?:s|ed)|open|close|shut|lock|start|end|finish|begin|leave|arrive|meet|live)$/i.test(c)) return true;
   if (/\b(?:while|when|whenever|because|if|unless|once|until|till)\s+\S/i.test(c)) return true;
   if (/\b(?:before|after|as\s+soon\s+as)\s+.*\b(?:open|close|shut|lock|start|end|finish|begin|leave|arrive|land|get|go|come)(?:s|es|ed)?(?:\s+(?:in|home|there|back|up))?$/i.test(c)) return true;
-  if (/\b(?:tickets?|seats?)\s+(?:for|to)\s+\S/i.test(c)) return true;
+  if (/\b(?:tickets?|seats?)\s+(?:for|to)\s+\S/i.test(c)) return !clkSeatIn(c.replace(CLK_SEAT_LATE, ''), '');
   return CLK_TELL.test(own) && !/^\S+(?:\s+(?:(?:the|my|our)\s+)?\S+)?$/i.test(own.replace(/\s+(?:today|tomorrow|tonight|(?:on\s+|next\s+|this\s+)?\w+day)\s*$/i, '').trim());
 }
 // kind: 'sure' (half past two, quarter to six, ten past five, noon, 5:45), 'soft' (ten to nine, four thirty) or 'bare' (at four).
@@ -342,7 +342,7 @@ const CLK_DAYJOB = /^(?:\s+(?!(?:at|with|on|in|for|and|the|to|from|by)\b)[\w'\u2
 const CLK_JOB = /^(?:buy|shop|shopping|grocer(?:y|ies)|order|pick\s+up|collect|bake|decorate|prep|prepare|wrap|defrost|thaw|marinate|clean|tidy|call|phone|ring|e-?mail|text|message|ask|tell|grab|get(?!\s+(?:ready|together|dressed|home|to))|set\s+up|chop|iron|wash|plan|organi[sz]e|rsvp|pay)\b/i;
 // Going to it, so the time is its own: "Leave for the concert at 7". Anything else "for the party" or "before the party" is a job done in the day.
 const CLK_GOING = /^(?:leave|head|go|going|come|arrive|drive|ride|uber|cab|taxi|doors|out|over|ready|get\s+(?:ready|dressed|to|there)|be\s+(?:ready|there)|meet|meeting\s+(?!for\b|with\b|about\b)|table|reservations?|babysitter|sitter)\b/i;
-const CLK_ABOUT = /\b(?:about|regarding|re|concerning|discuss(?:ing)?|plan(?:ning)?|organi[sz](?:e|ing)|review(?:ing)?|go(?:ing)?\s+over|talk(?:ing)?\s+through)\s+(?:[\w'\u2019]+\s+){0,3}$/i;   // a meeting about the party isn't the party
+const CLK_ABOUT = /(?:^|[^\w'\u2019])(?:about|regarding|re|concerning|discuss(?:ing)?|plan(?:ning)?|organi[sz](?:e|ing)|review(?:ing)?|go(?:ing)?\s+over|talk(?:ing)?\s+through)\s+(?:[\w'\u2019]+\s+){0,3}$/i;   // a meeting about the party isn't the party
 const CLK_BOOKING = /^(?:make|book|get|set\s+up|call|phone|confirm|cancel|change|move|check|arrange)\b/i;   // making a dinner reservation is done in the day; the reservation is the dinner
 // "Finish night shift Friday at 7", "Home from night shift at 8", "Night shift ends at 7": the end of it, so the morning. "Night shift meeting at 10" is neither.
 const CLK_NS = new RegExp('^' + CLK_NIGHTS + '$', 'i'), CLK_NS_SAID = new RegExp('\\b' + CLK_NIGHTS + '\\b', 'i');
@@ -398,9 +398,64 @@ function clkTitle(word, lead, rest, own, job, h) {
 }
 // before, after: the words on each side of the time. hour: 1 to 12. Returns 'am', 'pm', 'night' (a night shift at 12: midnight that night) or '' (nothing said, so the usual rule).
 // brief 0009: "Set up dinner with Ann Thursday at 7" is 7pm, as "Schedule dinner" is. Not getting a thing or a room ready ("Set up the party", "Set up drinks table", "Set up for dinner").
-let CLK_SET_UP; const clkSetUp = (s) => (!CLK_DAYS.rem && /^\s*(?:please\s+)?set\s+up\s/i.test(s) ? s.replace(CLK_SET_UP = CLK_SET_UP || new RegExp('^(\\s*(?:please\\s+)?)set\\s+up\\s+(?=(?:an?\\s+)?(?:(?!(?:the|my|our|his|her|their|for)\\b)[a-z]+\\s+)?(?:(?!mornings?\\b|evenings?\\b|part(?:y|ies)\\b)(?:' + CLK_MORN + '|' + CLK_EVE + '|' + CLK_EVE9 + ')(?:\\s+(?:party|date))?)(?:\\s*$|\\s*[,.;]|\\s+(?:with|at|on|from|this|next|every|and|the\\s+\\d+(?:st|nd|rd|th)|for(?!\\s+(?:the|my|our|his|her|their)\\b))\\b|\\s+' + CLK_ON_DAY + ')|an?\\s+(?:[a-z]+\\s+)?party(?:\\s*$|\\s+(?:with|at|on|for(?!\\s+(?:the|my|our|his|her|their)\\b))\\b|\\s+' + CLK_ON_DAY + '))', 'i'), '$1schedule ') : s);
+let CLK_SET_UP; const clkSetUp = (s) => (!CLK_DAYS.rem && /^\s*(?:please\s+)?set\s+up\s/i.test(s) ? s.replace(CLK_SET_UP = CLK_SET_UP || new RegExp('^(\\s*(?:please\\s+)?)set\\s+up\\s+(?=(?:an?\\s+)?(?:(?!(?:the|my|our|his|her|their|for)\\b)[a-z]+\\s+)?(?:(?!mornings?\\b|evenings?\\b|part(?:y|ies)\\b)(?:' + CLK_MORN + '|' + CLK_EVE + '|' + CLK_EVE9 + '|(?:[a-z]+\\s+)?game)(?:\\s+(?:party|date))?)(?:\\s*$|\\s*[,.;]|\\s+(?:with|at|on|from|this|next|every|and|the\\s+\\d+(?:st|nd|rd|th)|for(?!\\s+(?:the|my|our|his|her|their)\\b))\\b|\\s+' + CLK_ON_DAY + ')|an?\\s+(?:[a-z]+\\s+)?party(?:\\s*$|\\s+(?:with|at|on|for(?!\\s+(?:the|my|our|his|her|their)\\b))\\b|\\s+' + CLK_ON_DAY + '))', 'i'), '$1schedule ') : s);
 // waking somebody, 5 to 9, when nothing else in the line says which half it is
-function clkHalf(before, after, hour) { return clkHalfOf(before, after, hour) || (+hour >= 5 && +hour <= 9 && !new RegExp('\\bnaps?\\b|\\b(?:' + CLK_EVE + ')\\b', 'i').test(before + ' ' + after) && (clkRouse(before) || (!before.replace(CLK_LEAD, '').trim() && clkRouse(after))) ? 'am' : ''); }
+// 2 Jan 2027, Management's night run: a reservation, a table, and tickets to a show or a game, 5 to 9, are the evening, unless the line says breakfast, brunch or
+// morning. Asked last, so anything that already has its half keeps it. What isn't a restaurant's (a hotel, a flight, a court, the gym) stays as it was, and so does a job
+// about one ("Call Rosa's about the reservation", "Buy tickets", "Set the table").
+const CLK_SEAT_AM = /\b(?:breakfasts?|brunch|lunch|mornings?|sunrise|dawn|early|earlybird)\b/i, CLK_SEAT_DAY = '(?:' + CLK_DAY.slice(0, -2) + '|today|tonight|tomorrow|this|next|every|each|the\\s+\\d|' + CLK_MON + '\\s+\\d)';
+const CLK_SEAT_OTHER = /\b(?:hotels?|motel|hostel|airbnb|rooms?|cars?|van|truck|rentals?|camp\w*|rv|flights?|planes?|air(?:line|port|fare)|trains?|amtrak|bus|ferry|shuttle|cruise|boat|spa|salon|hair\w*|massage|nails?|gym|fitness|pool|swim\w*|lanes?|class(?:es)?|lessons?|yoga|spin|courts?|tennis|pickleball|golf|tee|shelter|pavilion|picnic|library|hike|trail|kayaks?|canoes?|paddle\w*|bikes?|ski|museum|zoo|aquarium|dmv|vet|daycare|vaccines?)\b/i;
+const CLK_SEAT_EAT = /\b(?:hotel|pool|boat|spa|garden|golf|museum|airport)(?:['\u2019]s)?\s+(?:restaurant|bar|grill|bistro|cafe|caf\u00e9|steakhouse|lounge)\b|\b(?:escape|dining|private|party|karaoke)\s+rooms?\b/gi;
+const CLK_SEAT_JOB = /^(?:(?:go(?:ing)?|try(?:ing)?|got|have|need|want)\s+(?:to|and)\s+)?(?:buy|order|pick\s+up|collect|call|phone|ring|e-?mail|text|message|ask|tell|grab|pay|print|send|forward|show(?!\s+tickets?\b)|bring|find|look|see\s+(?:if|about)|check|confirm|cancel|change|move|update|review|discuss|talk|work|sell|scan|download|upload|mail|post|return|refund|close|answer|reply|respond|follow|triage|handle|go\s+over|drop|deliver|build|assemble|fix|repair|sand|paint|stain|refinish|clean|clear|wipe|wax|polish|set(?!\s+up\s+an?\b)|measure|plan|arrange|give|exchange|swap|trade|wait|stand|renew|use|write|start|finish|compare|research|request|split|share|figure|register|sign|file|open|put\s+(?:up|out|away|together|back)|take)\b/i;
+const CLK_SEAT_MAKE = /^(?:make|book|reserve|get|set\s+up|schedule|try\s+for)\b/i;
+const CLK_SEAT_TABLE = new RegExp('(?:^(?:(?:the|a|an|our|my)\\s+)?|\\b(?:have|has|[\'\u2019]ve|[\'\u2019]s|got|gotten|get|book(?:ed|ing)?|reserv(?:e|ed|ing)|grab(?:bed)?|snag(?:ged)?|saved?|hold(?:ing)?)\\s+(?:(?:got|us|me)\\s+)?(?:an?|our|my)\\s+(?:(?:big|small|corner|window|outside|outdoor|patio|good|great|nice)\\s+)?|\\b(?:have|has|[\'\u2019]ve|book(?:ed)?|reserv(?:e|ed)|hold(?:ing)?)\\s+the\\s+)table(?=\\s*(?:$|[,.;])|\\s+(?:at|for|with|by|on|in|outside|downstairs|upstairs|' + CLK_SEAT_DAY + ')(?![a-z]))(?!\\s+(?:at|for|in|on)\\s+(?:[\\w\'\u2019]+\\s+){0,4}?(?:fairs?|markets?|sale|expo|conference|bazaar|show|swap|convention|event|festival|booth|living|dining|kitchen|deck|office|garage|yard|party|store|auction|craigslist|facebook|display)\\b)', 'i');
+const CLK_SEAT_TIX = /\btickets?\b(?!\s+(?:offices?|sales?|booth|holders?|stubs?|queue|line|prices?|agents?|machine|counter|window|master|refunds?|hearing|drive|review|meeting|drop|giveaway|renewals?|exchange|pick-?\s?up|order|(?:go(?:es)?|going|are|is|come)\s+on\s+sale|on\s+sale|open|release|due|expires?|arrive))/i;
+const CLK_SEAT_TIX_NOT = /\b(?:speeding|parking|traffic|lottery|lotto|raffle|drawing|scratch|support|jira|service|trouble|help\s?desk|it|bug|meal|drink|dog|library)\s+tickets?\b|\bon\s+sale\b|\b(?:flights?|planes?|air(?:line|port|fare)|trains?|amtrak|bus|ferry|shuttle|cruise|boat|ski|lift|museum|zoo|aquarium|exhibit\w*|(?:guided|walking|stadium|museum|factory|winery|city|boat|bus|food|studio)\s+tours?|disney\w*|legoland|six\s+flags|universal|sea\s?world|(?:car|auto|boat|rv|air|dog|cat|horse|trade|home|garden|flower|craft|quilt|art|gun|farm|gem|bridal|toy|train)\s+shows?|(?:theme|amusement|water|national|state)\s+park|fair|camp)\b/i;
+const CLK_SEAT_SHOW = /\b(?:shows?|games?|match(?:es)?|concerts?|plays?|musicals?|movies?|films?|operas?|ballet|symphony|orchestra|philharmonic|theat(?:er|re)|comedy|comedian|stand-?up|gigs?|recitals?|circus|wrestling|fights?|boxing|ufc|hockey|baseball|basketball|football|soccer|volleyball|lacrosse|rodeo|playoffs?|semi-?finals?|finals|premiere|bands?|broadway|nutcracker|cirque|improv|magician|versus|vs|heat|jazz|thunder|sox|kraken|nba|nfl|nhl|mlb|wnba|mls)\b|\bto\s+(?:go\s+)?(?:see|watch|hear)\s/i;
+const CLK_SEAT_LATE = new RegExp('[\\s,]+(?:(?:for|on|this|next|every|each)\\s+)*(?:' + CLK_DAY.slice(0, -2) + '|today|tonight|tomorrow|' + CLK_MON + '\\s+\\d{1,2}(?:st|nd|rd|th)?|(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th))\\s*$', 'i');   // "I got tickets for Friday": the day isn't what they're for
+function clkSeatIn(s, tail) {   // s: what the time belongs to, with no day at its start; tail: the rest of the line
+  const own = s.replace(CLK_LEAD, '').trim(), all = own + ' ' + tail; if (!own || CLK_SEAT_JOB.test(own) || CLK_SEAT_MAKE.test(own) && CLK_DAYS.rem) return false;
+  if (new RegExp('\\sand\\s+(?:then\\s+)?' + CLK_SEAT_JOB.source.slice(1), 'i').test(own)) return false;   // "Make a reservation and call Ann"
+  const not = (i) => CLK_ABOUT.test(own.slice(0, i)) || /\bbefore\s+(?:[\w'\u2019]+\s+){0,3}$/i.test(own.slice(0, i)) || /\b(?:to|and|will)\s+(?:buy|order|pick\s+up|call|ask|pay|print|send|check|confirm|cancel|change|sell|collect|make|book|get|find|set)\s+(?:[\w'\u2019]+\s+){0,4}$/i.test(own.slice(0, i));
+  let m = own.match(/\breservations?\b(?!\s+(?:desk|system|line|number|form|fee|deposit|policy|app|team|staff|meeting|call|opens?|due|confirmation|about))/i); if (m && !not(m.index) && !CLK_SEAT_OTHER.test(all.replace(CLK_SEAT_EAT, ' '))) return true;
+  m = own.match(CLK_SEAT_TABLE); if (m && !not(m.index) && !CLK_SEAT_OTHER.test(all.replace(/\b(?:hotel|pool|boat|spa)\b/gi, ' '))) return true;
+  m = own.match(CLK_SEAT_TIX); if (!m || not(m.index) || CLK_SEAT_TIX_NOT.test(all) || CLK_SEAT_MAKE.test(own)) return false;
+  const rest = own.slice(m.index + m[0].length); if (CLK_SEAT_SHOW.test(own)) return true;
+  // with nothing said about what for, it's a night out; "for Hamilton" and "to the Lakers" are a show and a game, "to Denver" may be a trip
+  return !/\b(?:to|for|from|at|in|on)\s+\S/i.test(rest) || /^\s+for\s+(?!(?:the|an?|my|our|his|her|their|your|this|that|these|those|all|some|kids|school|work|\d+)\b)[a-z]/i.test(rest) || /^\s+(?:to|for)\s+(?:the\s+)(?:[\w'\u2019]+\s+)?(?!(?:gardens?|caves|caverns|islands?|mountains|falls|springs|museums|towers?|studios|ruins|kids|girls|boys|guests|parents)\b)[a-z]{3,}s(?=\s|$)/i.test(rest);
+}
+const CLK_SEAT_WHEN = new RegExp('^\\s*(?:[,.]?\\s*(?:on\\s+|at\\s+)?(?:(?:this|next|every)\\s+)?(?:' + CLK_DAY.slice(0, -2) + '|today|tonight|tomorrow)(?![a-z])|[,.]?\\s*(?:at|on|from|around|about|by)(?=\\s|$))+', 'i'), clkSeatBare = (s) => String(s).replace(CLK_SEAT_WHEN, ' ').replace(/^[\s,]+/, '').replace(/[\s,]*(?:\b(?:at|from|by|around|for|on)\s*)+$/i, ''), clkSeatLate = (s) => s.replace(CLK_SEAT_LATE, '').replace(/[\s,]*(?:\b(?:at|from|by|around|for|on)\s*)+$/i, '');
+function clkSeat(before, after, hour) {
+  const h = +hour; if (!(h >= 5 && h <= 9) || !/\b(?:reservations?|tables?|tickets?)\b/i.test(before + ' ' + after) || CLK_SEAT_AM.test(before + ' ' + after)) return '';
+  const bare = clkSeatBare, late = clkSeatLate, b = late(bare(before)), a = bare(after.replace(/^\s*(?:o['\u2019]?\s?clock\b)?/i, ''));
+  if (h >= 8 && /^(?:make|get|set\s+up)\s+(?:an?\s+|the\s+|our\s+|my\s+)?reservations?$/i.test(b.replace(CLK_LEAD, '').trim()) && !a && !new RegExp(CLK_SEAT_DAY, 'i').test(before + ' ' + after)) return '';   // "Make a reservation at 9", with no day and no place: that's when to make it (brief 1547)
+  return clkSeatIn(b, after) || !b && clkSeatIn(a, '') ? 'pm' : '';
+}
+// 2 Jan 2027, Management's yes to 0300's question: a game by itself, with no tickets, from 5 to 8 on a weekday is the evening. Saturday and Sunday stay as they were. Asked after
+// everything else, so a word that already settles it (breakfast, night, dinner) still does. A job about one ("Buy a game", "Pack for the game", "Call Bob about the game") isn't the game.
+const CLK_GAME = /\bgames?\b|\bmatch(?:es)?\b/gi, CLK_GAME_REST = new RegExp('^(?:\\s*(?:$|[,.;!)])|\\s+(?:at|on|in|with|against|vs|versus|v|for|from|is|are|starts?|begins?|time|this|next|every|each|today|tonight|tomorrow|and|then|after|before|near|by|over|down|out|up|to|of\\s+(?:chess|cards|pool|darts|checkers|catch|poker|bridge|scrabble|monopoly|soccer|basketball|football|softball|baseball|hockey|tennis|pickleball|volleyball)|' + CLK_DAY.slice(0, -2) + '|' + CLK_MON + '\\s+\\d|the\\s+\\d)(?![a-z]))', 'i');
+const CLK_GAME_NOT = /\b(?:golf|math|maths|word|reading|learning|phonics|spelling|vocabulary|number|brain|memory|mind|matching|counting|classroom|preschool|toddler|hunger|hunting|squid|end|war|party|carnival|icebreaker|the\s+(?:long|waiting|blame))\s+$/i;   // golf is played in the morning, and the rest aren't a game to be at
+const CLK_GAME_MATCH = /(?:^|\b(?:the|an?|our|my|his|her|their|big|home|away|first|next|last|league|cup|championship|final|playoff|doubles|singles|soccer|football|tennis|hockey|volleyball|rugby|cricket|wrestling|boxing|chess|pickleball|badminton|squash|ping[\s-]?pong|lacrosse|basketball|polo|darts|pool|billiards|snooker|[\w]+['\u2019]s?))\s*$/i;   // "Match the socks" and "Match donations" are something to do
+const CLK_GAME_JOB = /^(?:install|test|code|program|design|develop|study|beat|make(?!\s+it\b)|borrow|rent|wrap|pack|practice|edit|research|feed|wash|charge|load|unload|prep\w*|bake|cook|skip|miss|missed|won|lost)\b/i;
+const CLK_GAME_VS = /^(?:(?:watch|see|go\s+(?:to|see)|stream|catch)\s+)?(?:the\s+)?[\w.'\u2019]+(?:\s+[\w.'\u2019]+){0,2}\s+(?:vs\.?|versus)\s+(?:the\s+)?[\w.'\u2019]+(?:\s+[\w.'\u2019]+){0,2}$/i, CLK_GAME_VSNOT = /\b(?:meeting|debate|review|report|class|test|call|comparison|compare|budget|analysis|presentation|talk|webinar|lecture|essay|pros|plan)\b/i;
+function clkGameIn(s) {   // s: what the time belongs to, with no day at its start
+  const own = s.replace(CLK_LEAD, '').replace(/^work\s+(?!on\b)/i, '').trim(); if (!own) return false; const going = CLK_GOING.test(own);
+  const made = /^(?:book|schedule|set\s+up|host)\s+(?:an?\s+)?(?:(?!the\b|for\b|about\b)[\w'\u2019]+\s+){0,2}$/i, job = CLK_SEAT_JOB.test(own) || CLK_GAME_JOB.test(own) || CLK_TITLE_JOB.test(own) || CLK_JOB.test(own) || new RegExp('\\sand\\s+(?:then\\s+)?' + CLK_SEAT_JOB.source.slice(1), 'i').test(own);
+  for (const m of own.matchAll(CLK_GAME)) {
+    const lead = own.slice(0, m.index), rest = own.slice(m.index + m[0].length); if (/-$/.test(lead) || !CLK_GAME_REST.test(rest) || CLK_GAME_NOT.test(lead) || /^m/i.test(m[0]) && !CLK_GAME_MATCH.test(lead) || CLK_ABOUT.test(lead) || /\bbefore\s+(?:[\w'\u2019]+\s+){0,3}$/i.test(lead)) continue;
+    if (/\bfor\s+(?:[\w'\u2019]+\s+){0,3}$/i.test(lead) && !going) continue;
+    const there = /\b(?:from|to|at)\s+(?:[\w'\u2019]+\s+){0,4}$/i.test(lead) && /^(?:pick\s+up|drop(?:\s+off)?|drive|take|bring|collect|get|walk)\b/i.test(own);   // "Pick up Leo from the game": that's when it is
+    if (!job || there || made.test(lead) && !CLK_DAYS.rem) return true;
+  }
+  return !job && CLK_GAME_VS.test(own) && !CLK_GAME_VSNOT.test(own);
+}
+function clkGame(before, after, hour) {
+  const h = +hour, all = before + ' ' + after; if (!(h >= 5 && h <= 8) || !/\b(?:games?|match(?:es)?|vs|versus)\b/i.test(all) || CLK_SEAT_AM.test(all)) return '';
+  const day = new RegExp('\\b(?:' + CLK_DAY.slice(0, -2) + '|today|tonight|tomorrow|week\\s?(?:days?|ends?)|daily|every\\s+day|' + CLK_MON + '\\s+\\d|\\d{1,2}(?:st|nd|rd|th))(?![a-z])', 'i'); if (clkWeekend(day.test(all) ? all : all + ' ' + (CLK_DAYS.line || ''))) return '';
+  const b = clkSeatLate(clkSeatBare(before)), a = clkSeatLate(clkSeatBare(after.replace(/^\s*(?:o['\u2019]?\s?clock\b)?/i, '')));
+  return clkGameIn(b) || !b && clkGameIn(a.replace(/^for\s+/i, '')) || b && CLK_GOING.test(b.replace(CLK_LEAD, '').trim()) && /^for\s+/i.test(a) && clkGameIn(a.replace(/^for\s+/i, '')) ? 'pm' : '';
+}
+function clkHalf(before, after, hour) { return clkHalfOf(before, after, hour) || clkSeat(before, after, hour) || clkGame(before, after, hour) || (+hour >= 5 && +hour <= 9 && !new RegExp('\\bnaps?\\b|\\b(?:' + CLK_EVE + ')\\b', 'i').test(before + ' ' + after) && (clkRouse(before) || (!before.replace(CLK_LEAD, '').trim() && clkRouse(after))) ? 'am' : ''); }
 function clkHalfOf(before, after, hour) {
   before = clkSetUp(before);
   { const c = after.match(/^\s*for\s+\d{1,2}(?=\s*(?:$|[,.]|(?:people|at|on|and|tomorrow|today|tonight)\b))/i), b = c && before.match(/^(.*\b(?:tables?|reservations?))\s*(?:\bat\s*)?$/i); if (b) before = b[1] + ' ' + c[0].trim() + ' '; }   // "Table at 7 for 4"
@@ -412,7 +467,7 @@ function clkHalfOf(before, after, hour) {
   for (const m of [...own.matchAll(CLK_HALF)].reverse()) {
     const lead = own.slice(0, m.index), rest = own.slice(m.index + m[0].length);
     if (CLK_TITLE.test(m[0])) { const x = clkTitle(m[0], lead, rest, own, job, h); if (x) return x; continue; }
-    if (CLK_COVERED.test(m[0])) { if (h > 9 || CLK_COVERS_NOT.test(before.replace(CLK_LEAD, '').replace(/^\s*make\s+(?=(?:an?|the|our|my)\s+(?:[a-z]+\s+)?reservations?\b)/i, '') + ' ' + after)) continue; return 'pm'; }
+    if (CLK_COVERED.test(m[0])) { if (h > 9 || /^reservations?\s+(?:at|with)\s+(?:the|a|an|our|my)\s+/i.test(m[0]) && CLK_SEAT_OTHER.test(m[0].replace(CLK_SEAT_EAT, ' ')) || CLK_COVERS_NOT.test(before.replace(CLK_LEAD, '').replace(/^\s*make\s+(?=(?:an?|the|our|my)\s+(?:[a-z]+\s+)?reservations?\b)/i, '') + ' ' + after)) continue; return 'pm'; }
     if (CLK_IS_CLUB.test(m[0])) { const x = clkClub(m[0], lead, rest, own, job, h, before + ' ' + after); if (x) return x; continue; }
     if (CLK_NS.test(m[0])) {
       if (CLK_NS_OVER.test(lead) || CLK_NS_ENDS.test(rest)) { over = true; continue; }
@@ -920,7 +975,7 @@ function itsPieces(word, title, said, hour, others) {
 }
 function wantHalf(title, said, alone, start, others) {
   const h = +start.slice(0, 2) % 12 || 12; if (h < 4) return '';
-  const word = (title.match(CLK_HALF) || [])[0]; if (!word && !alone) return '';
+  const word = (title.match(CLK_HALF) || clkSeatIn(title, '') && title.match(/\b(?:reservations?|tables?|tickets?)\b/i) || clkGameIn(title) && title.match(/\b(?:games?|match(?:es)?|vs|versus)\b/i) || [])[0]; if (!word && !alone) return '';
   const hour = new RegExp(`(^|[^\\d:.])(?:${h}|0${h}|${HOUR_NAMES[h - 1]}|${HOUR_NAMES[h % 12]})(?![\\d])(?!\\w)`, 'i');
   // brief 0128: when more than one part fits it as well and they don't agree, the words don't decide, so the model's own answer stands
   const got = (alone ? [said] : itsPieces(word, title, said, hour, others)).map((c) => pieceHalf(c, h, hour, word));
