@@ -1694,8 +1694,11 @@ button.pm-box:hover { border-color: var(--orange); }
   justify-content: center;
 }
 .modal-overlay.open { display: flex; }
+.tick-pick { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 14px; margin-bottom: 8px; background: var(--white,#fff); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font-family: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.tick-pick span { font-size: 12px; color: var(--text-mid); flex-shrink: 0; }
 .rem-alert { position: fixed; top: env(safe-area-inset-top); left: 0; right: 0; z-index: 100000; display: none; padding: 10px 12px; }
 .rem-alert.show { display: block; }
+#reminder-alert.show ~ #missed-alert { visibility: hidden; }   /* brief 1153: one card at a time, the reminder's first */
 .rem-alert-card { max-width: 520px; margin: 0 auto; background: var(--navy,#143a5a); color: var(--on-navy); border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.28); border-left: 4px solid var(--orange,#F2771A); padding: 12px 14px; }
 .rem-alert-title { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .rem-alert-item { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,0.12); }
@@ -4403,6 +4406,15 @@ body.pv #schedule-grid .appt-seg { --appt-under: var(--pv-paper); }
      "Say anything in, find anything back": one field, results grouped by kind
      with counts, each row shows the match and its date, tap lands on the real
      thing with the match highlighted. Empty groups are hidden, never zeroed. -->
+<div class="modal-overlay" id="tick-modal" onclick="if(event.target===this)vfpTkClose()">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="tick-title">Which one is done?</div>
+    <div class="modal-sub" id="tick-sub"></div>
+    <div id="tick-list"></div>
+    <button class="modal-close-btn" onclick="vfpTkClose()">Cancel</button>
+  </div>
+</div>
 <div class="modal-overlay" id="search-modal" onclick="if(event.target===this)closeSearch()">
   <div class="modal-sheet">
     <div class="modal-handle"></div>
@@ -10505,7 +10517,7 @@ function vfpHdWake(L) {
 }
 // brief 2031: "every other Wednesday" is read with its mark; when no entry in the line is a repeat, the line is read as it always was
 function vfpSentences(text0) {   // brief 0228
-  text0 = String(vfpForLead(text0) || '').replace(VFP_FOCUS_2ND, (m, a, d, f) => a + 'My ' + f + ' for ' + d.toLowerCase().replace(/^[smtwf][a-z]+day$/, q => (q === 'today' ? q : q[0].toUpperCase() + q.slice(1))));   // brief 1338
+  text0 = String(vfpForLead(vfpSwHead(text0)) || '').replace(VFP_FOCUS_2ND, (m, a, d, f) => a + 'My ' + f + ' for ' + d.toLowerCase().replace(/^[smtwf][a-z]+day$/, q => (q === 'today' ? q : q[0].toUpperCase() + q.slice(1))));   // brief 1338
   const held = vfpBiHold(text0), L = vfpBkSplit(vfpSentences0(held)); if (!L || held === String(text0)) return L; return Object.assign(L.map(vfpBiBack), { rest: (L.rest || []).map(x => x && vfpBiBack(x)) });
 }
 function vfpSentences0(text0) {
@@ -11355,7 +11367,7 @@ let vfpRwIn = false; function vfpRwWhen(w) { return !vfpRwIn && vfpRwMemo('w ' +
 function vfpRwWhen1(w) { if (!/\b(?:every|each|daily|nightly|once|twice|bi-?\s?weekly|fortnightly|through|thru|to|weekdays|weekends|(?:sun|mon|tues|wednes|thurs|fri|satur)days)\b/i.test(w)) return false; vfpRwIn = true; try { const L = vfpRepPlan('Remind me ' + w + ' to zthing'); return !!L && L.every(x => /^zthing$/i.test(x.text)); } catch (e) { return false; } finally { vfpRwIn = false; } }
 function vfpRemWays(s0) { return typeof s0 !== 'string' || s0.length > 300 ? s0 : vfpRwMemo((vfpRwIn ? 'i ' : 'o ') + s0, () => vfpRemWays1(s0)); }
 function vfpRemWays1(s0) {
-  let s = vfpRemFq(String(s0)); if (s.length > 300 || !/\bremind|\b(?:alert|ping|nudge|notify|tell)\s+me\b/i.test(s)) return s0; const R = (re, f, fl = 'i') => { s = s.replace(new RegExp(re, fl), f); }; s = vfpBiBack(s);
+  let s = vfpRemFq(vfpSwBell(String(s0))); if (s.length > 300 || !/\bremind|\b(?:alert|ping|nudge|notify|tell)\s+me\b/i.test(s)) return s0; const R = (re, f, fl = 'i') => { s = s.replace(new RegExp(re, fl), f); }; s = vfpBiBack(s);
   { const a = vfpRwAsk(s); if (a) s = a.s; }
   { const a = !vfpRwIn && s.match(new RegExp('^\\s*((?:every|each|daily|nightly|once|twice|bi-?\\s?weekly|on|at|from|starting|' + RW_WD + 's?)\\b[^.!?]{0,70}?)\\s*,?\\s+(?:please\\s+)?remind\\s+me\\s+((?:to|about|that)\\s+\\S.*)$', 'i')); if (a && vfpRwWhen(a[1])) s = 'Remind me ' + a[1].charAt(0).toLowerCase() + a[1].slice(1) + ' ' + a[2]; }   // "Every 15th at 5 remind me to pay the rent"
   R('^(\\s*(?:(?:can|could|would|will)\\s+you\\s+)?(?:please\\s+)?)(?:alert|ping|nudge|notify|tell)\\s+me\\s+(?=(?:at\\s+' + RW_T + '\\s+)?(?:' + RW_REP + '|(?:every|each)\\s+(?:week|month|year|' + CLK_MONS + '\\s+\\d))\\b.*\\sto\\s)', '$1remind me '); R('^(\\s*(?:(?:can|could|would|will)\\s+you\\s+)?(?:please\\s+)?)(?:alert|ping|nudge|notify)\\s+me\\s+(?=(?:' + RW_DAY + '\\s+)?(?:at\\s+' + RW_T + '|in\\s+' + VFP_WK_N + '\\s+(?:minutes?|hours?|days?|weeks?))(?:\\s+' + RW_DAY + ')?\\s+to\\s)', '$1remind me ');
@@ -11584,8 +11596,141 @@ function vfpBkTwo(text) {
 }
 // been: what's finished, and where it is in the words, for a brain dump (vfpDumpDone), which keeps those and sends the rest
 // the same inside a longer go: "Buy milk. I called Bob yesterday and booked the van for Friday at 8."
+// ---- 2 Jan 2027, CHECKED 1122: the five small ones. Each of them was read right in another order of words, so they're put in that order ----
+const VFP_SW_AT = '(\\s+at\\s+\\d{1,2}(?::\\d\\d)?(?:\\s*[ap]\\.?m\\b\\.?)?(?![\\d:]))?', vfpSwOn = d => { const to = d.replace(/^on\s+/i, '').replace(/^the\s+(?:coming\s+)?weekend$/i, 'this weekend'); return /^(?:today|tonight|tomorrow|this|next|every|each|a|one|two|three)\b|\s(?:through|thru|to)\s/i.test(to) ? to : 'on ' + to; };
+// "On Friday: call the roofer", "Friday - call the roofer" kept the colon or the dash in the name. Not "Monday - Friday gym at 6", which is a run of days
+const VFP_SW_ON = '(?:on\\s+)?(?:' + VFP_FL_DAY + '|' + CLK_MONS + '\\s+\\d{1,2}(?:st|nd|rd|th)?)', VFP_SW_HEAD = new RegExp('(^\\s*|[.!?]\\s+)(' + VFP_SW_ON + ')' + VFP_SW_AT + '(\\s*:\\s*|\\s+[\\u2013\\u2014-]\\s*)(?=(\\S[\\s\\S]*)$)', 'gi');
+function vfpSwHead(s0) {
+  const s = String(s0 || ''); if (!/:|\s[\u2013\u2014-]/.test(s) || s.length > 600) return s0;
+  const y = s.replace(VFP_SW_HEAD, (m, a, d, at, sep, rest) => {
+    if (/^(?:on\s+)?(?:the|this)\s+week\b(?!end)/i.test(d) || /^\d/.test(rest) && !/\s/.test(sep) || !/:/.test(sep) && new RegExp('^(?:\\d(?!\\d?(?::\\d\\d)?\\s*[ap]\\.?m\\b)|(?:on\\s+)?(?:' + VFP_WK_WD + '|today|tomorrow|' + CLK_MONTHS.join('|') + ')\\b)', 'i').test(rest)) return m;
+    return a + vaCap(vfpSwOn(d)) + (at || '') + ', ';
+  });
+  return y === s ? s0 : y;
+}
+// "On Friday, add a task to call the roofer" was called "Add a task to call the roofer". The day goes to the end, where "Add a task to call the roofer on Friday" has always had it
+const VFP_SW_ADD = new RegExp('^\\s*(' + VFP_SW_ON + ')' + VFP_SW_AT + '\\s*,?\\s+(?:please\\s+)?((?:add|create|make|schedule|book|set\\s+up|put(?:\\s+(?:in|down))?)\\s+(?:an?|another|my)\\s+(?:new\\s+)?(task|to-?\\s?do|appointment|appt|meeting|event)\\b\\s*(?:(?:to|called|for|:)\\s+)?)(\\S.*?)[\\s.!]*$', 'i');
+// "On Friday, add a reminder to call the roofer" was a task; "On Friday, add milk to my shopping list" put "On Friday" on the list
+const VFP_SW_BELLS = new RegExp('^\\s*(' + VFP_SW_ON + ')' + VFP_SW_AT + '\\s*,?\\s+(?:please\\s+)?(?:add|create|make|set(?:\\s+up)?|put\\s+in)\\s+(?:an?|another|my)\\s+(?:new\\s+)?reminder\\s+((?:to|about|that)\\s+\\S.*?)[\\s.!]*$', 'i'), VFP_SW_LIST = new RegExp('^\\s*(' + VFP_SW_ON + ')\\s*,?\\s+((?:please\\s+)?(?:add|put)\\s+\\S.*\\s(?:to|on|in)\\s+(?:my|the|our)\\s+(?:\\w+\\s+){0,2}list)[\\s.!]*$', 'i');
+function vfpSwAdd(s0) {
+  const s = String(s0 || ''); if (s.length > 300 || /[.!?]\s+\S/.test(s)) return s0; const g = s.match(VFP_SW_BELLS) || s.match(VFP_SW_LIST); if (g) return g[3] ? 'Remind me ' + vfpSwOn(g[1]) + (g[2] || '') + ' ' + g[3] : vaCap(g[2]);
+  const m = !/\bremind/i.test(s) && s.match(VFP_SW_ADD); if (!m || new RegExp('\\b(?:' + VFP_WK_WD + '|today|tonight|tomorrow)\\b', 'i').test(m[5])) return s0; const d = vfpSwOn(m[1]), job = /^t/i.test(m[4]);
+  return job && /\s(?:and|then)\s|,/i.test(m[5]) ? vaCap(d) + (m[2] || '') + ', ' + m[5] : vaCap(job ? 'add a task to ' + m[5] : m[3].replace(/^put(?:\s+(?:in|down))?/i, 'add') + m[5]) + (m[2] || '') + ' ' + d;   // two jobs on that day: each is read by itself
+}
+// "I called Bob yesterday and paid the deposit": both are done, on the one day. With the day at the end it was read right. "... and I still need to pay the deposit" is a thing done and a thing to do
+const VFP_SW_TODO = /^(.*?\S)\s*(?:,\s*(?:(?:and|but|so)\s+)?|\s+(?:and|but|so)\s+)((?:(?:i|we)\s+)?(?:still\s+|now\s+|also\s+)?(?:need\s+to|have\s+to|must|should|(?:['\u2019]ve\s+)?got\s+to|want\s+to)\s+[a-z].*)$/i, VFP_SW_DAY = new RegExp('\\s+(' + VFP_DID_DAY + '|this\\s+(?:morning|afternoon)|on\\s+(?:' + CLK_MONTHS.join('|') + ')\\s+\\d{1,2}(?:st|nd|rd|th)?)$', 'i');
+function vfpSwDone(text) {   // the line itself, or the lines it's made of; null when it isn't one
+  const s = String(text || '').trim().replace(/[\s.!]+$/, ''); if (s.length > 300 || /\?|\bremind/i.test(s) || vfpSplitSentences(s).length > 1 || !/,|\s(?:and|but|so)\s/i.test(s)) return null;
+  const done = x => { const h = vfpDidAll(x) || vfpDidNow(x); return h && !h.may ? h : null; }, t = s.match(VFP_SW_TODO); if (done(s)) return null; if (t && done(t[1])) return [t[1], vaCap((/^(?:i|we)\b/i.test(t[2]) ? t[2] : 'I ' + t[2]).replace(/^((?:i|we)\s+)(?:still|now|also)\s+/i, '$1'))];
+  const C = []; let at = 0, sep = ''; for (const m of s.matchAll(VFP_BK_CUT)) { if (!vfpBkVerb(m[2].toLowerCase()) || !s.slice(at, m.index).trim()) continue; C.push({ t: s.slice(at, m.index).trim(), sep }); sep = m[0]; at = m.index + m[0].length; } C.push({ t: s.slice(at).trim(), sep }); if (C.length < 2 || C.length > 5) return null;
+  if (C.some(c => c.t.split(/\s*,\s*(?:(?:and|then|so)\s+)*|\s+(?:and|then|but|so)\s+(?:then\s+)?/i).slice(1).some(x => vfpSenVerb(x) && !vfpBkVerb((x.match(/^[a-z]+/i) || [''])[0].toLowerCase())))) return null;   // "... and buy milk": still to do, so none of it is put down as done
+  const D = C.map(c => c.t.match(VFP_SW_DAY)), i = D.findIndex(Boolean); if (i < 0 || i === C.length - 1 || D.filter(Boolean).length > 1 || C.some(c => vfpAhead(c.t)) || !done(C[i].t)) return null;
+  const went = C.map(c => vfpSwHabit(c.t)); if (went.some(Boolean)) { const who = (s.match(/^(i|we)\b/i) || ['', ''])[1]; return C.map((c, n) => vaCap(n === i || !who || /^(?:i|we)\b/i.test(c.t) ? c.t : who + ' ' + c.t) + (n === i ? '' : ' ' + D[i][1])); }   // one of them ticks a habit: each by itself
+  const y = C.map((c, n) => c.sep + (n === i ? c.t.slice(0, D[i].index) : c.t)).join('') + ' ' + D[i][1]; return done(y) ? [y] : null;
+}
+const vfpSwHabit = x => (state.habits || []).some(h => h && h.name && new RegExp('\\b' + String(h.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(x)) || /\bto\s+the\s+gym\b/i.test(x);
+// "Remind me about dinner at 6 at 5": the last time is the bell's, and the first is the dinner's. "Remind me at 5 about dinner at 6" was read right
+const VFP_SW_T = '(?:\\d{1,2}(?::\\d\\d)?(?:\\s*[ap]\\.?m\\b\\.?)?|noon|midnight)', VFP_SW_BELL = new RegExp('^(\\s*(?:please\\s+)?(?:remind\\s+me|(?:set\\s+)?(?:an?\\s+)?reminder))\\s+((?:(?:today|tonight|tomorrow|(?:on\\s+)?(?:next\\s+|this\\s+)?' + VFP_WK_WD + ')\\s+)?)(about|of|for|to|that)\\s+(\\S.*?)\\s+at\\s+(' + VFP_SW_T + ')((?:\\s*,?\\s+(?:on\\s+)?(?:today|tonight|tomorrow(?:\\s+(?:morning|afternoon|evening|night))?|(?:next\\s+|this\\s+)?' + VFP_WK_WD + '))?)\\s*,?\\s+at\\s+(' + VFP_SW_T + ')((?:\\s+(?:on\\s+)?(?:today|tonight|tomorrow(?:\\s+(?:morning|afternoon|evening|night))?|(?:next\\s+|this\\s+)?' + VFP_WK_WD + '))?)[\\s.!]*$', 'i');
+function vfpSwBell(s0) {
+  const s = String(s0 || ''), m = s.length < 300 && s.match(VFP_SW_BELL); if (!m || /\sat\s+\d/i.test(m[4]) || /\b(?:and|every|each|daily)\b/i.test(m[4]) || [m[2], m[6], m[8]].filter(Boolean).length > 1) return s0;
+  const day = (m[2] || m[6] || m[8]).trim().replace(/^,\s*/, ''); return m[1] + (day ? ' ' + day : '') + ' at ' + m[7] + ' ' + (/^(?:of|for)$/i.test(m[3]) ? 'about' : m[3]) + ' ' + m[4] + ' at ' + m[5];
+}
+// "Buy groceries for Saturday and Sunday" was called "Buy groceries for and". It's one job, for the first of the days, and its name says both. One with a day of its own ("Order groceries Friday for ...") was right
+const VFP_SW_DAYS = '(?:(?:this\\s+|next\\s+)?' + VFP_WK_WD + ')(?:(?:\\s*,\\s*(?:(?:and|or)\\s+)?|\\s+(?:and|or)\\s+)(?:this\\s+|next\\s+)?' + VFP_WK_WD + ')+', VFP_SW_FOR = new RegExp('^(\\s*(?:add\\s+a\\s+task\\s+(?:to\\s+)?)?)(\\S.*?)\\s+for\\s+(' + VFP_SW_DAYS + ')[\\s.!]*$', 'i');
+// "Buy groceries for Saturday and call Ann" kept a "for" with nothing after it
+const VFP_SW_THEN = new RegExp('^\\s*(\\S.*?)\\s+for\\s+((?:this\\s+|next\\s+)?' + VFP_WK_WD + ')\\s+and\\s+([a-z]\\S*\\s+\\S.*)$', 'i');
+function vfpSwFor(s0) {
+  const s = String(s0 || ''), two = s.length < 200 && s.match(VFP_SW_THEN); if (two && vfpSenJob(two[1]) && vfpSenVerb(two[3]) && !/\bremind|\bfor\s/i.test(two[1])) return { s: two[1] + ' on ' + two[2] + ' and ' + two[3] };
+  const m = s.length < 200 && s.match(VFP_SW_FOR); if (!m || !vfpSenJob(m[2]) && !vfpSenVerb(m[2]) && !/^(?:(?:the|my|our)\s+)?(?:groceries|(?:grocery\s+|food\s+)?shopping)$/i.test(m[2]) || /\bremind|\bat\s+\d|\b(?:and|then)\s/i.test(m[2]) || new RegExp('\\b(?:' + VFP_WK_WD + '|' + CLK_MONS + '\\s+\\d|today|tonight|tomorrow|weekend|next\\s+week)', 'i').test(m[2])) return null; const f = m[3].match(new RegExp('^(?:(?:this|next)\\s+)?' + VFP_WK_WD, 'i'))[0];
+  return { s: 'Add a task to ' + m[2] + ' on ' + f, name: vaCap(m[2]) + ' for ' + m[3] };
+}
+// ---- "Check off the permit form" (2 Jan 2027, brief 1153) ----
+// It was a new task called that. It checks off the one that's there, as its box does, and a tap undoes it. Words first, then the one they mean: the same words, then those words in a row, then all of them in any order,
+// whichever comes first. Two that fit: it asks. None: nothing is added, it says so, and a tap adds it. A habit said this way was logged already, and still is
+const VFP_TK_LEAD = '^\\s*(?:(?:hey|ok(?:ay)?|please|now|and|also|then|just|(?:can|could|will|would)\\s+you|go\\s+ahead\\s+and|i\\s+(?:want|need|\'d\\s+like)\\s+to)[\\s,]+)*', VFP_TK_LIST = '(?:\\s+(?:off\\s+|on\\s+|from\\s+|of\\s+)?(?:of\\s+)?(?:my|the|our|today[\'\\u2019]?s)\\s+(?:[\\w-]+\\s+){0,2}lists?)?';
+const VFP_TK_ON = [
+  new RegExp(VFP_TK_LEAD + '(?:(?:check|tick|cross|mark|scratch|strike)\\s?off|(?:check|tick|cross)\\s+of(?=\\s+(?:the|my)\\s))\\s+(\\S.*?)' + VFP_TK_LIST + '$', 'i'),
+  new RegExp(VFP_TK_LEAD + '(?:check|tick|cross|scratch|strike)\\s+(\\S.*?)\\s+off' + VFP_TK_LIST + '$', 'i'),
+  new RegExp(VFP_TK_LEAD + '(?:mark|set)\\s+(\\S.*?)\\s+(?:off\\s+)?(?:as\\s+)?(?:being\\s+)?(?:done|completed?|finished|checked(?:\\s+off)?|ticked(?:\\s+off)?)' + VFP_TK_LIST + '$', 'i')];
+const VFP_TK_TOLD = new RegExp('^\\s*(?:(?:i|we)(?:[\'\\u2019]ve|\\s+have)?\\s+)?(?:(?:just|already|finally)\\s+)?(?:(?:checked|ticked|crossed|marked|scratched|struck)\\s+off\\s+(\\S.*?)|(?:checked|ticked|crossed|scratched|struck)\\s+(\\S.*?)\\s+off)' + VFP_TK_LIST + '$', 'i');
+const VFP_TK_OFF = new RegExp(VFP_TK_LEAD + '(?:(?:un-?\\s?check|un-?\\s?tick|un-?\\s?mark)\\s+(?:off\\s+)?(\\S.*?)|mark\\s+(\\S.*?)\\s+(?:as\\s+)?(?:not\\s+done|undone|incomplete|unfinished|open)(?:\\s+(?:yet|again))?)' + VFP_TK_LIST + '$', 'i');
+const VFP_TK_SOFT = [/^\s*(?:(?:i['\u2019]?m|i\s+am|we['\u2019]?re|we\s+are)\s+)?(?:all\s+|now\s+|finally\s+|already\s+)?(?:done|finished)\s+with\s+(\S.*?)$/i, /^\s*(\S.*?)(?:['\u2019]s|\s+(?:is|are))\s+(?:all\s+|now\s+|finally\s+|already\s+)?(?:done|finished|completed?|checked\s+off)$/i];   // only when there's one it can be
+const vfpTkTrim = x => String(x || '').trim().replace(/^["\u201c\u2018']+|["\u201d\u2019'.!,\s]+$/g, '').replace(/^(?:(?:the|my|our)\s+)?(?:task|to-?\s?do|item|step)\s+(?:(?:called|named|to|about|for)\s+)?(?=\S)/i, '').replace(/\s+(?:(?:for|from)\s+)?(?:today|now|please|too|as\s+well)$/i, '').replace(/\s+(?:(?:as|is)\s+)?(?:done|completed?|finished)$/i, '').trim();
+function vfpTkRead(text) {   // { x: what, un: take the check off, soft }
+  vfpTkOnly = ''; const s = String(text || '').trim().replace(/[\s.!]+$/, ''), named = s.match(/\b(?:my|the|our)\s+(?:(bucket)|shopping|grocery|groceries)\s+list$/i); if (!s || s.length > 200 || /\?/.test(s) || vfpSplitSentences(s).length > 1) return null;
+  const u = s.match(VFP_TK_OFF); if (u) { const x = vfpTkTrim(u[1] || u[2]); if (!x) return null; if (named) vfpTkOnly = named[1] ? 'bucket' : 'item'; return { x, un: true }; }
+  for (const re of VFP_TK_ON) { const m = s.match(re), x = m && vfpTkTrim(m[1]); if (x && named) vfpTkOnly = named[1] ? 'bucket' : 'item'; if (x) return { x, mark: /\bmark\s?off\b/i.test(s) }; }
+  { const m = s.match(VFP_TK_TOLD), x = m && vfpTkTrim(m[1] || m[2]); if (x && named) vfpTkOnly = named[1] ? 'bucket' : 'item'; if (x) return { x, told: true }; }
+  for (const re of VFP_TK_SOFT) { const m = s.match(re), x = m && vfpTkTrim(m[1]); if (x && !/^(?:it|that|this|he|she|they|we|you|i|everything|all|what|who|there|here)$/i.test(x)) return { x, soft: true }; }
+  return null;
+}
+const vfpTkStem = w => { w = VFP_DID_BASE[w] || w; return (w.length > 4 ? w.replace(/(?:ing|ed|es|s)$/, '') : w.replace(/([^s])s$/, '$1')).replace(/([b-df-hj-np-tv-z])\1$/, '$1').replace(/e$/, ''); }, vfpTkWords = s => vfpDidPlain(s).split(' ').filter(Boolean).map(vfpTkStem);
+// What it could be: open tasks, what's open on the shopping list, and the steps of the project that's open. un: the ones that are checked
+let vfpTkOnly = '';   // the list they named: "off my bucket list"
+function vfpTkFind(x, un) {
+  const q = vfpDidPlain(x), W = vfpTkWords(x); if (!q || !W.length) return []; const p = typeof currentProject !== 'undefined' && currentProject && document.getElementById('proj-detail').classList.contains('open') ? currentProject : null;
+  const A = [...(state.tasks || []).filter(t => t && !!t.done === !!un && t.text).map(t => ({ kind: 'task', id: t.id, text: t.text, date: t.date || '' })), ...(p ? p.steps || [] : []).filter(s => s && !!s.done === !!un && s.text && !projStepTask(s)).map(s => ({ kind: 'step', id: s.id, text: s.text, pid: p.id })),
+    ...(state.shoppingLists || []).flatMap(l => (l.items || []).filter(i => i && !!i.done === !!un && i.text).map(i => ({ kind: 'item', id: i.id, text: i.text, list: l.id, name: l.name }))), ...(typeof vfpShared !== 'undefined' ? vfpShared : []).filter(g => g && g.status === 'active').flatMap(g => vfpSharedView(g).filter(i => !!i.done === !!un && i.text).map(i => ({ kind: 'item', gid: g.group_id, id: i.id, text: i.text, list: g.group_id, name: g.name }))), ...(state.bucket || []).filter(b => b && !!b.done === !!un && b.text).map(b => ({ kind: 'bucket', id: b.id, text: b.text }))].filter(c => !vfpTkOnly || c.kind === vfpTkOnly);
+  const tier = [c => vfpDidPlain(c.text) === q, c => (' ' + vfpDidPlain(c.text) + ' ').includes(' ' + q + ' '), c => { const T = vfpTkWords(c.text); return W.every(w => T.includes(w)); }]; let L = []; for (const f of tier) { L = A.filter(f); if (L.length) break; }
+  const by = new Map(), td = nowKey(), best = (a, b) => { const r = c => (c.date === td ? 0 : !c.date ? 1 : c.date < td ? 2 : 3); return r(a) - r(b) || (a.date < td ? (a.date < b.date ? 1 : -1) : a.date > b.date ? 1 : -1); };   // the same words on several days: today's, then the last one before it, then the next
+  L.forEach(c => { const k = c.kind + '|' + (c.list || '') + '|' + vfpDidPlain(c.text); by.set(k, by.has(k) ? [by.get(k), c].sort(best)[0] : c); }); return [...by.values()];
+}
+function vfpTkSet(c, on) {   // as its own box does
+  if (c.kind === 'task') { const t = state.tasks.find(x => x.id === c.id); if (!t || !!t.done === on) return false; toggleTask(t.id); }
+  else if (c.gid) { const g = vfpSharedGroup(c.gid), i = g && vfpSharedView(g).find(x => x.id === c.id); if (!i || !!i.done === on || g.status !== 'active') return false; vfpSharedToggle(c.gid, c.id); try { renderShopping(); } catch (e) {} }   // the group's list: its box's own way, so everyone sees it
+  else if (c.kind === 'item') { const l = state.shoppingLists.find(x => x.id === c.list), i = l && l.items.find(x => x.id === c.id); if (!i || !!i.done === on) return false; i.done = on; renderShopping(); }
+  else if (c.kind === 'bucket') { const b = (state.bucket || []).find(x => x.id === c.id); if (!b || !!b.done === on) return false; b.done = on; renderBucket(); }
+  else { const p = (state.projects || []).find(x => x.id === c.pid), s = p && (p.steps || []).find(x => x.id === c.id); if (!s || !!s.done === on) return false; if (currentProject === p) toggleStep(s.id); else { s.done = on; projSync(p); } }
+  return true;
+}
+const vfpTkName = c => '\u201c' + vfpClip(c.text) + '\u201d', vfpTkSay = (L, on) => vfpRepAnd(L.map(vfpTkName)) + (L.length > 1 ? ' are ' : ' is ') + (on ? 'checked off' : L.length === 1 && L[0].kind !== 'task' && L[0].kind !== 'step' ? 'back' : 'back on your list') + (L.length === 1 && L[0].kind === 'bucket' ? ' on your bucket list' : L.length === 1 && L[0].kind === 'item' ? ' on your ' + (/list$/i.test(L[0].name || '') ? L[0].name : (/^shopping$/i.test(L[0].name || '') || !L[0].name ? 'shopping' : L[0].name) + ' list') : '');   // App Room's words, for Management to check
+function vfpTkDo(L, on) {
+  const D = L.filter(c => vfpTkSet(c, on)); if (!D.length) return; try { persistNow(); } catch (e) {}
+  showToast(vfpTkSay(D, on) + (on ? '. Tap here to uncheck ' + (D.length > 1 ? 'them.' : 'it.') : '. Tap here to check ' + (D.length > 1 ? 'them off again.' : 'it off again.')), () => { const U = D.filter(c => vfpTkSet(c, !on)); if (!U.length) return; try { persistNow(); } catch (e) {} showToast(vfpTkSay(U, !on) + '.'); });
+}
+// Two that fit: which one?
+let vfpTkAsk = null;
+function vfpTkOpen(C, x, on) { vfpTkAsk = { C, on }; document.getElementById('tick-title').textContent = on ? 'Which one is done?' : 'Which one isn\u2019t done?'; document.getElementById('tick-sub').textContent = 'More than one sounds like \u201c' + vfpClip(x) + '\u201d. Tap it.';
+  document.getElementById('tick-list').innerHTML = C.slice(0, 12).map((c, i) => `<button type="button" class="tick-pick" onclick="vfpTkPick(${i})">${escapeRem(vfpClip(c.text))}<span>${escapeRem(c.kind === 'item' ? (c.name || 'Shopping') : c.kind === 'bucket' ? 'Bucket list' : c.kind === 'step' ? 'A step of this project' : !c.date || c.date === nowKey() ? 'Today' : vaMonDay(new Date(c.date + 'T12:00:00')))}</span></button>`).join(''); document.getElementById('tick-modal').classList.add('open'); }
+function vfpTkClose() { document.getElementById('tick-modal').classList.remove('open'); vfpTkAsk = null; }
+function vfpTkPick(i) { const a = vfpTkAsk, c = a && a.C[i]; vfpTkClose(); if (c) vfpTkDo([c], a.on); }
+// a habit's own reading has it: "Check off the gym", "Check off my workout"
+const vfpTkHabit = x => { const t = 'check off ' + String(x).toLowerCase(); return (state.habits || []).some(h => h && habitKeywords(h).some(k => k && habitSaid(t, k) && habitTold(t, k))); };
+// a part after the first that starts as a job does is a new one ("... and buy milk"), unless those very words are on the list
+const vfpTkPart = (p, i, un) => { const C = vfpTkFind(p, un); return i && vfpSenVerb(p) ? C.filter(c => vfpDidPlain(c.text) === vfpDidPlain(p)) : C; };
+// The line itself. True when it's been seen to
+function vfpTick(text) {
+  const r = vfpTkRead(text); if (!r) return false; const on = !r.un, which = on ? 'Say which one is done, or tap the box beside it.' : 'Say which one, or tap the box beside it.', C = vfpTkFind(r.x, r.un), q = vfpDidPlain(r.x);
+  if (on && !r.soft && vfpTkHabit(r.x) && !C.some(c => vfpDidPlain(c.text) === q)) return false;
+  if (r.soft) { if (C.length !== 1 || C[0].kind !== 'task' || vfpTkWords(r.x).length < 1) return false; vfpTkDo(C, true); return true; }
+  if (C.length === 1) { vfpTkDo(C, on); return true; }
+  if (C.length > 1) { vfpTkOpen(C, r.x, on); return true; }
+  if (r.told) return false;   // "I checked off the permit form", with nothing it could be
+  // "call the vet and the permit form": one by one. "the permit form and buy milk": the milk is a new job
+  const P = r.x.split(/\s*,\s*(?:and\s+)?|\s+and\s+/i).map(vfpTkTrim).filter(Boolean); if (P.length > 1 && P.length < 9) { const F = P.map((p, i) => vfpTkPart(p, i, r.un)), G = F.map(f => f.length === 1), B = P.map((p, i) => on && !G[i] && vfpTkHabit(p)); if ((G[0] || B[0]) && G.every((g, i) => g || B[i] || on && !F[i].length && vfpSenVerb(P[i]))) { B.forEach((b, i) => { if (b) logHabitByVoice('check off ' + P[i].toLowerCase()); }); if (G.some(Boolean)) vfpTkDo(F.filter((f, i) => G[i]).map(f => f[0]), on); P.filter((p, i) => !G[i] && !B[i]).forEach(p => processVoice(vaCap(p))); return true; } }
+  if (r.mark && (vaAskClock(r.x) || new RegExp('\\b(?:' + VFP_WK_WD + '|today|tomorrow)\\b', 'i').test(r.x))) return false;   // "Mark off Friday for the trip"
+  if (/^(?:everything|all(?:\s+of)?(?:\s+(?:it|them|my\s+tasks?|the\s+tasks?|tasks?))?|them(?:\s+all)?|it|that|this|(?:(?:my|the)\s+)?(?:first|last|next|\d+|number\s+\w+)(?:\s+(?:one|task))?)$/i.test(r.x) || !q) { showToast(which); return true; }
+  const was = vfpTkFind(r.x, !r.un); if (was.length === 1) { showToast(vfpTkName(was[0]) + (on ? ' is already checked off.' : ' isn\u2019t checked off.')); return true; }
+  const name = vaCap(r.x); showToast('Nothing on your list sounds like \u201c' + vfpClip(r.x) + '\u201d.' + (on ? ' Tap here to add it as a task.' : ''), on ? () => { vfpDayRun(name, () => voiceCreateTask(name, name.toLowerCase())); persistNow(); } : null); return true;
+}
+// The same in a brain dump: it's a card of its own on the sheet, and nothing is checked off until the plan is added
+function vfpTkDump(whole) {   // { h: what the card holds, n: how much of the sentence it is }, or null
+  const look = s => { const r = vfpTkRead(s); if (!r || r.un || r.mark && vaAskClock(r.x)) return null; const C = vfpTkFind(r.x); if (r.soft ? C.length !== 1 || C[0].kind !== 'task' : !C.length && (r.told || vfpTkHabit(r.x))) return null; return { r, C }; };
+  const card = z => ({ only: true, x: vaCap(z.r.x), k: nowKey(), C: z.C.slice(0, 12), pick: z.C.length === 1 ? 0 : -1 }), all = look(whole); if (all && all.C.length) return { h: [card(all)], n: whole.length };
+  const H = []; let n = 0, at = 0, lead = ''; for (const m of [...whole.matchAll(/\s*,\s*(?:(?:and|then)\s+)?|\s+and\s+(?:then\s+)?/gi), { index: whole.length, 0: '' }]) { const t = whole.slice(at, m.index), z = look(t) || (lead && vfpTkPart(vfpTkTrim(t), 1).length ? look(lead + t.trim()) : null); if (!z || !z.C.length) break; if (!lead) lead = (t.match(/^.*?\boff?\s+/i) || [''])[0]; H.push(card(z)); at = n = m.index + m[0].length; }   // "Check off the permit form and call the vet, buy milk": as far as they go
+  return H.length ? { h: H, n } : all ? { h: [card(all)], n: whole.length } : null;
+}
+function vfpTkCard(h, esc) {
+  const own = c => esc(c.text) + (c.kind === 'item' ? ' (' + esc(c.name || 'Shopping') + ')' : c.kind === 'bucket' ? ' (Bucket list)' : c.date && c.date !== nowKey() ? ' (' + esc(vaMonDay(new Date(c.date + 'T12:00:00'))) + ')' : '');
+  return `<div class="card" style="margin-bottom:8px;border-left:3px solid var(--orange)">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <span style="font-size:10px;font-weight:700;letter-spacing:0.05em;color:var(--accent-on-light);text-transform:uppercase;flex:1">Check off</span>
+        <button type="button" title="Remove" onclick="aiRemoveItem(${h.cid})" style="background:none;border:none;color:var(--text-light);cursor:pointer;font-size:16px;padding:2px 6px">\u00d7</button>
+      </div>` + (h.C.length > 1 ? `<label style="display:block;font-size:13px;color:var(--text)">More than one sounds like \u201c${esc(vfpClip(h.x))}\u201d. Which one is done?<select class="ap-time" style="width:100%;margin-top:6px" onchange="aiEditField(${h.cid},'pick',this.value);renderAiReview()"><option value="-1"${+h.pick < 0 ? ' selected' : ''}>Pick one</option>${h.C.map((c, i) => `<option value="${i}"${+h.pick === i ? ' selected' : ''}>${own(c)}</option>`).join('')}</select></label>`
+    : h.C.length ? `<div style="font-size:14px;color:var(--text)">${own(h.C[0])}</div>` : `<div style="font-size:13px;color:var(--text)">Nothing on your list sounds like \u201c${esc(vfpClip(h.x))}\u201d.</div><button type="button" onclick="vfpDumpUndo(${h.cid})" style="background:none;border:none;color:var(--accent-on-light);font-weight:600;font-size:13px;cursor:pointer;padding:8px 0 2px;font-family:inherit;text-align:left">Make it a task</button>`) + '</div>';
+}
 function vfpBkSplit(L) {
-  if (!L || !L.length) return L; const T = L.map(e => (vfpEvGoes(e) ? null : vfpBkTwo(e))); if (!T.some(Boolean)) return L; const E = [], rest = [], now = [];
+  if (!L || !L.length) return L; const T = L.map(e => (vfpEvGoes(e) ? null : vfpBkTwo(e) || vfpSwDone(e))); if (!T.some(Boolean)) return L; const E = [], rest = [], now = [];
   L.forEach((e, i) => { (T[i] || [e]).forEach(x => { E.push(x); now[E.length - 1] = !!(L.now && L.now[i]); }); if (L.rest && L.rest[i]) rest[E.length - 1] = L.rest[i]; }); return Object.assign(E, { rest, now: L.now ? now : null });
 }
 // ---- a brain dump's finished things (1 Jan 2027, Management's note of 12:50) ----
@@ -11602,9 +11747,11 @@ function vfpDumpDone(text) {
   let prev = false; const job = t => vfpSenVerb(t.trim()) || /\b(?:need|needs|have|has|got|want|wants|going)\s+to\b|\b(?:must|should|gotta|don['\u2019]?t\s+forget|remember\s+to)\b/i.test(t);
   for (const [a, b, z] of P) {
     const whole = src.slice(a, b), after = prev; prev = false; if (!whole.trim() || /\?/.test(src.slice(b, z))) continue;
+    { const k = vfpTkDump(whole); if (k) { k.h.forEach(h => done.push(h)); cut.push([a, k.n === whole.length ? z : a + k.n]); continue; } }   // brief 1153
     // "We ate at Luigi's on Friday. It was great.": what's said about it goes with it
     if (after && /^\s*(?:it|that|this|he|she|they|we|everyone|everybody|the\s+\S+)(?:['\u2019]s|\s+(?:was|were|went|took|had|looked|loved|liked|seemed|felt|came|turned))\b/i.test(whole) && !job(whole) && !VFP_LO_DAY.test(whole) && !vaAskClock(whole) && !/\$/.test(whole)) { const l = done[done.length - 1]; l.x = l.x.replace(/([^.!?])$/, '$1.') + ' ' + vaCap(whole.trim()); cut.push([a, z]); prev = true; continue; }
     { const q = !habit(whole) && vfpBkTwo(whole), o = a + whole.length - whole.trimStart().length; if (q) { q.been.forEach(x => { done.push({ ...x.h, x: vaCap(x.h.x) }); cut.push([o + x.a, o + x.z]); }); prev = false; continue; } }   // 2 Jan 2027: "I called Bob yesterday and booked the van for Friday at 8"
+    { const q = !habit(whole) && vfpSwDone(whole), H = q && q.length === 1 && vfpDumpOne(q[0]); if (H) { H.forEach(h => done.push({ ...h, x: vaCap(h.x) })); cut.push([a, z]); prev = true; continue; } }   // CHECKED 1122: "I called Bob yesterday and paid the deposit"
     if (/\bbut\b/i.test(whole)) continue;   // "I called Bob yesterday but he didn't answer": not finished with
     if (!whole.split(/,\s+|\s+and\s+(?:then\s+)?|\s+then\s+/i).slice(1).some(job) && take(a, b, z)) { prev = true; continue; }
     // "Finished the report yesterday, call Bob, dentist Tuesday at 2": part by part, and the day said before them goes with each
@@ -11617,7 +11764,7 @@ function vfpDumpDone(text) {
 const vfpDumpTick = h => { const t = h.tick !== false && vfpDidTask(h); return t || null; };
 // its card on the sheet, and the offer on a task that could be either. The words are App Room's, for Management to check
 function vfpDumpCards(esc) {
-  return (aiProposal.done || []).map(h => { const t = vfpDumpTick(h); return `<div class="card" style="margin-bottom:8px;border-left:3px solid var(--orange)">
+  return (aiProposal.done || []).map(h => { if (h.only) return vfpTkCard(h, esc); const t = vfpDumpTick(h); return `<div class="card" style="margin-bottom:8px;border-left:3px solid var(--orange)">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
         <span style="font-size:10px;font-weight:700;letter-spacing:0.05em;color:var(--accent-on-light);text-transform:uppercase;flex:1">Already done</span>
         <button type="button" title="Remove" onclick="aiRemoveItem(${h.cid})" style="background:none;border:none;color:var(--text-light);cursor:pointer;font-size:16px;padding:2px 6px">×</button>
@@ -11638,12 +11785,12 @@ function vfpDumpCards(esc) {
 function vfpDumpMay(t) { if (!aiProposal || aiProposal.box !== 'ai-dump-text') return null; const day = t.date && t.date !== nowKey() ? ' on ' + VFP_WK_WDS[new Date(t.date + 'T12:00:00').getDay()] : ''; for (const s of [t.text + day, t.text]) { const h = vfpDidMay(s) || vfpDidAll(s); if (h && (h.k < nowKey() || s === t.text)) return h; } return null; }
 const vfpDumpOffer = t => (vfpDumpMay(t) ? `<button type="button" onclick="vfpDumpMake(${t.cid})" style="background:none;border:none;color:var(--accent-on-light);font-weight:600;font-size:13px;cursor:pointer;padding:8px 0 2px;font-family:inherit;text-align:left">Already done? Tap here.</button>` : '');
 function vfpDumpMake(cid) { const t = aiFind(cid), h = t && vfpDumpMay(t); if (!h) return; aiProposal.tasks = aiProposal.tasks.filter(x => x !== t); aiProposal.done = [...(aiProposal.done || []), { ...h, may: false, me: true, cid, was: t }]; renderAiReview(); }
-function vfpDumpUndo(cid) { const h = aiFind(cid); if (!h || !h.x) return; aiProposal.done = aiProposal.done.filter(x => x !== h); const again = VFP_DID_BASE[h.v] ? vaCap(VFP_DID_BASE[h.v]) + ' ' + h.rest : h.x; aiProposal.tasks.push(h.was || { cid, text: again.trim(), p: 'B', date: '' }); renderAiReview(); }
+function vfpDumpUndo(cid) { const h = aiFind(cid); if (!h || !h.x) return; aiProposal.done = aiProposal.done.filter(x => x !== h); if (h.only) { aiProposal.tasks.push({ cid, text: h.x, p: 'B', date: '' }); renderAiReview(); return; } const again = VFP_DID_BASE[h.v] ? vaCap(VFP_DID_BASE[h.v]) + ' ' + h.rest : h.x; aiProposal.tasks.push(h.was || { cid, text: again.trim(), p: 'B', date: '' }); renderAiReview(); }
 // put in the card, each on its day. Gives back what undoes it, in case the save doesn't go through
 function vfpDumpPut(L) {
-  const was = JSON.stringify(state.happenedLog || []), ticked = []; if (L.length) vfpSamplesOff('happened');
-  for (const h of L) { const k = /^\d{4}-\d{2}-\d{2}$/.test(h.k || '') && h.k <= nowKey() ? h.k : nowKey(), up = vaCap(String(h.x).trim()), t = vfpDumpTick(h), H = state.happenedLog = Array.isArray(state.happenedLog) ? state.happenedLog : [], e = H.find(x => x.date === k); if (e) e.text = vfpDidJoin(e.text, up); else H.push({ date: k, text: up }); if (t && !t.done) { toggleTask(t.id); ticked.push(t.id); } }
-  return () => { state.happenedLog = JSON.parse(was); ticked.forEach(id => { const t = state.tasks.find(x => x.id === id); if (t && t.done) toggleTask(id); }); renderHappened(); };
+  const was = JSON.stringify(state.happenedLog || []), ticked = [], picked = []; if (L.some(h => !h.only)) vfpSamplesOff('happened');
+  for (const h of L) { if (h.only) { const c = (h.C || [])[+h.pick]; if (c && vfpTkSet(c, true)) picked.push(c); continue; } const k = /^\d{4}-\d{2}-\d{2}$/.test(h.k || '') && h.k <= nowKey() ? h.k : nowKey(), up = vaCap(String(h.x).trim()), t = vfpDumpTick(h), H = state.happenedLog = Array.isArray(state.happenedLog) ? state.happenedLog : [], e = H.find(x => x.date === k); if (e) e.text = vfpDidJoin(e.text, up); else H.push({ date: k, text: up }); if (t && !t.done) { toggleTask(t.id); ticked.push(t.id); } }
+  return () => { state.happenedLog = JSON.parse(was); ticked.forEach(id => { const t = state.tasks.find(x => x.id === id); if (t && t.done) toggleTask(id); }); picked.forEach(c => vfpTkSet(c, false)); renderHappened(); };
 }
 // "Dentist for the 14th at 10" is sent as "on the 14th", which the server reads as a day
 const vfpDumpFor = t => String(t).replace(/[^.;!?\n]+/g, s => (/\b(?:remind\w*|lists?|notes?|ideas?|goals?|every|each|budget)\b/i.test(s) ? s : s.replace(new RegExp('\\bfor\\s+(?=' + VFP_BK_NTH + ')', 'gi'), 'on ')));
@@ -11914,13 +12061,15 @@ function processVoice(text) {
   // "Add" — add outranks the name Ed at ~1000:1 in this app, and a genuine
   // "Ed…" recording as an add is the accepted cost. Only the leading position
   // is rewritten: "meet Ed at 3pm" keeps its Ed (and lands as the appointment).
+  if (!vaTitle && vfpTick(text)) { projScopeId = null; return; }   // brief 1153
   if (!vfpSenOn && !vaTitle && !vaPolite && !vaMany && !vaSaid && projScopeId == null && !vfpHeardWords) { const L = vfpSentences(text); if (L) { vfpSayMany(L, s => processVoice(VFP_STOP_KEEP.test(s) ? s : s.replace(/[\s.]+$/, '')), text); return; } }   // brief 1805, typed
-  if (!vaTitle && projScopeId == null) { const y = vfpForLead(text); if (y !== text) { const was = vfpHeardWords; vfpHeardWords = was || text; try { processVoice(was || VFP_STOP_KEEP.test(y) ? y : y.replace(/[\s.]+$/, '')); } finally { vfpHeardWords = was; } return; } }   // 2 Jan 2027
+  if (!vaTitle && projScopeId == null) { const y = vfpSwAdd(vfpForLead(vfpSwHead(text))); if (y !== text) { const was = vfpHeardWords; vfpHeardWords = was || text; try { processVoice(was || VFP_STOP_KEEP.test(y) ? y : y.replace(/[\s.]+$/, '')); } finally { vfpHeardWords = was; } return; } }   // 2 Jan 2027
   if (!vaTitle && !vaPolite && !vaSaid && !vfpEvOn && projScopeId == null && /\bremind|\b(?:alert|ping|nudge|notify|tell)\s+me\b/i.test(text)) {   // brief 0129
     const q = vfpRemAsk(text); if (q) { vfpRemAskOpen(q, text); return; } const two = !vfpSenOn && !vaMany && vfpRemAnd(text); if (two) { vfpSayMany(two, s => processVoice(s), text); return; }
     const y = vfpRemWays(text); if (y !== text && y !== vfpBiBack(text)) { const was = vfpHeardWords; vfpHeardWords = was || text; try { processVoice(y); } finally { vfpHeardWords = was; } return; }
   }
-  if (!vfpSenOn && !vaTitle && !vaPolite && !vaMany && !vaSaid && projScopeId == null) { const L = vfpTodayTom(text) || vfpBkTwo(text); if (L) { vfpSayMany(L, s => processVoice(s), text); return; } }   // brief 2322
+  if (!vfpSenOn && !vaTitle && !vaPolite && !vaMany && !vaSaid && projScopeId == null) { const L = vfpTodayTom(text) || vfpBkTwo(text) || vfpSwDone(text); if (L && L.length > 1) { vfpSayMany(L, s => processVoice(s), text); return; } }   // brief 2322
+  if (!vaTitle && !vfpEvOn && projScopeId == null) { const L = vfpSwDone(text), f = vfpSwFor(text), was = vfpHeardWords; if (L && L.length === 1 && L[0] !== text || f) { vfpHeardWords = was || text; try { if (f && f.name) vaTitled(f.name, () => processVoice(f.s)); else processVoice(f ? f.s : L[0]); } finally { vfpHeardWords = was; } return; } }   // CHECKED 1122
   if (!vaTitle && !vfpEvOn && projScopeId == null) { const y = vfpTonight(vfpComing(vfpNextYr(vfpYrRange(vfpGrocDay(vfpGrocFor(text)))))); if (y !== text) { const was = vfpHeardWords; vfpHeardWords = was || text; try { processVoice(y); } finally { vfpHeardWords = was; } return; } }
   if (!vaTitle && !vaSaid && !vfpEvOn && projScopeId == null && /\bremind/i.test(text)) { const x = text.includes(VFP_EV_SP) ? vfpEvBack(text) : text, y = vfpRemNth(vfpRemEv(x)); if (y !== x) { const was = vfpHeardWords; vfpHeardWords = was || x; try { processVoice(y); } finally { vfpHeardWords = was; } return; } }   // brief 1430
   if (!vfpEvOn && projScopeId == null) {   // brief 2031: every second week
@@ -13653,7 +13802,7 @@ function apApplySave(scope) {
   // with the user's stored offset; a series reminder re-aims at the next
   // live occurrence (covers time changes and the moved-occurrence case).
   if (a.recurring && a.seriesId) syncSeriesReminders(a.seriesId);
-  else syncApptReminders(a);
+  (ch ? seriesMembers(a.seriesId) : [a]).forEach(syncApptReminders);   // brief 1153: a day's own reminder goes with it, in a repeat too
   closeApptPopup();
   viewingDate = f.date;
   calViewMonth = new Date(f.date + 'T12:00:00'); calViewMonth.setDate(1);
@@ -14565,7 +14714,7 @@ function cancelAiReview() {
 }
 
 function aiReviewCount() {
-  return aiProposal ? aiProposal.tasks.length + aiProposal.appointments.length + (aiProposal.goals || []).length + (aiProposal.done || []).length : 0;
+  return aiProposal ? aiProposal.tasks.length + aiProposal.appointments.length + (aiProposal.goals || []).length + (aiProposal.done || []).filter(h => !h.only || +h.pick >= 0).length : 0;
 }
 
 function renderAiReview() {
@@ -14646,10 +14795,10 @@ function renderAiReview() {
       </div>`).join('')}
     </div>`;
   });
-  if (!html) html = '<div style="text-align:center;color:var(--text-mid);font-size:13px;padding:24px 0">Everything removed — cancel, or go back and dump again.</div>'; if (!aiReviewCount() && (top || aiProposal.none)) html = `<div style="text-align:center;color:var(--text-mid);font-size:13px;padding:24px 0">Nothing to add yet.</div>`;
+  if (!html) html = '<div style="text-align:center;color:var(--text-mid);font-size:13px;padding:24px 0">Everything removed — cancel, or go back and dump again.</div>'; if (!aiReviewCount() && !(aiProposal.done || []).length && (top || aiProposal.none)) html = `<div style="text-align:center;color:var(--text-mid);font-size:13px;padding:24px 0">Nothing to add yet.</div>`;
   list.innerHTML = top + html;
   const n = aiReviewCount();
-  addBtn.textContent = n ? `Add ${n} to planner` : 'Nothing to add';
+  const off = (aiProposal.done || []).filter(h => h.only && +h.pick >= 0).length; addBtn.textContent = off ? (n > off ? `Add ${n - off} and check off ${off}` : `Check off ${off}`) : n ? `Add ${n} to planner` : 'Nothing to add';
   addBtn.disabled = !n;
 }
 
@@ -14736,7 +14885,7 @@ async function commitAiReview() {
       else { blocked.push(g); capBlocked++; }
     });
 
-    const keepDone = []; (aiProposal.done || []).forEach(h => { ((h.x || '').trim()) ? keepDone.push(h) : blocked.push(h); });
+    const keepDone = []; (aiProposal.done || []).forEach(h => { if (h.only && !(+h.pick >= 0)) return; ((h.x || '').trim()) ? keepDone.push(h) : blocked.push(h); });
     const newTaskIds = [], newApptIds = [], newGoalIds = [];
     let seq = 0, firstDate = null;
     keepTasks.forEach(t => {
@@ -14793,7 +14942,7 @@ async function commitAiReview() {
     } else {
       aiProposal = null;
       document.getElementById('ai-review-modal').classList.remove('open');
-      showToast(`Added ${written} item${written === 1 ? '' : 's'} — saved to your planner`);
+      const off = keepDone.filter(h => h.only).length, n = written - off; showToast((n ? `Added ${n} item${n === 1 ? '' : 's'}${off ? ` and checked off ${off}` : ''}` : `Checked off ${off}`) + ' — saved to your planner');
     }
 
     if (firstDate) {
@@ -21810,7 +21959,7 @@ function vfpPhoneRow() {
   g('set-phone-words').checked = !state.phoneRemHide;
 }
 // one card at a time: the reminder itself first, "While you were away" once that's dealt with
-function vfpPhoneCards() { if (!vfpPhoneOn) return; const a = document.getElementById('reminder-alert'), b = document.getElementById('missed-alert'); if (a && b) b.style.visibility = a.classList.contains('show') ? 'hidden' : ''; }
+function vfpPhoneCards() { const f = document.getElementById('toast-float'); if (f && f.classList.contains('show')) vfpToastClearOfCards(f); }   // brief 1153: which card shows is the style sheet's now, on every device; a message that's up moves clear of the next one
 function vfpPhoneWordsSet(on) { state.phoneRemHide = !on; try { persistNow(); } catch (e) {} }
 (function () {
   const p = vfpPhonePlug(); if (!p) return; vfpPhoneL = vfpPhoneRead(); if (vfpPhoneL && !vfpPhoneL.u) vfpPhoneClear();
@@ -22904,6 +23053,7 @@ function parseReminderVoice(text) {
 function vfpCardBoxes() {
   const out = [];
   document.querySelectorAll('.rem-alert.show').forEach(c => {
+    if (getComputedStyle(c).visibility === 'hidden') return;   // brief 1153: one that's waiting its turn takes no room
     const inner = c.querySelectorAll('.rem-alert-card');
     (inner.length ? [...inner] : [c]).forEach(e => { const r = e.getBoundingClientRect(); if (r.width && r.height) out.push(r); });
   });
