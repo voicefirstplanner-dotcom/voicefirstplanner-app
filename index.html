@@ -4118,6 +4118,8 @@ body.pv #schedule-grid .appt-seg { --appt-under: var(--pv-paper); }
           <div style="font-size:11px;color:var(--text-mid);line-height:1.4">Planner view shows your whole day as an open two-page spread &mdash; the classic paper planner, on iPad and desktop.</div>
         </div>
         <div class="settings-row"><span class="settings-row-label">Reminder sound</span><input type="checkbox" id="set-rem-sound" onchange="toggleReminderSound(this.checked)" style="width:20px;height:20px;accent-color:var(--orange)"></div>
+        <div class="settings-row" id="set-phone-row" style="display:none;flex-wrap:wrap"><span class="settings-row-label">Ring when the app is closed</span><span class="settings-row-value" id="set-phone-value"></span><span class="settings-row-action" id="set-phone-ask" onclick="vfpPhoneSet()" style="display:none">Turn on</span><div id="set-phone-how" style="display:none;flex-basis:100%;font-size:12px;color:var(--text-mid);line-height:1.4;padding-top:4px"></div></div>
+        <div class="settings-row" id="set-phone-words-row" style="display:none"><span class="settings-row-label">Show a reminder’s words on the lock screen</span><input type="checkbox" id="set-phone-words" aria-label="Show a reminder’s words on the lock screen" onchange="vfpPhoneWordsSet(this.checked)" style="width:20px;height:20px;accent-color:var(--orange)"></div>
       </div>
       <div class="settings-section" id="library-section">
         <div class="settings-section-title" id="library-title">Your Library</div>
@@ -5368,6 +5370,7 @@ STATE_KEYS.push('whatsNewSeen');
 STATE_KEYS.push('aiConsent');   // 25 Dec 2026 (brief 0441 §3): 'yes' once the member says OpenAI may have their voice and words (iPhone and iPad app)   // date of the newest "What's new" entry this person has tapped (8 Oct 2026)
 STATE_KEYS.push('calImportCleanedAt');   // when calendar rows brought in before the 3 Nov fix were cleaned (4 Nov 2026)
 STATE_KEYS.push('firstStart');   // 28 Dec 2026 (brief 0747): how far a new member's start has got; not there for anyone else
+STATE_KEYS.push('phoneRemHide');   // 2 Jan 2027 (brief 0747): true when the member doesn't want a reminder's words on the lock screen (iPhone and iPad app)
 STATE_KEYS.push('calImportRepeatsAt');   // when imported series were given their file's end and old extra repeats removed (7 Nov 2026)
 
 function serializeState() {
@@ -5733,7 +5736,7 @@ async function persistNow() {
     saving = false;                                  // stuck — clear and proceed
   }
   const snapshot = serializeState();
-  const json = JSON.stringify(snapshot);
+  const json = JSON.stringify(snapshot); vfpPhoneSoon(json);   // brief 0747: and to the phone, in our iPhone and iPad app
   if (json === lastSavedJSON) return;          // nothing changed
   await vfpDevKeep(JSON.parse(json), json, true, vfpFromDevice || vfpNoSignal());   // W7: kept on this device first, until the account has it
   if (vfpFromDevice) return;                   // W7: opened with no signal: saved by vfpReconnect when signal returns
@@ -6832,6 +6835,7 @@ async function signOut() {
     // sign-in on every device the person uses.
     try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
   }
+  await Promise.race([vfpPhoneClear(), new Promise(r => setTimeout(r, 6000))]);   // brief 0747: this member's reminders off the phone. Cut short, it's finished as the page opens
   // Full reset of in-memory state so the next person starts clean.
   location.reload();
 }
@@ -6937,6 +6941,7 @@ function launchApp() {
   loadEntitlement().then(() => { try { vfpBuyEntRead(); } catch (e) {} try { loadBudget(); } catch (e) { console.warn('budget', e); } try { vfpBfStart(); } catch (e) {} });
   vfpGroupsStart();      // Groups step 1: the Settings section (plan members only) and any invite link held
   handleCheckoutReturn();
+  vfpPhoneStart();         // 2 Jan 2027 (brief 0747): our iPhone and iPad app: reminders that ring when it's closed
   vfpStartGo(startLink);   // 28 Dec 2026 (brief 0747): a new member's first question, or the step after it
 }
 
@@ -19071,7 +19076,7 @@ function registerAiInterest() {
 // SETTINGS
 // ============================================================
 function openSettings() {
-  try { renderCalImportHistory(); } catch (e) {} try { renderCourseImportHistory(); } catch (e) {} document.getElementById('settings-overlay').classList.add('open'); const sr = document.getElementById('set-rem-sound'); if (sr) sr.checked = state.reminderSound !== false; vfpAiRow(); renderLibrary(); }
+  try { renderCalImportHistory(); } catch (e) {} try { renderCourseImportHistory(); } catch (e) {} document.getElementById('settings-overlay').classList.add('open'); const sr = document.getElementById('set-rem-sound'); if (sr) sr.checked = state.reminderSound !== false; vfpAiRow(); vfpPhoneRow(); renderLibrary(); }
 function closeSettings() { document.getElementById('settings-overlay').classList.remove('open'); }
 
 // ============================================================
@@ -21598,7 +21603,7 @@ function sweepMissedReminders() {
   vfpBellSweep();
   vfpRepHeal();   // brief 1501
   const now = Date.now();
-  const missed = (state.reminders || []).filter(function(r) { return !r.fired && r.whenMs <= now; });
+  const missed = (state.reminders || []).filter(function(r) { return !r.fired && r.whenMs <= now && !vfpPhoneHas(r, now); });
   if (!missed.length) return;
   missed.forEach(function(r) {
     r.fired = true;
@@ -21620,20 +21625,208 @@ function showMissedNotice(missed) {
   if (!missed.length) return;
   const items = missed.slice().sort(function(a, b) { return a.whenMs - b.whenMs; }).map(function(r) {
     return '<div class="rem-alert-item"><div class="rem-alert-text">' + remRowInfo(r).line1 +
-           ' <span style="opacity:0.7;font-size:12px">— missed · was due ' + remWhenLabel(r.whenMs) + '</span></div></div>';
+           (vfpPhoneRangIds.has(r.id) ? ' <span style="opacity:0.7;font-size:12px">— rang ' + remWhenLabel(r.whenMs) + '</span></div></div>' : ' <span style="opacity:0.7;font-size:12px">— missed · was due ' + remWhenLabel(r.whenMs) + '</span></div></div>');
   }).join('');
   el.innerHTML = '<div class="rem-alert-card">' +
-    '<div class="rem-alert-title"><i class="ti ti-bell-off"></i> While you were away — missed reminder' + (missed.length > 1 ? 's' : '') + '</div>' +
+    '<div class="rem-alert-title"><i class="ti ti-bell-off"></i> While you were away' + (n => (n ? ' — missed reminder' + (n > 1 ? 's' : '') : ''))(missed.filter(function(r) { return !vfpPhoneRangIds.has(r.id); }).length) + '</div>' +
     items +
     '<div style="text-align:right;margin-top:8px"><button class="rem-alert-btn primary" onclick="dismissMissedNotice()">Got it</button></div>' +
     '</div>';
-  el.classList.add('show');
+  el.classList.add('show'); vfpPhoneCards();
 }
 function dismissMissedNotice() {
   const el = document.getElementById('missed-alert');
   missedNoticeItems = [];
   if (el) { el.classList.remove('show'); el.innerHTML = ''; }
 }
+
+// ============================================================
+// A REMINDER THAT RINGS WHEN THE APP IS CLOSED, step 1 (2 Jan 2027, brief 0747): OUR iPHONE AND iPAD APP
+// The phone is handed the member's next reminders and rings them itself, closed and with no signal. The part that does it
+// (Capacitor's Local Notifications) is in the app's own files. Where it isn't there, in Safari, on Android and on a
+// computer, vfpPhonePlug() is null, every function here stops at its first line, and nothing is asked of the server.
+// · Who has it: the database says (vfp_phone_reminders, SQL 01): one line there for the plans, one for testers or everyone.
+//   Until that file is run, nobody. The last answer is kept on the phone, so it's right with no signal too.
+// · What the phone holds is worked out afresh from state.reminders each time the planner is saved (vfpPhoneWant), and only what
+//   changed is sent. So it doesn't matter who changed a reminder, or how. Each one's next go first, the nearest 64, then the later
+//   goes of the ones that come back, the nearest first.
+// · One ring: while the planner is on the screen the phone is told to stay quiet (foreground: false) and the planner rings as
+//   it always has. What the phone rang while it was away, the planner shows, and doesn't ring again.
+// · vfpPhoneL, kept on this phone only: { u: whose, on: the last answer, told: said once that Allow was refused,
+//   h: { the phone's number: [when, which reminder, its id, a fingerprint of its words, 'q' quiet or 's' shown] } }. No words in it.
+// ============================================================
+const VFP_PHONE_KEY = 'vfp_phone_rem', VFP_PHONE_MAX = 64;
+const VFP_PHONE_WORDS = {   // App Room's words, for Management to check
+  title: 'Reminder', hidden: 'Open your planner to see it.',
+  no: 'That\u2019s OK. Your reminders still ring while the app is open.\nYou can change this in your planner\u2019s Settings.',
+  on: 'On', off: 'Off', ask: 'Turn on', offHow: 'To turn it on: your device\u2019s Settings, Notifications, VoiceFirstPlanner.',
+};
+let vfpPhoneL = null, vfpPhoneOn = false, vfpPhoneReady = false, vfpPhonePerm = '', vfpPhoneTap = null, vfpPhoneTapped = null, vfpPhoneJson = null;
+let vfpPhoneBusy = null, vfpPhoneMore = 0, vfpPhoneTimer = null, vfpPhoneLater = null, vfpPhoneAsking = false, vfpPhoneAskDue = false, vfpPhoneFailed = 0;
+let vfpPhoneSince = document.hidden ? Infinity : Date.now(), vfpPhoneBeat = Date.now();   // since when the planner has been on the screen
+const vfpPhoneJust = new Map();   // taken as rung in the last minute: if the phone says after all that it stayed quiet, the planner rings then
+function vfpPhoneLate(r) { playReminderBell(); }
+const vfpPhoneRangIds = new Set();   // on the "While you were away" card now: rung by the phone, not missed
+function vfpPhonePlug() {
+  try {
+    const p = window.VFP_IOS && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+    return p && ['schedule', 'cancel', 'cancelAll', 'getPending', 'checkPermissions', 'requestPermissions', 'addListener'].every(k => typeof p[k] === 'function') ? p : null;
+  } catch (e) { return null; }
+}
+const vfpPhoneDo = (name, arg, ms) => Promise.race([Promise.resolve().then(() => vfpPhonePlug()[name](arg)), new Promise((a, no) => setTimeout(() => no(new Error('no answer')), ms || 5000))]);
+const vfpPhoneHash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+function vfpPhoneKeep() { try { if (vfpPhoneL) localStorage.setItem(VFP_PHONE_KEY, JSON.stringify(vfpPhoneL)); else localStorage.removeItem(VFP_PHONE_KEY); } catch (e) {} }
+function vfpPhoneRead() { try { const L = JSON.parse(localStorage.getItem(VFP_PHONE_KEY) || 'null'); return L && typeof L === 'object' && L.h && typeof L.h === 'object' ? L : null; } catch (e) { return null; } }
+const vfpPhoneMine = () => !!(vfpPhoneL && vfpPhoneL.u && vfpPhoneL.u === authUserId && !isDemo && vfpPhonePlug());
+// which reminder it is, whichever go: the one on a repeating appointment, one that comes back, or one by itself
+const vfpPhoneFam = r => (r.link && r.link.type === 'series' && r.offset != null ? 's' + r.link.seriesId + ':' + r.offset : 'r' + (r.rid || r.id));
+
+// ---- what it says. An appointment's has the appointment's own time, as read at the moment it rings ----
+function vfpPhoneSay(r, at, appt) {
+  if (state.phoneRemHide) return VFP_PHONE_WORDS.hidden;
+  const a = appt || (r.link && r.link.type === 'appt' && (state.appointments || []).find(x => x.id === r.link.id)) || null;
+  let s = String((a && a.title) || r.text || VFP_PHONE_WORDS.title).replace(/\s+/g, ' ').trim(); if (s.length > 160) s = s.slice(0, 159).trim() + '\u2026';
+  if (a) {
+    const k = dateKey(new Date(at)), d = a.date === k ? '' : a.date === vaKeyPlus(k, 1) ? 'tomorrow' : new Date(a.date + 'T12:00').toLocaleDateString(VFP_DATE_LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
+    s += ' \u00b7 ' + (a.allDay || !a.timeStart ? (d ? d + ' \u00b7 ' : '') + 'all day' : (d ? d + ' at ' : '') + fmt12(a.timeStart));
+  }
+  return s;
+}
+// ---- what the phone should be holding now ----
+function vfpPhoneWant(now) {
+  const first = new Map(), later = new Map(), tight = !isPremium() && vfpRemCount() > 3;   // over the free plan's three, a series' reminder isn't set again when it goes off (regenSeriesReminder)
+  const put = (M, r, at, a) => { const f = vfpPhoneFam(r), k = f + '|' + at; if (at > now && !first.has(k) && !later.has(k)) M.set(k, { k, f, at, r: r.id, say: vfpPhoneSay(r, at, a) }); };
+  const live = (state.reminders || []).filter(r => r && !r.fired && Number.isFinite(r.whenMs)).sort((a, b) => a.whenMs - b.whenMs), days = new Map();
+  const on = r => { if (!(r.link && r.link.type === 'series' && r.offset != null)) return null; const s = r.link.seriesId; if (!days.has(s)) days.set(s, vfpBellDays(s)); return days.get(s); };
+  live.forEach(r => { const D = on(r); put(first, r, r.whenMs, D && (D.find(m => whenMsFromOffset(m, r.offset) === r.whenMs) || D.find(m => apptStartMs(m) >= r.whenMs))); });
+  live.forEach(r => {
+    const D = on(r), from = Math.max(r.whenMs, now);
+    if (D) { if (!tight) D.map(m => [whenMsFromOffset(m, r.offset), m]).filter(x => x[0] > from).sort((a, b) => a[0] - b[0]).slice(0, VFP_PHONE_MAX).forEach(x => put(later, r, x[0], x[1])); }
+    else if (r.rep && !r.next) for (let i = 0, t = from; i < VFP_PHONE_MAX; i++) { const d = vfpRepGo(r.rep, t); if (!d || +d - now > 400 * 864e5) break; t = +d; put(later, r, t); }
+  });
+  const near = M => [...M.values()].sort((a, b) => a.at - b.at || (a.k < b.k ? -1 : 1)), L = near(first).slice(0, VFP_PHONE_MAX), snd = state.reminderSound === false ? 0 : 1, ids = new Set();
+  L.push(...near(later).slice(0, VFP_PHONE_MAX - L.length));
+  L.forEach(w => { let id = (vfpPhoneHash(w.k) & 0x7fffffff) || 1; while (ids.has(id)) id = (id % 0x7fffffff) + 1; ids.add(id); w.id = id; w.h = vfpPhoneHash(w.say + '|' + snd); w.snd = snd; });
+  return L;
+}
+// `at` has to be a Date still to come: text, or a time gone by, and the phone rings at once. A percent sign is written twice, or iOS leaves it out.
+// `sound`: with none it's silent; a name the phone doesn't know is its own usual sound.
+const vfpPhoneNote = w => ({ id: w.id, title: VFP_PHONE_WORDS.title, body: w.say.replace(/%/g, '%%'), schedule: { at: new Date(w.at) }, foreground: false, ...(w.snd ? { sound: 'default.wav' } : {}), extra: { r: w.r, f: w.f, at: w.at, u: vfpPhoneHash(String(authUserId)) } });
+// ---- hand it over. full: 1, look at what the phone really holds as well; 2, the page has just opened: give it all of them again, so each one knows to be quiet while the planner is open ----
+async function vfpPhoneSync(full) {
+  if (!vfpPhoneOn || !vfpPhoneReady || vfpPhonePerm !== 'granted' || !vfpPhoneMine() || vtPracticeMode) return;
+  if (vfpPhoneBusy) { vfpPhoneMore = Math.max(vfpPhoneMore, full || 0.5); return; }
+  const L = vfpPhoneL, here = () => vfpPhoneL === L && vfpPhoneOn; let done; vfpPhoneBusy = new Promise(r => { done = r; });
+  try {
+    let have = null; if (full) { have = new Set((((await vfpPhoneDo('getPending')) || {}).notifications || []).map(n => Number(n.id))); if (!here()) return; }
+    const now = Date.now(), want = vfpPhoneWant(now), ids = new Set(want.map(w => w.id)), soon = id => L.h[id] && L.h[id][0] <= now + 1000;
+    const drop = [...new Set([...Object.keys(L.h).map(Number), ...(have || [])])].filter(id => !ids.has(id) && !soon(id));
+    const put = want.filter(w => w.at > now + 1000 && (full === 2 || !L.h[w.id] || L.h[w.id][3] !== w.h || (have && !have.has(w.id))));
+    await Promise.all([drop.length && vfpPhoneDo('cancel', { notifications: drop.map(id => ({ id })) }), put.length && vfpPhoneDo('schedule', { notifications: put.map(vfpPhoneNote) })]);
+    drop.forEach(id => { delete L.h[id]; }); put.forEach(w => { L.h[w.id] = [w.at, w.f, w.r, w.h]; }); if (here() && (drop.length || put.length)) vfpPhoneKeep();
+  } catch (e) {   // it didn't answer, or refused one: look at what it really has in a minute
+    if (!vfpPhoneFailed) vfpPhoneFailed = setTimeout(() => { vfpPhoneFailed = 0; vfpPhoneSync(1); }, 60000);
+  } finally { vfpPhoneBusy = null; done(); if (vfpPhoneMore) { const m = vfpPhoneMore; vfpPhoneMore = 0; if (here()) vfpPhoneSync(m >= 1 ? m : 0); } }
+}
+// from every save: only when something in the planner changed
+function vfpPhoneSoon(json) {
+  if (!vfpPhoneOn || vtPracticeMode || json === vfpPhoneJson) return; vfpPhoneJson = json;
+  clearTimeout(vfpPhoneTimer); if (document.hidden) vfpPhoneSync(); else vfpPhoneTimer = setTimeout(() => vfpPhoneSync(), 250);
+}
+// ---- what has rung ----
+// The phone's own record of the last go of this one that has come round. Null: the phone never had it, and the planner rings as it always has
+function vfpPhoneLast(r, now) {
+  if (!vfpPhoneMine()) return null; const f = vfpPhoneFam(r); let last = null, next = Infinity;   // next: one that was snoozed stops where the one after it starts
+  (state.reminders || []).forEach(x => { if (x !== r && !x.fired && x.whenMs > r.whenMs && x.whenMs < next && vfpPhoneFam(x) === f) next = x.whenMs; });
+  Object.values(vfpPhoneL.h).forEach(e => { if (e[1] === f && e[0] >= r.whenMs && e[0] <= now && e[0] < next && (!last || e[0] > last[0])) last = e; }); return last;
+}
+const vfpPhoneDid = e => e[4] === 's' || (e[4] !== 'q' && e[0] < vfpPhoneSince && vfpPhoneSince !== Infinity);   // it rang: it said so, or the planner wasn't on the screen then
+// Is this one the phone's? True when it rang, or when that isn't known yet; the planner then leaves its own bell alone
+function vfpPhoneHas(r, now) {
+  const e = vfpPhoneLast(r, now); if (!e || e[4] === 'q') return false;
+  if (!vfpPhoneReady || vfpPhoneDid(e) || vfpPhoneSince === Infinity) return true;
+  if (now - e[0] >= 4000) return false;   // on the screen, and the phone never said a word: the planner rings
+  if (!vfpPhoneLater) vfpPhoneLater = setTimeout(() => { vfpPhoneLater = null; checkDueReminders(); }, 1500); return true;
+}
+// Back on the screen: the ones the phone rang are shown, with no second ring. The last two hours' are on the card with Snooze and Got it; older ones on "While you were away"
+function vfpPhoneBack() {
+  if (!vfpPhoneReady || !vfpPhoneMine() || document.hidden) return;
+  const now = Date.now(), L = (state.reminders || []).filter(r => !r.fired && r.whenMs <= now).map(r => [r, vfpPhoneLast(r, now)]).filter(x => x[1] && vfpPhoneDid(x[1])), old = [];
+  L.forEach(([r, e]) => {
+    r.whenMs = e[0]; r.fired = true; r.acked = now - e[0] > 2 * 60 * 60 * 1000 && !(vfpPhoneTap && vfpPhoneTap.f === e[1]); if (r.acked) { old.push(r); vfpPhoneRangIds.add(r.id); }
+    regenSeriesReminder(r); vfpRepRegen(r);
+  });
+  const gone = Object.keys(vfpPhoneL.h).filter(id => vfpPhoneL.h[id][0] <= now && !(state.reminders || []).some(r => !r.fired && r.whenMs <= vfpPhoneL.h[id][0] && vfpPhoneFam(r) === vfpPhoneL.h[id][1]));
+  if (gone.length) { gone.forEach(id => { const e = vfpPhoneL.h[id], x = L.find(z => z[1] === e); if (x && e[4] !== 's') { vfpPhoneJust.set(Number(id), x[0]); setTimeout(() => vfpPhoneJust.delete(Number(id)), 60000); } delete vfpPhoneL.h[id]; }); vfpPhoneKeep(); const p = vfpPhonePlug(); if (p.removeDeliveredNotificationsById) vfpPhoneDo('removeDeliveredNotificationsById', { ids: gone.map(Number) }).catch(() => {}); }   // dealt with here, so off the lock screen too
+  if (!L.length) return;
+  try { persistNow(); } catch (e) {} if (old.length) showMissedNotice(old); renderReminderAlert(); const m = document.getElementById('reminders-modal'); if (m && m.classList.contains('open')) renderReminders();
+}
+// Tapped on the lock screen: the planner opens at that reminder
+function vfpPhoneTapGo() {
+  const t = vfpPhoneTap; if (!t || !vfpPhoneReady || !vfpPhoneL || document.hidden) return; if (!vfpPhoneMine() || t.u !== vfpPhoneHash(String(authUserId))) { vfpPhoneTap = null; return; }
+  Object.values(vfpPhoneL.h).forEach(e => { if (e[1] === t.f && e[0] === t.at) e[4] = 's'; }); checkDueReminders(); vfpPhoneTap = null;
+  const r = (state.reminders || []).filter(x => x.fired && vfpPhoneFam(x) === t.f).sort((a, b) => b.whenMs - a.whenMs)[0]; if (!r) { openReminders(); return; }   // dealt with somewhere else since
+  r.acked = false; vfpPhoneTapped = r.id; vfpPhoneRangIds.delete(r.id); missedNoticeItems = missedNoticeItems.filter(x => x.id !== r.id); if (missedNoticeItems.length) showMissedNotice([]); else dismissMissedNotice();
+  try { persistNow(); } catch (e) {} renderReminderAlert();
+}
+// ---- on opening, and each time it comes back to the screen ----
+async function vfpPhoneLook(full) {
+  const L = vfpPhoneL; let p = ''; vfpPhoneReady = false; try { p = ((await vfpPhoneDo('checkPermissions')) || {}).display || ''; } catch (e) {}
+  if (vfpPhoneL !== L || !vfpPhoneOn) return; if (p) vfpPhonePerm = p; if (p && p !== 'granted') { L.h = {}; vfpPhoneKeep(); }   // turned off in the device's Settings: it rang none of them
+  vfpPhoneReady = true; if (full === 2) sweepMissedReminders(); checkDueReminders(); vfpPhoneTapGo(); vfpPhoneRow(); await vfpPhoneSync(full);
+}
+async function vfpPhoneStart() {
+  if (!vfpPhonePlug() || isDemo || !authUserId) return; const me = authUserId;
+  if (vfpPhoneL && vfpPhoneL.u !== me) await vfpPhoneClear();   // another member's, or a sign-out that didn't finish
+  if (authUserId !== me) return; let open = !!(vfpPhoneL && vfpPhoneL.on); if (open) { vfpPhoneOn = true; await vfpPhoneLook(2); }
+  const was = open; try { open = (await vfpRpc('vfp_phone_reminders')) === true; } catch (e) { if (/PGRST202|Could not find the function/i.test(String((e && ((e.code || '') + ' ' + (e.message || ''))) || ''))) open = false; }   // no signal, or a stumble: the last answer stands
+  if (authUserId !== me) return;
+  if (!open) { if (vfpPhoneL) await vfpPhoneClear(); vfpPhoneRow(); return; }
+  if (!was) { vfpPhoneL = { u: me, on: 1, h: {} }; vfpPhoneKeep(); vfpPhoneOn = true; await vfpPhoneLook(2); }
+  if (vfpPhoneAskDue) { vfpPhoneAskDue = false; vfpPhoneSet(); }
+}
+// Signed out, or someone else signs in: everything off the phone, and looked at again to be sure. The record goes only once the phone has answered
+async function vfpPhoneClear() {
+  if (!vfpPhonePlug() || !vfpPhoneL) return; vfpPhoneOn = false; vfpPhoneReady = false; vfpPhoneJson = null; clearTimeout(vfpPhoneTimer); vfpPhoneL = { u: '', h: {} }; vfpPhoneKeep();
+  try {
+    if (vfpPhoneBusy) await Promise.race([vfpPhoneBusy, new Promise(r => setTimeout(r, 5000))]);
+    for (let i = 0; i < 3; i++) { await vfpPhoneDo('cancelAll', undefined, 3000); const n = ((await vfpPhoneDo('getPending', undefined, 3000)) || {}).notifications || []; if (!n.length) { vfpPhoneL = null; vfpPhoneKeep(); break; } }
+    if (vfpPhonePlug().removeAllDeliveredNotifications) await vfpPhoneDo('removeAllDeliveredNotifications', undefined, 2000);
+  } catch (e) {}
+}
+// ---- asking: when a member sets a reminder, or taps Turn on. Never for opening the app ----
+async function vfpPhoneSet() {
+  if (!vfpPhonePlug() || isDemo || vtPracticeMode) return; if (!vfpPhoneOn) { vfpPhoneAskDue = true; return; } if (vfpPhoneAsking) return; vfpPhoneAsking = true;
+  try {
+    const L = vfpPhoneL; let p = ((await vfpPhoneDo('checkPermissions')) || {}).display, asked = p === 'prompt'; if (asked) p = ((await vfpPhoneDo('requestPermissions', undefined, 6e5)) || {}).display; if (vfpPhoneL !== L || !p) return;
+    const was = vfpPhonePerm; vfpPhonePerm = p; vfpPhoneRow(); if (p === 'granted') { if (was !== p) vfpPhoneSync(1); return; }
+    if (p === 'denied' && !L.told) { L.told = 1; vfpPhoneKeep(); setTimeout(() => showToast(VFP_PHONE_WORDS.no), asked ? 300 : 3200); }   // once; after "Reminder set" has had its time
+  } catch (e) {} finally { vfpPhoneAsking = false; }
+}
+function vfpPhoneRow() {
+  const on = vfpPhoneOn && !!vfpPhonePlug(), g = id => document.getElementById(id), p = vfpPhonePerm; if (!g('set-phone-row')) return;
+  g('set-phone-row').style.display = on ? '' : 'none'; g('set-phone-words-row').style.display = on && p === 'granted' ? '' : 'none'; if (!on) return;
+  g('set-phone-ask').style.display = p === 'prompt' ? '' : 'none'; g('set-phone-value').textContent = p === 'granted' ? VFP_PHONE_WORDS.on : p === 'denied' ? VFP_PHONE_WORDS.off : ''; g('set-phone-how').textContent = p === 'denied' ? VFP_PHONE_WORDS.offHow : ''; g('set-phone-how').style.display = p === 'denied' ? '' : 'none';
+  g('set-phone-words').checked = !state.phoneRemHide;
+}
+// one card at a time: the reminder itself first, "While you were away" once that's dealt with
+function vfpPhoneCards() { if (!vfpPhoneOn) return; const a = document.getElementById('reminder-alert'), b = document.getElementById('missed-alert'); if (a && b) b.style.visibility = a.classList.contains('show') ? 'hidden' : ''; }
+function vfpPhoneWordsSet(on) { state.phoneRemHide = !on; try { persistNow(); } catch (e) {} }
+(function () {
+  const p = vfpPhonePlug(); if (!p) return; vfpPhoneL = vfpPhoneRead(); if (vfpPhoneL && !vfpPhoneL.u) vfpPhoneClear();
+  const num = n => Number(n && n.id);
+  try {
+    p.addListener('localNotificationReceived', n => {   // the app is open. foreground false: it stayed quiet, and the planner rings. Otherwise it showed it itself
+      const e = vfpPhoneL && vfpPhoneL.h[num(n)], late = vfpPhoneJust.get(num(n)); if (late && n.foreground === false) { vfpPhoneJust.delete(num(n)); vfpPhoneLate(late); return; } if (!e || e[4]) return; e[4] = n.foreground === false ? 'q' : 's'; setTimeout(checkDueReminders, Math.max(0, e[0] - Date.now()) + 30);
+    });
+    p.addListener('localNotificationActionPerformed', a => { const x = a && a.actionId === 'tap' && a.notification && a.notification.extra; if (x && x.f) { vfpPhoneTap = { f: String(x.f), at: Number(x.at), u: Number(x.u) }; vfpPhoneTapGo(); } });
+  } catch (e) {}
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { vfpPhoneSince = Infinity; vfpPhoneSync(); return; }
+    vfpPhoneSince = vfpPhoneBeat = Date.now(); if (vfpPhoneOn) vfpPhoneLook(1);
+  });
+  setInterval(() => { const now = Date.now(); if (now - vfpPhoneBeat > 15000 && vfpPhoneSince !== Infinity) { vfpPhoneSince = now; if (vfpPhoneOn) vfpPhoneLook(1); } vfpPhoneBeat = now; }, 3000);   // asleep, and it was never told it had left the screen
+})();
 
 function startReminderEngine() {
   if (reminderTimer) return;
@@ -21771,6 +21964,7 @@ function addReminder(text, whenDate, link) {
   while (state.reminders.some(y => y.id === r.id || y.rid === r.id)) r.id++;   // brief 1501: a number of its own, even for two set at once
   state.reminders.push(r); vfpBellOwn(r.link);
   try { persistNow(); } catch (e) {}
+  vfpPhoneSet();   // brief 0747: in our iPhone and iPad app, the first one asks for Allow
   return r;
 }
 
@@ -22049,8 +22243,8 @@ function fireReminder(r) {
 function renderReminderAlert() {
   const el = document.getElementById('reminder-alert');
   if (!el) return;
-  const due = (state.reminders || []).filter(r => r.fired && !r.acked).sort((a, b) => a.whenMs - b.whenMs);
-  if (!due.length) { el.classList.remove('show'); el.innerHTML = ''; return; }
+  const due = (state.reminders || []).filter(r => r.fired && !r.acked).sort((a, b) => (b.id === vfpPhoneTapped) - (a.id === vfpPhoneTapped) || a.whenMs - b.whenMs);   // brief 0747: the one tapped on the lock screen is first
+  if (!due.length) { el.classList.remove('show'); el.innerHTML = ''; vfpPhoneCards(); return; }
   const items = due.map(r => `
     <div class="rem-alert-item">
       <div class="rem-alert-text">${escapeRem(r.text)}</div>
@@ -22064,7 +22258,7 @@ function renderReminderAlert() {
     <div class="rem-alert-title"><i class="ti ti-bell"></i> Reminder${due.length > 1 ? 's' : ''}</div>
     ${items}${all}
   </div>`;
-  el.classList.add('show');
+  el.classList.add('show'); vfpPhoneCards();
 }
 
 function ackReminder(id) {
@@ -22081,12 +22275,13 @@ function dismissAllReminders() {
 }
 
 function checkDueReminders() {
+  vfpPhoneBack();   // brief 0747: first, what the phone rang while the planner was away
   if (!state.reminders || !state.reminders.length) return;
   const now = Date.now();
   let changed = false;
   const lateMissed = [];   // 24 Dec 2026 (brief 2320 §6)
   state.reminders.forEach(r => {
-    if (!r.fired && r.whenMs <= now) {
+    if (!r.fired && r.whenMs <= now && !vfpPhoneHas(r, now)) {
       // Missed by more than 2 hours (the planner was asleep) → no bell; it goes in the "missed" card, once.
       if (now - r.whenMs > 2 * 60 * 60 * 1000) { r.fired = true; r.acked = true; lateMissed.push(r); }
       else { fireReminder(r); }
